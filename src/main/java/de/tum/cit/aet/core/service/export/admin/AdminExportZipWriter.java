@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@link OutputStream} (typically a {@code FileOutputStream} pointing at the task's
  * temp file) and dispatches to the right strategy based on {@link AdminExportType}.
  *
- * <p>The {@link ExportManifest} is owned by the calling task — counts and failures
+ * The {@link ExportManifest} is owned by the calling task — counts and failures
  * recorded by the strategies flow back into the same instance the task exposes via
  * its polling endpoint, so progress is visible live without finalizing the manifest.
  * The same manifest is rendered to {@code manifest.json} at the ZIP root once the
@@ -41,7 +41,8 @@ public class AdminExportZipWriter {
      * Streams a fully built admin export ZIP into the supplied output stream.
      * The caller owns both the stream's lifecycle and the manifest — they can
      * call {@link ExportManifest#snapshot()} on the manifest at any time during
-     * the build to read live progress.
+     * the build to read live progress. The manifest is written even on partial or aborted runs, so the
+     * recipient sees {@code status=ABORTED} if any bytes still make it through a broken stream.
      *
      * @param out      destination stream to write the ZIP into
      * @param type     which kind of admin export to produce
@@ -59,14 +60,10 @@ public class AdminExportZipWriter {
                     case APPLICATIONS_ONLY -> applicationsOnlyExportStrategy.exportApplications(zos, manifest);
                 }
             } catch (JobsExportStrategy.StreamAbortedException sae) {
-                // Stream is gone — manifest write below will likely also fail,
-                // but try anyway so the recipient sees status=ABORTED if any
-                // bytes do make it through.
                 log.error("Admin export {} aborted: {}", type, sae.getMessage());
                 manifest.aborted(sae.getMessage());
             }
 
-            // Always attempt to write the manifest, even on partial / aborted runs.
             writeManifest(zos, manifest);
 
             zos.finish();
@@ -75,14 +72,19 @@ public class AdminExportZipWriter {
         }
     }
 
+    /**
+     * Writes {@code manifest.json} as the last entry. When even this fails, the ZIP is already broken, so
+     * the failure is only logged.
+     *
+     * @param zos      open ZIP output stream
+     * @param manifest export-wide audit trail
+     */
     private void writeManifest(ZipOutputStream zos, ExportManifest manifest) {
         try {
             ExportManifest.Payload payload = manifest.finish();
             byte[] bytes = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(payload);
             zipExportService.addFileToZip(zos, "manifest.json", bytes);
         } catch (Exception e) {
-            // Last-ditch — if manifest itself can't be written the ZIP is already
-            // dead. Log and let the outer try/catch propagate.
             log.error("Failed to write manifest.json (export will not be verifiable)", e);
         }
     }

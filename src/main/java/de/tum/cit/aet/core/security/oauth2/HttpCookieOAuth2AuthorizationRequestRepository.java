@@ -24,14 +24,14 @@ import org.springframework.web.util.WebUtils;
 /**
  * Stores the pending {@link OAuth2AuthorizationRequest} in a short-lived, HMAC-signed cookie instead of the
  * HTTP session.
- * <p>
+ *
  * Required for Apple Sign In: Apple returns the authorization code via a cross-site {@code form_post} (a POST
  * from {@code appleid.apple.com}), on which a {@code SameSite=Strict/Lax} session cookie would not be sent —
  * so the default session-backed repository cannot find the saved request. This cookie is written with
  * {@code SameSite=None; Secure; HttpOnly}.
- * <p>
+ *
  * Security: the cookie value is read before authentication, so it is treated as untrusted. It is signed with
- * HMAC-SHA256 using a server-side secret and the signature is verified (constant-time) <em>before</em> the
+ * HMAC-SHA256 using a server-side secret and the signature is verified (constant-time) before the
  * payload is deserialized; a forged or tampered cookie is rejected and never reaches {@link ObjectInputStream}.
  * As defence-in-depth, deserialization is additionally restricted to a small class allowlist.
  */
@@ -105,7 +105,6 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
         }
         String payload = value.substring(0, separatorIndex);
         String signature = value.substring(separatorIndex + 1);
-        // Verify the HMAC before doing anything with the payload; reject forged/tampered cookies.
         if (!OtpUtil.constantTimeEquals(OtpUtil.hmacSha256Base64(hmacSecret, payload), signature)) {
             log.debug("Rejecting OAuth2 authorization-request cookie with invalid signature");
             return null;

@@ -17,8 +17,8 @@ import org.springframework.boot.ansi.AnsiStyle;
  * Log filter to prevent attackers from forging log entries by submitting input containing CRLF characters.
  * CRLF characters are replaced with a red colored _ character.
  *
- * @see <a href="https://owasp.org/www-community/attacks/Log_Injection">Log Forging Description</a>
- * @see <a href="https://github.com/jhipster/generator-jhipster/issues/14949">JHipster issue</a>
+ * @see "Log Forging Description: https://owasp.org/www-community/attacks/Log_Injection"
+ * @see "JHipster issue: https://github.com/jhipster/generator-jhipster/issues/14949"
  */
 public class CRLFLogConverter extends CompositeConverter<ILoggingEvent> {
 

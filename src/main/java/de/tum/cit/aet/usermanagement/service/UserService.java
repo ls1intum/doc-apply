@@ -133,6 +133,8 @@ public class UserService {
     /**
      * Finds a user by email in a case-insensitive manner.
      * Returns an empty Optional on null/blank input or when no user exists.
+     * Email is not globally unique (a TUM staff account and an applicant account may share one), so the
+     * oldest match is returned and a duplicate never turns a lookup into an IncorrectResultSize error.
      *
      * @param email raw email input
      * @return optional user
@@ -142,8 +144,6 @@ public class UserService {
         if (normalizedEmail.isBlank()) {
             return Optional.empty();
         }
-        // Email is not globally unique (a TUM staff account and an applicant account may share one); return a
-        // single deterministic match so a duplicate never turns a lookup into an IncorrectResultSize error.
         return userRepository.findTopByEmailIgnoreCaseOrderByCreatedAtAsc(normalizedEmail);
     }
 
@@ -175,8 +175,6 @@ public class UserService {
 
         boolean updated = isNewUser;
         updated |= setIfPresentAndChanged(user::getEmail, user::setEmail, normalizedEmail);
-        // firstName and lastName are only set on user creation (from Keycloak initial values)
-        // After that, they are managed independently in the database and not synced with Keycloak
 
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         LocalDateTime cutoff = now.minus(LAST_ACTIVITY_UPDATE_THRESHOLD);
@@ -238,6 +236,7 @@ public class UserService {
 
     /**
      * Get every professor in the system, regardless of research group. Admin-only.
+     * The result is ordered alphabetically, without pinning the calling admin first.
      *
      * @return list of all professors as {@link UserShortDTO}
      */
@@ -247,7 +246,6 @@ public class UserService {
             return List.of();
         }
 
-        // Pass null for currentUserId so the result is alphabetically ordered without pinning the admin first.
         List<User> users = userRepository.findUsersWithRolesByIdsForResearchGroup(userIds, null);
         return users
             .stream()
@@ -311,13 +309,11 @@ public class UserService {
         User user = userRepository.findById(userId).orElseThrow(() -> EntityNotFoundException.forId("User", userId));
 
         if (!groupBound) {
-            // The user holds no group-bound role any more, so the mappings that carried them go.
             userResearchGroupRoleRepository.deleteByUserId(userId);
             userResearchGroupRoleRepository.save(newRoleMapping(user, role, null));
             return;
         }
 
-        // Only the role held in this group changes; the user's other groups are none of this call's business.
         ResearchGroup group = researchGroupRepository.findByIdElseThrow(researchGroupId);
         UserResearchGroupRole mapping = userResearchGroupRoleRepository
             .findByUserAndResearchGroup(user, group)

@@ -69,11 +69,13 @@ import reactor.core.scheduler.Schedulers;
 @Slf4j
 public class AiService {
 
-    // Document & page limit for AI extraction
+    /** Maximum number of documents sent to the AI extraction. */
     private static final int MAX_DOCS = 5;
+
+    /** Maximum number of pages per document sent to the AI extraction. */
     private static final int MAX_PAGES_PER_DOC = 5;
 
-    // Upper bound for a single blocking extraction call to the AI provider
+    /** Upper bound for a single blocking extraction call to the AI provider. */
     private static final Duration EXTRACTION_AI_CALL_TIMEOUT = Duration.ofSeconds(60);
     private static final Pattern FREEMARKER_PLACEHOLDER = Pattern.compile("\\$\\{\\w+!?}");
 
@@ -226,14 +228,14 @@ public class AiService {
      * Generates a job application draft using streaming for faster perceived response time.
      * Returns a Flux that emits content chunks as they are generated.
      * After streaming completes, automatically translates the content to the other language.
+     * The triggering user is resolved on the request thread, because the stream hooks run on reactor
+     * threads where the request-scoped security context is no longer available.
      *
      * @param jobFormDTO          the job form data containing description, requirements, and tasks
      * @param descriptionLanguage the language for the generated job description ("de" or "en")
      * @return Flux of content chunks as they are generated
      */
     public Flux<String> generateJobApplicationDraftStream(JobFormDTO jobFormDTO, String descriptionLanguage) {
-        // Resolve the triggering user on the request thread; the stream hooks below run on reactor
-        // threads where the request-scoped security context is no longer available.
         UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
 
         String input = "de".equals(descriptionLanguage) ? jobFormDTO.jobDescriptionDE() : jobFormDTO.jobDescriptionEN();
@@ -271,6 +273,7 @@ public class AiService {
     /**
      * Streams the translation of a job description text using SSE.
      * Returns a Flux that emits content chunks as they are generated.
+     * The triggering user is resolved on the request thread, because the stream hooks run on reactor threads.
      *
      * @param text   the text to translate
      * @param toLang the target language ("de" or "en")
@@ -278,7 +281,6 @@ public class AiService {
      * @return Flux of content chunks as they are generated
      */
     public Flux<String> translateTextStream(String text, String toLang, UUID jobId) {
-        // Resolve the triggering user on the request thread; the stream hooks run on reactor threads.
         UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
 
         Set<String> inclusive = GenderBiasWordLists.getWords(toLang, GenderCategory.INCLUSIVE);
@@ -678,12 +680,12 @@ public class AiService {
      * languages. This preserves language-independent findings such as URLs, abbreviations,
      * and proper names. An issue is discarded only when neither snippet occurs verbatim in
      * the target text, because it could not be highlighted or replaced reliably.
+     * Empty source issues mean no issues were found, so stale target-language issues are cleared.
      *
      * @param request DTO containing the source compliance issues, translated text, target language, and job ID
      * @return the persisted list of mapped issues, in the same order as sourceIssues
      */
     public List<ComplianceIssue> mapComplianceIssues(MapComplianceIssuesRequestDTO request) {
-        // Empty source issues mean "no issues found" -> clear stale target-language issues.
         if (request.complianceIssues().isEmpty()) {
             jobService.updateComplianceIssues(request.jobId(), List.of(), request.toLang());
             return List.of();

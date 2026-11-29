@@ -51,7 +51,7 @@ public class InterviewResource {
     /**
      * {@code GET /api/interviews/overview} : Get interview overview for all jobs
      * with interview process.
-     * <p>
+     *
      * Returns statistics about applications in different interview states
      * (completed, scheduled, invited, uncontacted) for each job that has
      * an active interview process.
@@ -71,7 +71,7 @@ public class InterviewResource {
     /**
      * {@code GET /api/interviews/upcoming} : Get upcoming interviews for the
      * dashboard.
-     * <p>
+     *
      * Returns a list of strictly upcoming booked interviews for the logged-in
      * professor.
      *
@@ -90,7 +90,7 @@ public class InterviewResource {
     /**
      * {@code GET /api/interviews/applications/{applicationId}/rating} : Get the
      * interview rating recorded for the given application.
-     * <p>
+     *
      * Returns {@code rating: null} when no interviewee has been rated yet, so the
      * client can hide the section. If the application is linked to multiple
      * interview processes, the most recently updated interviewee wins.
@@ -126,7 +126,7 @@ public class InterviewResource {
     /**
      * {@code POST /api/interviews/processes/{processId}/slots/create} :
      * Creates one or more interview slots for a given interview process.
-     * <p>
+     *
      * Accessible only to users with the {@code PROFESSOR} role.
      *
      * @param processId the ID of the interview process to which the slots belong
@@ -273,22 +273,17 @@ public class InterviewResource {
         return ResponseEntity.ok(interviewees);
     }
 
-    /*
+    /**
      * {@code DELETE /api/interviews/slots/{slotId}} : Delete a single interview
      * slot.
      * Deletes an unbooked interview slot. If the slot is booked, a
      * BadRequestException is thrown.
      *
      * @param slotId the ID of the slot to delete
-     *
      * @return the {@link ResponseEntity} with status {@code 204 (No Content)}
-     *
      * @throws EntityNotFoundException if the slot is not found
-     *
-     * @throws AccessDeniedException if the user is not authorized to delete this
-     * slot
-     *
-     * @throws BadRequestException if the slot is booked
+     * @throws AccessDeniedException   if the user is not authorized to delete this slot
+     * @throws BadRequestException     if the slot is booked
      */
     @ProfessorOrEmployee
     @DeleteMapping("/slots/{slotId}")

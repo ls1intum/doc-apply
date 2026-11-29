@@ -562,7 +562,7 @@ public class ApplicationService {
     }
 
     /**
-     * Returns the document IDs grouped by category for the given application.
+     * Returns the document IDs grouped by category for the given application. Custom documents are not included.
      *
      * @param applicationId the UUID of the application
      * @return an {@link ApplicationDocumentIdsDTO} containing the categorized document IDs
@@ -584,7 +584,6 @@ public class ApplicationService {
                 case REFERENCE -> reference.add(info);
                 case CV -> dto.setCvDocumentId(info);
                 default -> {
-                    // Skip CUSTOM/others
                 }
             }
         }

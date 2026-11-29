@@ -73,13 +73,11 @@ public class JobResource {
      * {@code GET /api/jobs/available} : Returns a paginated list of all available
      * (PUBLISHED) job postings.
      *
-     * <p>
      * Supports filtering by title, subject area, campus location, professor
      * name, and workload.
      * Supports sorting using the {@link SortDTO} for fields such as title,
      * workload, etc.
      * Computed fields like professor name must be handled manually.
-     * </p>
      *
      * @param pageDTO                the pagination information including page
      *                               number (zero-based) and page size
@@ -138,15 +136,13 @@ public class JobResource {
         return ResponseEntity.ok(createdJob);
     }
 
-    /*
+    /**
      * {@code PUT /api/jobs/update/{jobId}} : Update an existing job posting.
      *
-     * @param jobId the ID of the job to update.
-     *
+     * @param jobId   the ID of the job to update.
      * @param jobForm the updated job posting data.
-     *
      * @return the {@link ResponseEntity} with status {@code 200 (OK)} and the
-     * updated job.
+     *         updated job.
      */
     @ProfessorOrEmployeeOrAdmin
     @PutMapping("/update/{jobId}")
@@ -200,10 +196,8 @@ public class JobResource {
      * {@code GET /api/jobs/research-group} : Returns a paginated list of jobs for
      * the current user's research group.
      *
-     * <p>
      * Supports optional filtering by title and job state. Sorting is supported
      * using {@link SortDTO}.
-     * </p>
      *
      * @param pageDTO                pagination parameters including page number and
      *                               size

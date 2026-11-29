@@ -12,7 +12,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 /**
  * Configuration for serving static image files from the file system.
  * Images are served directly from disk for better performance and browser
- * caching.
+ * caching. Job banners and default images are public, because anyone browsing job listings sees them;
+ * they are cached for 30 days, also by CDNs and proxies, and revalidated with the server once expired.
  */
 @Configuration
 public class ImageStaticResourceConfiguration implements WebMvcConfigurer {
@@ -24,15 +25,9 @@ public class ImageStaticResourceConfiguration implements WebMvcConfigurer {
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         Path imagePath = Paths.get(imageRoot).toAbsolutePath().normalize();
 
-        // Serve job banners and default images as public static resources
-        // These are publicly accessible for anyone browsing job listings
         registry
             .addResourceHandler("/images/**")
             .addResourceLocations("file:" + imagePath.toString() + "/")
-            .setCacheControl(
-                CacheControl.maxAge(Duration.ofDays(30)) // Cache for 30 days
-                    .cachePublic() // Allow CDN/proxy caching
-                    .mustRevalidate() // Check with server if expired
-            );
+            .setCacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic().mustRevalidate());
     }
 }

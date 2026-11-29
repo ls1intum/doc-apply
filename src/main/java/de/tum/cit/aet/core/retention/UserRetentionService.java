@@ -76,6 +76,8 @@ public class UserRetentionService {
     /**
      * Processes a list of candidate user IDs for retention handling.
      *
+     * Admins are skipped as a safety net, even though the repository query already excludes them.
+     *
      * @param userIds list of candidate user IDs
      * @param cutoff inactivity cutoff timestamp used for logging
      * @param dryRun whether to only log without applying changes
@@ -103,7 +105,6 @@ public class UserRetentionService {
             );
 
             if (category == RetentionCategory.SKIP_ADMIN) {
-                // Safety-net; repository query already tries to exclude admins.
                 log.warn("User retention preview: userId={} classified as ADMIN - skipping", resolvedUserId);
                 continue;
             }
@@ -123,10 +124,9 @@ public class UserRetentionService {
 
     /**
      * Sends a one-time warning email to inactive non-admin users whose inactivity date matches the given warning day.
-     * <p>
+     *
      * The repository compares only the calendar date (ignoring time) against {@code warningDate}, so users are warned
-     * exactly on that day. Admins are still filtered out defensively.
-     * </p>
+     * exactly on that day. Admins are still filtered out defensively, even though the query already excludes them.
      *
      * @param warningDate the day on which to send warnings (time component is ignored in the query)
      */
@@ -144,7 +144,6 @@ public class UserRetentionService {
             RetentionCategory category = classify(user);
 
             if (category == RetentionCategory.SKIP_ADMIN) {
-                // Safety-net; repository query already tries to exclude admins.
                 continue;
             }
 
@@ -178,16 +177,14 @@ public class UserRetentionService {
         RetentionCategory category = classify(user);
 
         if (category == RetentionCategory.PROFESSOR_OR_EMPLOYEE || category == RetentionCategory.SKIP_ADMIN) {
-            // 1) Treat admins identically to professor/employee for anonymisation purposes.
+            // 1) Anonymise category-specific data, treating admins like professors and employees
             handleProfessorOrEmployee(user, false);
         } else if (category == RetentionCategory.APPLICANT) {
             handleApplicant(user, false);
         }
-        // 2) UNKNOWN users have no FKs to anonymise; jump straight to general cleanup.
+        // 2) General cleanup for every user; UNKNOWN users have no foreign keys to anonymise
         handleGeneralData(user, false);
     }
-
-    // Helper methods for handling different categories
 
     private RetentionCategory classify(User user) {
         List<UserResearchGroupRole> roles =
@@ -218,7 +215,7 @@ public class UserRetentionService {
         }
         log.info("User retention: processing APPLICANT userId={}", user.getUserId());
 
-        // 1. Delete applications (and for each application delete application reviews, ratings, interviews (slots, interviewees etc), internal comments and documents)
+        // 1) Delete applications with their reviews, ratings, interviews, internal comments and documents
         List<Application> applications = applicationRepository.findAllByApplicantId(user.getUserId());
         if (!applications.isEmpty()) {
             List<UUID> applicationIds = applications.stream().map(Application::getApplicationId).toList();
@@ -236,11 +233,11 @@ public class UserRetentionService {
             applicationRepository.deleteAllInBatch(applications);
         }
 
-        // 2. Delete applicant-owned profile/custom documents (rows + orphan files atomically)
+        // 2) Delete applicant-owned profile and custom documents, rows and orphan files together
         UUID userId = user.getUserId();
         documentService.deleteAllByApplicantId(userId);
 
-        // 3. Delete applicant data
+        // 3) Delete applicant data
         applicantRepository.deleteById(userId);
     }
 
@@ -270,7 +267,6 @@ public class UserRetentionService {
         }
         log.info("User retention: processing general data for userId={}", user.getUserId());
 
-        // Common data deletion/anonymization for all users
         emailSettingRepository.deleteByUser(user);
         UUID resolvedUserId = user.getUserId();
         imageService.deleteProfilePictureByUserId(resolvedUserId);

@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * Normalizes free-form date strings produced by the LLM to ISO {@code YYYY-MM-DD}.
  *
- * <p>Returns {@code null} when the input cannot be parsed by any known format
+ * Returns {@code null} when the input cannot be parsed by any known format
  * or when the resulting year is implausible (outside {@code 1900..2100}).
  * This is format-level normalization only; semantic checks such as
  * "date of birth must be in the past" are the caller's responsibility.

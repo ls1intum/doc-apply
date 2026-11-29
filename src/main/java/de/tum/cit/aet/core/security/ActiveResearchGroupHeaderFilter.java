@@ -15,10 +15,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * request, parses it as a UUID, and stores the result on the request as the
  * attribute {@link #ACTIVE_RESEARCH_GROUP_ID_ATTRIBUTE}.
  *
- * <p>The filter does not validate membership — it only parses the header. The
+ * The filter does not validate membership — it only parses the header. The
  * downstream {@code CurrentUserService} performs membership validation and
  * applies the fallback ("first membership") when the attribute is absent or
- * does not match any of the user's groups.
+ * does not match any of the user's groups. A malformed header leaves the attribute unset.
  */
 @Component
 public class ActiveResearchGroupHeaderFilter extends OncePerRequestFilter {
@@ -37,9 +37,7 @@ public class ActiveResearchGroupHeaderFilter extends OncePerRequestFilter {
             try {
                 UUID parsed = UUID.fromString(raw.trim());
                 request.setAttribute(ACTIVE_RESEARCH_GROUP_ID_ATTRIBUTE, parsed);
-            } catch (IllegalArgumentException ignored) {
-                // Malformed header — leave attribute unset and fall through to the resolver's fallback.
-            }
+            } catch (IllegalArgumentException ignored) {}
         }
         filterChain.doFilter(request, response);
     }

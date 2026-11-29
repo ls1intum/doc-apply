@@ -266,7 +266,7 @@ public class ApplicationEvaluationRepositoryImpl implements ApplicationEvaluatio
         Query q = em.createNativeQuery(sql.toString());
         SqlQueryUtil.bindParameters(q, params);
         try {
-            return ((Number) q.getSingleResult()).longValue() - 1; // 0-based index
+            return ((Number) q.getSingleResult()).longValue() - 1;
         } catch (Exception e) {
             throw new EntityNotFoundException("Application not found");
         }
@@ -276,6 +276,17 @@ public class ApplicationEvaluationRepositoryImpl implements ApplicationEvaluatio
      * Builds a list of common predicates for filtering applications based on
      * research group,
      * application states, and dynamic filters, and an optional search query.
+     * The search query matches the applicant's first name, last name or full name
+     * (first name, then last name) and the job title.
+     *
+     * @param cb              the criteria builder
+     * @param root            the application root
+     * @param jobJoin         the join from application to job
+     * @param researchGroupId the research group the applications belong to
+     * @param states          the application states to include, or all when empty
+     * @param dynamicFilters  additional column filters
+     * @param searchQuery     the optional free-text search query
+     * @return the predicates to combine with AND
      */
     private List<Predicate> buildCommonPredicates(
         CriteriaBuilder cb,
@@ -303,18 +314,15 @@ public class ApplicationEvaluationRepositoryImpl implements ApplicationEvaluatio
 
             List<Predicate> searchPredicates = new ArrayList<>();
 
-            // search for firstname or lastname
             searchPredicates.add(cb.like(cb.lower(userJoin.get(User_.FIRST_NAME)), searchPattern));
             searchPredicates.add(cb.like(cb.lower(userJoin.get(User_.LAST_NAME)), searchPattern));
 
-            // search for full name (format: firstname lastname)
             Expression<String> fullName = cb.concat(
                 cb.concat(cb.lower(userJoin.get(User_.FIRST_NAME)), " "),
                 cb.lower(userJoin.get(User_.LAST_NAME))
             );
             searchPredicates.add(cb.like(fullName, searchPattern));
 
-            // search for job title
             searchPredicates.add(cb.like(cb.lower(jobJoin.get(Job_.TITLE)), searchPattern));
 
             Predicate searchPredicate = cb.or(searchPredicates.toArray(new Predicate[0]));

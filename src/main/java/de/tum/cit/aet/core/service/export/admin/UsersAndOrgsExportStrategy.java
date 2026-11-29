@@ -36,27 +36,18 @@ import tools.jackson.databind.ObjectMapper;
  * export: a lean JSON-only snapshot of the people and organisational
  * structure that can be used to re-seed the database after a hard reset.
  *
- * <p>Contents of the produced ZIP:
- * <pre>
- * users-and-orgs/
- * ├── manifest.json
- * └── _machine_readable/
- *     ├── schools.json
- *     ├── departments.json
- *     ├── research_groups.json
- *     ├── users.json
- *     ├── user_research_group_roles.json
- *     ├── applicants.json
- *     └── applicant_subject_area_subscriptions.json
- * </pre>
+ * The produced ZIP contains a {@code manifest.json} and a {@code _machine_readable/} folder with
+ * {@code schools.json}, {@code departments.json}, {@code research_groups.json}, {@code users.json},
+ * {@code user_research_group_roles.json}, {@code applicants.json} and
+ * {@code applicant_subject_area_subscriptions.json}.
  *
- * <p>No PDFs, no XLSX, no binary documents, no jobs and no applications —
+ * No PDFs, no XLSX, no binary documents, no jobs and no applications —
  * this export is for disaster recovery / migration only. Jobs, applications
  * and documents are transient operational data that the full admin export
  * already covers; the users-and-orgs export is intentionally minimal so it
  * is fast to build and trivial to re-import.
  *
- * <p>The {@code user_research_group_roles.json},
+ * The {@code user_research_group_roles.json},
  * {@code applicants.json} and {@code applicant_subject_area_subscriptions.json}
  * files mirror their underlying tables literally — one flat row per database
  * row — so a re-import script can {@code INSERT} straight into the target

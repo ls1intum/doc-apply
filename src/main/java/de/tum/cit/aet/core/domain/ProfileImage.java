@@ -15,6 +15,4 @@ import lombok.Setter;
 @Getter
 @Setter
 @DiscriminatorValue("PROFILE_PICTURE")
-public class ProfileImage extends Image {
-    // No additional fields - profile pictures have no group or department association
-}
+public class ProfileImage extends Image {}

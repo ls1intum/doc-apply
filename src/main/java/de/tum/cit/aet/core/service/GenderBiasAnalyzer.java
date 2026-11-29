@@ -27,17 +27,17 @@ public class GenderBiasAnalyzer {
             return new AnalysisResult(Collections.emptyList(), Collections.emptyList(), 0, 0, language);
         }
 
-        // Get word lists for language (fallback to English)
+        // 1) Word lists for the language, falling back to English
         Set<String> nonInclusive = GenderBiasWordLists.getWords(language, GenderCategory.NON_INCLUSIVE);
         Set<String> inclusive = GenderBiasWordLists.getWords(language, GenderCategory.INCLUSIVE);
 
-        // Clean and tokenize
+        // 2) Clean and tokenize
         List<String> wordList = cleanAndTokenize(text);
 
-        // Explicitly handle hyphenated words
+        // 3) Split hyphenated words that are not coded words themselves
         List<String> dehyphenWordList = deHyphenNonCodedWords(language, wordList);
 
-        // Find coded words
+        // 4) Find coded words
         List<String> nonInclusiveWords = findCodedWords(dehyphenWordList, nonInclusive);
         List<String> inclusiveWords = findCodedWords(dehyphenWordList, inclusive);
 

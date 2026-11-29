@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
  * large exports — only a small window of rows is held in memory while the rest
  * spill to disk.
  *
- * <p>The header row is rendered in bold and the top row is frozen so non-technical
+ * The header row is rendered in bold and the top row is frozen so non-technical
  * recipients can scroll long tables comfortably. Sits next to {@link PDFExportService}
  * and {@link ZipExportService} as one of the shared export primitives.
  */
@@ -62,7 +62,9 @@ public class XlsxExportService {
 
     /**
      * Writes a multi-sheet workbook into the ZIP. Sheet order matches the iteration
-     * order of the supplied map (use a {@link LinkedHashMap}).
+     * order of the supplied map (use a {@link LinkedHashMap}). Streaming sheets cannot autosize after rows
+     * are flushed, so every column is tracked for autosizing from the start. The workbook is disposed after
+     * writing to release its temporary files.
      *
      * @param zos       open ZIP output stream
      * @param entryPath path of the entry inside the ZIP
@@ -79,8 +81,6 @@ public class XlsxExportService {
 
             for (Map.Entry<String, SheetData> entry : sheets.entrySet()) {
                 SXSSFSheet sheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(entry.getKey()));
-                // Streaming sheets cannot autosize after rows are flushed; track all columns
-                // so the few thousand visible rows can still be sized at the end.
                 sheet.trackAllColumnsForAutoSizing();
 
                 writeSheetContent(sheet, headerStyle, entry.getValue());
@@ -92,7 +92,6 @@ public class XlsxExportService {
             workbook.write(buffer);
             zipExportService.addFileToZip(zos, entryPath, buffer.toByteArray());
 
-            // SXSSFWorkbook writes temp files; release them.
             workbook.dispose();
         } catch (IOException e) {
             throw new UserDataExportException("Failed to write XLSX entry " + entryPath, e);
@@ -132,10 +131,15 @@ public class XlsxExportService {
         }
     }
 
+    /**
+     * Autosizes the columns of a sheet and caps excessively wide ones, so the spreadsheet stays usable.
+     *
+     * @param sheet       the sheet to size
+     * @param columnCount the number of columns
+     */
     private void autoSize(SXSSFSheet sheet, int columnCount) {
         for (int i = 0; i < columnCount; i++) {
             sheet.autoSizeColumn(i);
-            // Cap excessively wide columns so the spreadsheet stays usable.
             int width = sheet.getColumnWidth(i);
             int max = 60 * 256;
             if (width > max) {

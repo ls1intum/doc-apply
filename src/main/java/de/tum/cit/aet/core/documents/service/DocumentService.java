@@ -88,10 +88,6 @@ public class DocumentService {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Upload
-    // ---------------------------------------------------------------------
-
     /**
      * Uploads a document owned by an applicant's profile.
      *
@@ -185,10 +181,6 @@ public class DocumentService {
             .toList();
     }
 
-    // ---------------------------------------------------------------------
-    // Download
-    // ---------------------------------------------------------------------
-
     /**
      * Downloads a document by its ID, performing access control based on owner type.
      *
@@ -230,10 +222,6 @@ public class DocumentService {
             default -> throw new IllegalArgumentException("Unsupported mime type: " + document.getMimeType());
         };
     }
-
-    // ---------------------------------------------------------------------
-    // Listing
-    // ---------------------------------------------------------------------
 
     /**
      * Returns all documents owned by an applicant's profile.
@@ -329,10 +317,6 @@ public class DocumentService {
         return documentRepository.save(document);
     }
 
-    // ---------------------------------------------------------------------
-    // Mutation: rename, delete
-    // ---------------------------------------------------------------------
-
     /**
      * Renames an applicant-profile document. Caller must own the document.
      *
@@ -412,10 +396,6 @@ public class DocumentService {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Internal helpers
-    // ---------------------------------------------------------------------
-
     /**
      * Loads a document by id or throws if it does not exist.
      */
@@ -457,10 +437,13 @@ public class DocumentService {
      * Verifies the current user is allowed to read the given document.
      * Access rules:
      * - Application-scoped: professors and employees with job access once the application is submitted; otherwise the owning applicant or admin.
+     *   A confidential reference letter stays hidden from the owning applicant; only staff and admins see it.
      * - Applicant-scoped: the owning applicant or admin.
      *
      * Uses dedicated repository queries to fetch only the access-check data so the method does not
      * require an open transaction.
+     *
+     * @param document the document to check
      */
     private void verifyAccess(Document document) {
         UUID documentId = document.getDocumentId();
@@ -477,7 +460,6 @@ public class DocumentService {
                 }
                 return;
             }
-            // A confidential reference letter stays hidden from the owning applicant; only staff (above) and admins see it.
             if (!currentUserService.isAdmin() && documentRepository.findReferenceLetterConfidentialByDocumentId(documentId).orElse(false)) {
                 throw new AccessDeniedException("This reference letter is confidential and cannot be accessed by the applicant.");
             }

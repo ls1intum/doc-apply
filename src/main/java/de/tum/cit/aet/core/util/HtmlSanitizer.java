@@ -27,7 +27,7 @@ public class HtmlSanitizer {
 
     /**
      * Sanitizes generic HTML input using a base safelist. Allows basic formatting and anchor tags.
-     * <p>
+     *
      * This method must be applied to all user-supplied rich-text content both on write (before
      * persisting to the database) and on read (before sending to the client) as defense-in-depth.
      *
@@ -147,7 +147,7 @@ public class HtmlSanitizer {
 
     /**
      * Defines the base safelist for standard HTML content.
-     * Allows basic formatting and safe anchor tags (e.g., <a href="..." target="_blank">).
+     * Allows basic formatting and safe anchor tags (e.g., {@code <a href="..." target="_blank">}).
      *
      * @return a configured {@link Safelist} instance
      */

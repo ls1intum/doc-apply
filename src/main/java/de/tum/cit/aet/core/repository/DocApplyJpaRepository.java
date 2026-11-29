@@ -8,7 +8,7 @@ import org.springframework.data.repository.NoRepositoryBean;
 
 /**
  * Base repository interface for all repositories in the application.
- * <p>
+ *
  * This interface extends {@link JpaRepository} and provides additional methods for
  * handling entities.
  *

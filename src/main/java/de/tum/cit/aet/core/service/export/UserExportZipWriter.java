@@ -53,7 +53,8 @@ public class UserExportZipWriter {
     /**
      * Creates a ZIP archive containing the user's exported data as CSV files,
      * uploaded documents, and images. The ZIP file is stored in the configured data export root directory
-     * with a filename format of "data-export-{userId}-{exportRequestId}.zip".
+     * with a filename format of "data-export-{userId}-{exportRequestId}.zip". Non-confidential reference
+     * letters are added separately, because they have no uploader and the uploader query does not find them.
      *
      * @param userId the unique identifier of the user whose data is being exported
      * @param exportRequestId the unique identifier of the export request
@@ -75,7 +76,6 @@ public class UserExportZipWriter {
             writeCsvSummary(zipOut, userData);
 
             List<Document> documentsToExport = new ArrayList<>(documentRepository.findByUploadedByUserId(userId));
-            // Reference letters have no uploader, so the uploader query above does not surface them
             documentsToExport.addAll(documentRepository.findNonConfidentialReferenceLettersForApplicant(userId));
             for (Document document : documentsToExport) {
                 String entryName = "documents/uploaded/" + document.getDocumentId();

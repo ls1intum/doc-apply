@@ -78,19 +78,17 @@ public class ResearchGroupService {
      * @return paginated list of research group members
      */
     public PageResponseDTO<UserShortDTO> getResearchGroupMembers(PageDTO pageDTO) {
-        // Get the current user's research group ID
+        // 1) Page the user IDs of the current user's research group first, to avoid the N+1 query problem
         UUID researchGroupId = currentUserService.getResearchGroupIdIfMember();
 
         Pageable pageable = PageRequest.of(pageDTO.pageNumber(), pageDTO.pageSize());
-
-        // First query: Get paginated user IDs to avoid N+1 query problem
         Page<UUID> userIdsPage = userRepository.findUserIdsByResearchGroupId(researchGroupId, pageable);
 
         if (userIdsPage.isEmpty()) {
             return new PageResponseDTO<>(List.of(), 0L);
         }
 
-        // Second query: Fetch full user data with collections for the paginated IDs
+        // 2) Fetch the full user data with collections for the paged IDs
         UUID currentUserId = currentUserService.getUserId();
         List<User> members = userRepository.findUsersWithRolesByIdsForResearchGroup(userIdsPage.getContent(), currentUserId);
 
@@ -136,17 +134,16 @@ public class ResearchGroupService {
      * @return paginated list of research group members
      */
     public PageResponseDTO<UserShortDTO> getResearchGroupMembersById(UUID researchGroupId, PageDTO pageDTO) {
+        // 1) Page the user IDs first, to avoid the N+1 query problem
         Pageable pageable = PageRequest.of(pageDTO.pageNumber(), pageDTO.pageSize());
-
-        // First query: Get paginated user IDs to avoid N+1 query problem
         Page<UUID> userIdsPage = userRepository.findUserIdsByResearchGroupId(researchGroupId, pageable);
 
         if (userIdsPage.isEmpty()) {
             return new PageResponseDTO<>(List.of(), 0L);
         }
 
-        // Second query: Fetch full user data with collections for the paginated IDs
-        // We pass null for currentUserId to request alphabetical ordering without pinning any user first
+        // 2) Fetch the full user data for the paged IDs; a null current user ID orders them alphabetically
+        //    without pinning any user first
         List<User> members = userRepository.findUsersWithRolesByIdsForResearchGroup(userIdsPage.getContent(), null);
 
         return new PageResponseDTO<>(members.stream().map(UserShortDTO::new).toList(), userIdsPage.getTotalElements());
@@ -160,16 +157,15 @@ public class ResearchGroupService {
      */
     @Transactional
     public void removeMemberFromResearchGroup(UUID userId) {
-        // Verify that the user exists
+        // 1) Load the user to remove
         User userToRemove = userRepository
             .findWithResearchGroupRolesByUserId(userId)
             .orElseThrow(() -> EntityNotFoundException.forId("User", userId));
 
-        // Resolve the active research group for the current request. Non-admins must
-        // also be acting in the same group as the target user.
+        // 2) Resolve the active research group for the current request; non-admins must
+        //    also be acting in the same group as the target user
         UUID activeGroupId = currentUserService.isAdmin() ? null : currentUserService.getResearchGroupIdIfMember();
 
-        // Ensure the user belongs to the active research group (or the caller is admin)
         if (!currentUserService.isAdmin()) {
             boolean sharesGroup = userToRemove
                 .getResearchGroupRoles()
@@ -185,14 +181,14 @@ public class ResearchGroupService {
             }
         }
 
-        // Prevent removing oneself (for now)
+        // 3) Prevent removing oneself
         UUID currentUserId = currentUserService.getUserId();
         if (userId.equals(currentUserId)) {
             throw new BadRequestException("Cannot remove yourself from the research group");
         }
 
-        // Determine which group to detach from: for non-admins it's the active group,
-        // for admins we fall back to the user's first PROFESSOR/EMPLOYEE membership.
+        // 4) Determine which group to detach from: for non-admins it's the active group,
+        //    for admins we fall back to the user's first PROFESSOR/EMPLOYEE membership
         ResearchGroup groupToRemoveFrom = null;
         if (activeGroupId != null) {
             groupToRemoveFrom = userToRemove
@@ -213,6 +209,7 @@ public class ResearchGroupService {
                 .orElse(null);
         }
 
+        // 5) Turn the role in that group back into an applicant role and clear any open employee access request
         if (groupToRemoveFrom != null) {
             ResearchGroup target = groupToRemoveFrom;
             userResearchGroupRoleRepository
@@ -305,7 +302,6 @@ public class ResearchGroupService {
         entity.setPostalCode(dto.postalCode());
         entity.setCity(dto.city());
 
-        // Update department if departmentId is provided
         if (dto.departmentId() != null) {
             Department department = departmentRepository.findByIdElseThrow(dto.departmentId());
             entity.setDepartment(department);
@@ -329,7 +325,6 @@ public class ResearchGroupService {
         entity.setEmail(request.contactEmail());
         entity.setWebsite(request.website());
 
-        // Fetch and set department
         Department department = departmentRepository.findByIdElseThrow(request.departmentId());
         entity.setDepartment(department);
 
@@ -461,6 +456,7 @@ public class ResearchGroupService {
      * The research group starts in DRAFT state and needs admin approval.
      * The professor is associated with the research group using the provided universityId and assigned the APPLICANT role.
      * An email notification is sent to support/administrators to review the new research group request.
+     * A user who is already a PROFESSOR or EMPLOYEE of an existing group cannot request a new one.
      *
      * @param request the professor's research group request
      * @return the created research group in DRAFT state
@@ -469,8 +465,6 @@ public class ResearchGroupService {
     public ResearchGroup createProfessorResearchGroupRequest(ResearchGroupRequestDTO request) {
         User currentUser = currentUserService.getUser();
 
-        // A user requesting a brand-new research group must not already be a PROFESSOR
-        // or EMPLOYEE of any existing group.
         boolean alreadyMember = currentUser
             .getResearchGroupRoles()
             .stream()
@@ -531,7 +525,9 @@ public class ResearchGroupService {
 
     /**
      * Creates a research group directly as ACTIVE state (admin only).
-     * Associated with professor submitted in the request using universityId.
+     * Associated with professor submitted in the request using universityId, creating a local user from
+     * Keycloak data if needed. The admin create flow is for users who are not yet running a group, so a
+     * professor who is already a PROFESSOR or EMPLOYEE of any group is rejected.
      *
      * @param request the research group creation request
      * @return the created research group in ACTIVE state
@@ -542,11 +538,8 @@ public class ResearchGroupService {
             throw new ResourceAlreadyExistsException("Research group with name '" + request.researchGroupName() + "' already exists");
         }
 
-        // Resolve the professor by universityId, creating a local user from Keycloak data if needed
         User professor = resolveProfessorForAdminCreate(request.universityId());
 
-        // Check if the professor is already a PROFESSOR or EMPLOYEE of any group; admin
-        // create-flow is for users who are not yet running a group.
         ResearchGroup existingMembership = professor
             .getResearchGroupRoles()
             .stream()
@@ -576,7 +569,6 @@ public class ResearchGroupService {
             throw new ResourceAlreadyExistsException("Research group with name '" + request.researchGroupName() + "' already exists");
         }
 
-        // Update or create the PROFESSOR role
         ensureUserRoleInGroup(professor, saved, UserRole.PROFESSOR);
 
         return saved;
@@ -753,7 +745,7 @@ public class ResearchGroupService {
             }
 
             // 5) Persist the user and give them the requested role in the target group, which also settles an open
-            // employee access request
+            //    employee access request
             if (user.getSelectedLanguage() == null) {
                 user.setSelectedLanguage("en");
             }
@@ -769,7 +761,8 @@ public class ResearchGroupService {
     /**
      * Ensures a user has a specific role within a research group.
      * If the user already has a role in the group, it will be updated to the new role if different.
-     * If the user has no role in the group, a new role mapping is created.
+     * If the user has no role in the group, a role without a research group (e.g. the applicant role) is
+     * reused when present; otherwise a new role mapping is created.
      *
      * @param user          The user to assign the role to.
      * @param researchGroup The research group for the role.
@@ -799,7 +792,6 @@ public class ResearchGroupService {
                 userResearchGroupRoleRepository.save(role);
             }
         } else {
-            // Check if the user has a role without a research group (e.g. Applicant) and update it
             Optional<UserResearchGroupRole> roleWithoutGroup = userResearchGroupRoleRepository
                 .findAllByUser(user)
                 .stream()

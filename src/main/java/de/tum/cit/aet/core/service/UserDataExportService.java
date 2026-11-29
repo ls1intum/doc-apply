@@ -264,8 +264,6 @@ public class UserDataExportService {
         sender.sendAsync(email);
     }
 
-    // ------------------------------------ helper methods for collecting user data ------------------------------------
-
     private UserDataExportDTO collectUserData(@NonNull UUID userId) {
         User user = userRepository.findById(userId).orElseThrow(() -> new IllegalArgumentException("User not found"));
 

@@ -247,6 +247,7 @@ public class ApplicationEvaluationService {
         SortDTO sortDTO,
         EvaluationFilterDTO filterDTO
     ) {
+        // 1) Find the target application's position in the full filtered and sorted list
         String searchQuery = filterDTO.getSearch();
 
         long totalRecords = getTotalRecords(researchGroupId, filterDTO.getFilters(), searchQuery);
@@ -260,21 +261,13 @@ public class ApplicationEvaluationService {
             searchQuery
         );
 
-        // Calculate how many items to include before and after the target application
+        // 2) Center the window on the target, clamped to the bounds of the list, and record the target's position in it
         int half = (int) Math.floor((double) windowSize / 2);
-
-        // Compute the start index for the window (ensure it's not negative)
         int start = Math.max((int) idx - half, 0);
-
-        // Compute the end index (exclusive), ensuring we don't exceed the total records
         int end = Math.min((int) idx + half + 1, (int) totalRecords);
-
-        // Determine the position of the target application within the returned window
-        // list
         int windowIndex = (int) idx - start;
 
-        // Create a Pageable with an offset (start index), limit (window size), and the
-        // sort criteria
+        // 3) Load the applications inside the window with the same sort criteria
         Pageable pageable = new OffsetPageRequest(start, end - start, sortDTO.toSpringSort(SORTABLE_FIELDS));
 
         List<Application> applicationsPage = getApplicationsDetails(researchGroupId, pageable, filterDTO.getFilters(), searchQuery);
@@ -339,7 +332,8 @@ public class ApplicationEvaluationService {
      * Collects all documents belonging to the specified application and streams
      * them
      * as a single ZIP file to the HTTP response output stream. The ZIP file name is
-     * based on the applicant's first and last name.
+     * based on the applicant's first and last name. Entries are named after their document type,
+     * numbered only when a type occurs more than once, and keep their file extension.
      *
      * @param applicationId the ID of the application whose documents are downloaded
      * @param response      the HTTP response used to write the ZIP content
@@ -361,14 +355,12 @@ public class ApplicationEvaluationService {
 
         zipExportService.initZipResponse(response, zipName);
 
-        // Count per type to decide if numbering is needed
         Map<DocumentType, Long> typeCounts = applicationDocuments
             .stream()
             .collect(
                 Collectors.groupingBy(ApplicationDocument::getDocumentType, () -> new EnumMap<>(DocumentType.class), Collectors.counting())
             );
 
-        // Per-type index used only when count > 1
         Map<DocumentType, Integer> typeIndex = new EnumMap<>(DocumentType.class);
 
         try (
@@ -384,7 +376,6 @@ public class ApplicationEvaluationService {
                 String base = fileName(type);
                 String entryName = (count > 1) ? base + "_" + typeIndex.merge(type, 1, Integer::sum) : base;
 
-                // append file extension if present (e.g., "cv.pdf")
                 String ext = documentService.resolveFileExtension(doc).getExtension();
                 entryName += "." + ext;
 

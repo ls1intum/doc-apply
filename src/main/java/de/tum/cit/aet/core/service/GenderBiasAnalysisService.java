@@ -26,16 +26,15 @@ public class GenderBiasAnalysisService {
 
     /**
      * Analyze the given text while retaining repeated occurrences for score calculation.
+     * English is used when no language is specified.
      *
      * @param text the text to analyze
      * @param language the language code (e.g., "en" or "de")
      * @return all detected biased word occurrences
      */
     public List<BiasedIssue> analyzeOccurrences(String text, String language) {
-        // Default to English if no language specified
         String effectiveLanguage = (language == null || language.trim().isEmpty()) ? "en" : language;
 
-        // Perform analysis
         GenderBiasAnalyzer.AnalysisResult result = analyzer.analyze(text, effectiveLanguage);
 
         return convertToBiasedIssues(result);
@@ -107,12 +106,10 @@ public class GenderBiasAnalysisService {
     private List<BiasedIssue> convertToBiasedIssues(GenderBiasAnalyzer.AnalysisResult result) {
         List<BiasedIssue> issues = new ArrayList<>();
 
-        // Add non inclusive words
         for (String word : result.nonInclusiveWords()) {
             issues.add(new BiasedIssue(result.language(), word, GenderCategory.NON_INCLUSIVE));
         }
 
-        // Add inclusive words
         for (String word : result.inclusiveWords()) {
             issues.add(new BiasedIssue(result.language(), word, GenderCategory.INCLUSIVE));
         }

@@ -104,6 +104,10 @@ public class JobService {
      * application states
      * (i.e., in 'SAVED', 'SENT' or 'IN_REVIEW' state) for the job will be
      * automatically updated.
+     * When the job is closed, applicants whose application was 'SENT' or 'IN_REVIEW' are told
+     * that the job has been closed, and all submitted and unsubmitted applications move to 'JOB_CLOSED'.
+     * When an applicant was found and the remaining applications should be rejected, those applicants
+     * get a rejection email, submitted applications move to 'REJECTED' and unsubmitted ones to 'JOB_CLOSED'.
      *
      * @param jobId                             the ID of the job whose state is to
      *                                          be changed
@@ -120,22 +124,14 @@ public class JobService {
         job.setState(targetState);
 
         if (targetState == JobState.CLOSED) {
-            // send emails stating that the job has been closed, to all applicants whose
-            // application was 'SENT' or 'IN_REVIEW'
             Set<Application> applicationsToNotify = applicationRepository.findApplicantsToNotify(jobId);
 
-            // update the state of all submitted and unsubmitted applications to
-            // 'JOB_CLOSED'
             applicationRepository.updateApplicationsForJob(jobId, targetState.getValue());
 
             notifyApplicants(applicationsToNotify, RejectReason.JOB_OUTDATED);
         } else if (targetState == JobState.APPLICANT_FOUND && shouldRejectRemainingApplications) {
-            // send rejection emails to all applicants whose application was 'SENT' or
-            // 'IN_REVIEW'
             Set<Application> applicationsToNotify = applicationRepository.findApplicantsToNotify(jobId);
 
-            // update the state of all submitted applications to 'REJECTED', all unsubmitted
-            // applications to 'JOB_CLOSED'
             applicationRepository.updateApplicationsForJob(jobId, targetState.getValue());
 
             notifyApplicants(applicationsToNotify, RejectReason.JOB_FILLED);
@@ -162,17 +158,16 @@ public class JobService {
     }
 
     /**
-     * Deletes a job posting by ID.
+     * Deletes a job posting by ID, together with its own banner image. A shared department
+     * default image is never deleted.
      *
      * @param jobId the ID of the job to delete
      */
     public void deleteJob(UUID jobId) {
         assertCanManageJob(jobId);
 
-        // Get the job to check if it has an associated image
         Job job = jobRepository.findById(jobId).orElseThrow(() -> new EntityNotFoundException("Job not found"));
 
-        // Delete associated image if it exists and is not a default image
         if (job.getImage() != null && !(job.getImage() instanceof DepartmentImage)) {
             try {
                 imageService.deleteWithoutChecks(job.getImage().getImageId());
@@ -224,19 +219,15 @@ public class JobService {
     /**
      * Returns a JobDetailDTO given the job id.
      * Job description fields are sanitized on read before sending to the client.
+     * CurrentUserService is a request-scoped proxy, so calling it from a background task thread (e.g. the
+     * admin bulk export running on taskExecutor) throws BeanCreationException at proxy resolution, before
+     * getUserIdIfAvailable's own try/catch runs. Without an active request the caller is treated as
+     * anonymous: the user ID only feeds the "already applied" indicator, which is irrelevant off-request.
      *
      * @param jobId the ID of the job
      * @return the job detail DTO with detailed job information
      */
     public JobDetailDTO getJobDetails(UUID jobId) {
-        // CurrentUserService is a request-scoped proxy; calling it from a
-        // background task thread (e.g. the admin bulk export running on
-        // taskExecutor) throws BeanCreationException at proxy-resolution
-        // time — before getUserIdIfAvailable's own try/catch runs. Treat
-        // "no active request" as "anonymous caller": the userId is only
-        // used downstream to look up the caller's own application state
-        // for the "already applied" indicator, which is irrelevant in an
-        // off-request context.
         UUID userId;
         try {
             userId = currentUserService.getUserIdIfAvailable().orElse(null);
@@ -316,13 +307,12 @@ public class JobService {
         }
 
         if (sortDTO.sortBy() != null && sortDTO.sortBy().equals("professorName")) {
-            // Use pageable without sort: Sorting will be handled manually in @Query
             pageable = PageUtil.createPageRequest(pageDTO, null, null, false);
             return jobRepository.findAllJobCardsByState(
                 JobState.PUBLISHED,
                 subjectAreas,
-                availableJobsFilterDTO.locations(), // filter for campus location
-                availableJobsFilterDTO.professorNames(), // filter for supervising professor's full name
+                availableJobsFilterDTO.locations(),
+                availableJobsFilterDTO.professorNames(),
                 sortDTO.sortBy(),
                 sortDTO.direction().name(),
                 userId,
@@ -331,13 +321,12 @@ public class JobService {
                 pageable
             );
         } else {
-            // Sort dynamically via Pageable
             pageable = PageUtil.createPageRequest(pageDTO, sortDTO, PageUtil.ColumnMapping.AVAILABLE_JOBS, true);
             return jobRepository.findAllJobCardsByState(
                 JobState.PUBLISHED,
                 subjectAreas,
-                availableJobsFilterDTO.locations(), // optional filter for campus location
-                availableJobsFilterDTO.professorNames(), // optional filter for supervising professor's full name
+                availableJobsFilterDTO.locations(),
+                availableJobsFilterDTO.professorNames(),
                 userId,
                 normalizedSearchQuery,
                 searchSubjectAreas,
@@ -430,17 +419,16 @@ public class JobService {
     }
 
     private JobFormDTO updateJobEntity(Job job, JobFormDTO dto) {
+        // 1) Ensure that the current user is either an admin or a research group member of the supervising professor
         User supervisingProfessor = userRepository.findWithResearchGroupRolesByUserIdElseThrow(dto.supervisingProfessor());
-        // Ensure that the current user is either an admin or a research group member of
-        // the supervising professor
         currentUserService.isAdminOrMemberOfResearchGroupOfProfessor(supervisingProfessor);
         JobState oldState = job.getState();
 
-        // 1. Resolve the active research group of the editor: a job belongs to the group
+        // 2) Resolve the active research group of the editor: a job belongs to the group
         //    the user is currently acting on behalf of, not to some implicit "primary" group.
         UUID activeResearchGroupId = currentUserService.getActiveResearchGroupId();
 
-        // 2. The supervising professor must be a member of that same active group.
+        // 3) The supervising professor must be a member of that same active group.
         boolean professorIsMember = supervisingProfessor
             .getResearchGroupRoles()
             .stream()
@@ -451,6 +439,7 @@ public class JobService {
             throw new AccessDeniedException("Supervising professor is not a member of the active research group");
         }
 
+        // 4) Copy the form values onto the job, sanitizing the descriptions
         job.setSupervisingProfessor(supervisingProfessor);
         job.setResearchGroup(
             researchGroupRepository
@@ -480,17 +469,15 @@ public class JobService {
                 : null
         );
 
-        // Capture old image before any modifications
+        // 5) Swap the image reference, keeping the old image for the cleanup below
         Image oldImage = job.getImage();
-
-        // Update image reference (read-only lookup from imageRepository)
         if (dto.imageId() != null) {
             job.setImage(jobImageHelper.getImageForJob(dto.imageId()));
         } else {
             job.setImage(null);
         }
 
-        // Save job entity first (single repository write)
+        // 6) Save the job, then open the interview process and notify subscribers when it is newly published
         Job savedJob = jobRepository.save(job);
 
         if (dto.state() == JobState.PUBLISHED && oldState != JobState.PUBLISHED) {
@@ -498,7 +485,7 @@ public class JobService {
             notifySubjectAreaSubscribers(savedJob);
         }
 
-        // Clean up old image after job is persisted (separate from job persistence)
+        // 7) Clean up the old image only after the job is persisted
         jobImageHelper.replaceJobImage(oldImage, savedJob.getImage());
 
         return getJobFormWithAnalysis(savedJob.getJobId());
@@ -514,17 +501,17 @@ public class JobService {
     }
 
     private void notifySubjectAreaSubscribers(Job job) {
+        // 1) Load the applicants subscribed to the job's subject area
         Set<User> candidates = applicantRepository.findAllBySubjectAreaSubscription(job.getSubjectArea());
         if (candidates.isEmpty()) {
             return;
         }
 
-        // 1) Collect candidate user IDs in one pass.
-        // 2) Resolve the enabled subset in a single query.
-        // 3) Fan out the async emails only to that subset.
+        // 2) Collect candidate user IDs in one pass and resolve the enabled subset in a single query
         Set<UUID> candidateIds = candidates.stream().map(User::getUserId).collect(Collectors.toSet());
         Set<UUID> enabledIds = emailSettingService.filterEnabledUserIds(EmailType.JOB_PUBLISHED_SUBJECT_AREA, candidateIds);
 
+        // 3) Fan out the async emails only to that subset
         candidates
             .stream()
             .filter(user -> enabledIds.contains(user.getUserId()))

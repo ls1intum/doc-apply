@@ -12,9 +12,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * REST controller for managing Software Bill of Materials (SBOM) as admin.
  *
- * <p>Provides endpoints for retrieving the project's server-side (Java/Gradle) and
+ * Provides endpoints for retrieving the project's server-side (Java/Gradle) and
  * client-side (pnpm) dependencies along with their known security vulnerabilities
- * sourced from <a href="https://osv.dev">OSV.dev</a>.</p>
+ * sourced from OSV.dev (https://osv.dev).
  */
 @Slf4j
 @Admin
@@ -36,8 +36,8 @@ public class AdminDependencyResource {
     /**
      * Returns the dependencies overview with cached vulnerability data.
      *
-     * <p>Results are served from cache if available and not expired.
-     * Otherwise, a full refresh is triggered automatically.</p>
+     * Results are served from cache if available and not expired.
+     * Otherwise, a full refresh is triggered automatically.
      *
      * @return {@link ResponseEntity} containing the {@link DependenciesOverviewDTO}
      */
