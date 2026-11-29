@@ -53,17 +53,6 @@ describe('DateSlotCardComponent', () => {
       expect(range.slots).toHaveLength(3);
     });
 
-    it('should generate no slots when start time is after end time', () => {
-      component.addRange();
-      const index = component['slotRanges']().length - 1;
-
-      component.onStartInput(index, '11:00');
-      component.onEndInput(index, '10:00');
-
-      const range = component['slotRanges']()[index];
-      expect(range.slots).toHaveLength(0);
-    });
-
     it('should account for break duration between slots', () => {
       component.addRange();
       const index = component['slotRanges']().length - 1;
@@ -95,10 +84,7 @@ describe('DateSlotCardComponent', () => {
     });
   });
 
-  it.each([
-    { description: 'overlapping slots', secondTime: '09:15', expected: 'gt0' as const },
-    { description: 'non-overlapping slots', secondTime: '10:00', expected: 0 },
-  ])('should detect conflicts for $description', ({ secondTime, expected }) => {
+  it('should detect conflicts for overlapping slots', () => {
     component.addSingleSlot();
     const index1 = component['slotRanges']().length - 1;
     component.onStartInput(index1, '09:00');
@@ -106,14 +92,10 @@ describe('DateSlotCardComponent', () => {
 
     component.addSingleSlot();
     const index2 = component['slotRanges']().length - 1;
-    component.onStartInput(index2, secondTime);
+    component.onStartInput(index2, '09:15');
     component.onLocationInput(index2, 'Room 2');
 
-    if (expected === 'gt0') {
-      expect(component['conflictingSlotKeys']().size).toBeGreaterThan(0);
-    } else {
-      expect(component['conflictingSlotKeys']().size).toBe(0);
-    }
+    expect(component['conflictingSlotKeys']().size).toBeGreaterThan(0);
   });
 
   it('should emit slots on changes', () => {

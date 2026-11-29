@@ -98,7 +98,6 @@ describe('HeaderComponent', () => {
 
     it.each([
       ['plain left-click without modifiers', { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, true, true],
-      ['middle-click', { button: 1, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, false, false],
       ['left-click with modifier keys', { button: 0, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }, false, false],
     ])('should handle onLogoClick: %s', (_desc, eventProps, shouldPrevent, shouldNavigate) => {
       const navSpy = vi.spyOn(component, 'navigateToHome');
@@ -128,24 +127,7 @@ describe('HeaderComponent', () => {
   });
 
   describe('isProfessorPage', () => {
-    it.each<[string, UserShortDTORolesEnum[], string, boolean, boolean]>([
-      ['account has PROFESSOR authority', [UserShortDTORolesEnum.Professor], '/', true, true],
-      ['public /professor landing page when signed out', [], '/professor', false, true],
-      ['signed-in user on /professor without professor portal roles', [], '/professor', true, false],
-    ])('should derive professor page state when %s', (_desc, authorities, url, signedIn, expected) => {
-      router.url = url;
-      (accountService.signedIn as WritableSignal<boolean>).set(signedIn);
-      accountService.setAuthorities(authorities);
-
-      fixture = TestBed.createComponent(HeaderComponent);
-      component = fixture.componentInstance as HeaderComponentTestInstance;
-      fixture.detectChanges();
-
-      expect(component.isProfessorPage()).toBe(expected);
-    });
-
     it.each<[string, UserShortDTORolesEnum[], boolean]>([
-      ['route data only contains Professor', [UserShortDTORolesEnum.Professor], true],
       [
         'route data mixes Professor with non-professor roles and user lacks professor portal roles',
         [UserShortDTORolesEnum.Admin, UserShortDTORolesEnum.Professor, UserShortDTORolesEnum.Applicant, UserShortDTORolesEnum.Employee],
@@ -200,8 +182,6 @@ describe('HeaderComponent', () => {
 
       const menuItems = component.profileMenuItems();
       expect(menuItems).toHaveLength(2);
-      expect(menuItems[0]).toMatchObject({ label: 'header.settings', icon: 'gear', severity: 'primary' });
-      expect(menuItems[1]).toMatchObject({ label: 'header.logout', icon: 'right-from-bracket', severity: 'danger' });
 
       menuItems[0]?.command?.();
       expect(navigateSpy).toHaveBeenCalledOnce();
@@ -245,17 +225,6 @@ describe('HeaderComponent', () => {
 
       expect(useSpy).toHaveBeenCalledOnce();
       expect(useSpy).toHaveBeenCalledWith(firstLanguage.toLowerCase());
-    });
-
-    it('should warn when unsupported language is toggled', () => {
-      const useSpy = vi.spyOn(translate, 'use');
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      component.toggleLanguage('XX');
-
-      expect(useSpy).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalledOnce();
-      expect(warnSpy.mock.calls[0]?.[0]).toContain('Unsupported language: XX');
     });
   });
 

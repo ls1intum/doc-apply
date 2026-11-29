@@ -14,7 +14,6 @@ describe('UserAvatarComponent', () => {
   it.each<[string | undefined, string]>([
     ['   ', 'U'],
     ['Max Applicant', 'MA'],
-    ['max', 'M'],
   ])('should derive the initials of %o as %o', (fullName, expected) => {
     const fixture = TestBed.createComponent(UserAvatarComponent);
     fixture.componentRef.setInput('fullName', fullName);

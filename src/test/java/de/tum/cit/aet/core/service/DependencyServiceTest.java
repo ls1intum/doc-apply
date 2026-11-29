@@ -285,7 +285,6 @@ class DependencyServiceTest {
                 { "dependencies": { "lib": "1.0.0" } }
                 """
             );
-            // Vulnerability with no severity data at all
             stubOsvResponseWithVulnerabilities(
                 """
                 {"results": [{"vulns": [{"id": "GHSA-NONE", "summary": "Unknown severity"}]}]}
@@ -306,13 +305,11 @@ class DependencyServiceTest {
                 { "dependencies": { "lib": "1.0.0" } }
                 """
             );
-            // Batch response has no severity → triggers fetchFullVulnerability
             stubOsvResponseWithVulnerabilities(
                 """
                 {"results": [{"vulns": [{"id": "GHSA-FULL", "summary": "Needs full fetch"}]}]}
                 """
             );
-            // Full vulnerability response has severity in database_specific
             stubWebClientGet(
                 Mono.just("{\"id\": \"GHSA-FULL\", \"summary\": \"Full details\", \"database_specific\": {\"severity\": \"HIGH\"}}")
             );
@@ -392,14 +389,12 @@ class DependencyServiceTest {
 
     static Stream<Arguments> severityExtractionCases() {
         return Stream.of(
-            // ecosystem_specific
             Arguments.of(
                 "ecosystem_specific HIGH",
                 """
                 {"id": "V1", "affected": [{"ecosystem_specific": {"severity": "HIGH"}}]}""",
                 "HIGH"
             ),
-            // numeric CVSS scores → cvssToSeverity thresholds
             Arguments.of(
                 "numeric score 9.5 → CRITICAL",
                 """
@@ -424,7 +419,6 @@ class DependencyServiceTest {
                 {"id": "V5", "severity": [{"score": "2.0"}]}""",
                 "LOW"
             ),
-            // CVSS v3 vectors
             Arguments.of(
                 "CVSS v3.1 scope unchanged → CRITICAL",
                 """
@@ -443,7 +437,6 @@ class DependencyServiceTest {
                 {"id": "V8", "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/C:H/I:H/A:H"}]}""",
                 "LOW"
             ),
-            // CVSS v4 vectors
             Arguments.of(
                 "CVSS v4 high impact + easy access → CRITICAL",
                 """
@@ -470,8 +463,6 @@ class DependencyServiceTest {
             )
         );
     }
-
-    // --- Helpers ---
 
     private void writeBuildGradle(String content) throws IOException {
         Files.writeString(tempDir.resolve("build.gradle"), content, StandardCharsets.UTF_8);

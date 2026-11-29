@@ -82,7 +82,7 @@ class EmailSettingResourceTest extends AbstractResourceTest {
             Set<EmailSettingDTO> result = asProfessor(professor).getAndRead(BASE_URL, null, new TypeReference<>() {}, 200);
 
             assertThat(result).hasSize(getAvailableEmailTypesForUserRole(UserRole.PROFESSOR).size());
-            assertThat(result).allMatch(EmailSettingDTO::enabled); // all are true as default
+            assertThat(result).allMatch(EmailSettingDTO::enabled);
         }
 
         @Test

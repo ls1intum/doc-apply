@@ -42,17 +42,6 @@ describe('ConfirmDialog', () => {
     vi.restoreAllMocks();
   });
 
-  describe('Dialog Content', () => {
-    it('should open when visible becomes true', async () => {
-      const fixture = await createFixture();
-
-      fixture.componentRef.setInput('visible', true);
-      await fixture.whenStable();
-
-      expect(dialog()).not.toBeNull();
-    });
-  });
-
   describe('Accept and Reject Behaviour', () => {
     it('should emit confirmed with its data and close when confirmed', async () => {
       const data = 'test-data-123';

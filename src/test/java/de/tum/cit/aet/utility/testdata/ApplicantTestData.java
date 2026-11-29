@@ -97,9 +97,6 @@ public final class ApplicantTestData {
         return applicantUser;
     }
 
-    // --- Saved variants
-    // -------------------------------------------------------------------------
-
     public static Applicant saved(ApplicantRepository repo, UserRepository userRepo, User user) {
         User savedUser = userRepo.save(user);
         return repo.save(newApplicant(savedUser));
@@ -176,8 +173,6 @@ public final class ApplicantTestData {
         ApplicantTestData.savedWithExistingUser(applicantRepository, savedApplicantUser);
         return savedApplicantUser;
     }
-
-    // --- Attach roles---------------------------------------------------------------------------
 
     /**
      * Attaches the APPLICANT role for a given user.

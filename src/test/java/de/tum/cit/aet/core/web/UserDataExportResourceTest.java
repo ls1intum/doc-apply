@@ -126,7 +126,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         cleanExportRoot();
     }
 
-    // ===== STATUS ENDPOINT =====
     @Nested
     class StatusTests {
 
@@ -153,7 +152,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== REQUEST EXPORT =====
     @Nested
     class RequestExportTests {
 
@@ -202,7 +200,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== EXPORT PROCESSING =====
     @Nested
     class ExportProcessingTests {
 
@@ -326,7 +323,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== DOWNLOAD EXPORT =====
     @Nested
     class DownloadExportTests {
 
@@ -373,7 +369,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== ENTITY ANNOTATION COVERAGE =====
     @Nested
     class EntityAnnotationCoverageTests {
 
@@ -418,8 +413,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
             }
         }
     }
-
-    // ---------------- Helper methods for test setup and assertions ----------------
 
     private Map<String, String> expectedCsvEntryByEntityClassName() {
         Map<String, String> pathByEntity = new HashMap<>();
@@ -520,6 +513,9 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         return readZipEntries(Path.of(updated.getFilePath()));
     }
 
+    /**
+     * Empties and recreates the export root. The cleanup is best-effort, so file system errors are ignored.
+     */
     private void cleanExportRoot() {
         Path root = Path.of(exportRootConfig).toAbsolutePath().normalize();
         if (Files.exists(root)) {
@@ -529,19 +525,13 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
                     .forEach(path -> {
                         try {
                             Files.deleteIfExists(path);
-                        } catch (Exception ignored) {
-                            // best-effort cleanup
-                        }
+                        } catch (Exception ignored) {}
                     });
-            } catch (Exception ignored) {
-                // best-effort cleanup
-            }
+            } catch (Exception ignored) {}
         }
         try {
             Files.createDirectories(root);
-        } catch (Exception ignored) {
-            // best-effort cleanup
-        }
+        } catch (Exception ignored) {}
     }
 
     private Set<String> readZipEntries(Path zipPath) throws Exception {

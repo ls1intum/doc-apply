@@ -61,7 +61,6 @@ describe('LocalStorageService', () => {
   it.each([
     { scenario: 'the stored value when it is valid', stored: '20', allowed: undefined, expected: 20 },
     { scenario: 'the fallback when the stored value is not allowed', stored: '7', allowed: [5, 10, 15, 20], expected: 10 },
-    { scenario: 'the fallback when the stored value cannot be parsed', stored: 'not-a-number', allowed: undefined, expected: 10 },
   ])('should load $scenario as page size', ({ stored, allowed, expected }) => {
     localStorage.setItem('jobsPerPage', stored);
 

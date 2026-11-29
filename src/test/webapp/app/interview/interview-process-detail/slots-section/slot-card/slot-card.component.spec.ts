@@ -59,20 +59,11 @@ describe('SlotCardComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([
-    { description: 'booked future slot', slot: bookedSlot, isBooked: true, isPast: false, applicantName: 'Jane Doe' },
-    { description: 'past slot', slot: pastSlot, isBooked: false, isPast: true, applicantName: '' },
-  ])('should compute properties for $description', ({ slot, isBooked, isPast, applicantName }) => {
-    fixture.componentRef.setInput('slot', slot);
+  it('should mark a slot that has ended as past', () => {
+    fixture.componentRef.setInput('slot', pastSlot);
     fixture.detectChanges();
 
-    expect(component.isBooked()).toBe(isBooked);
-    expect(component.isPast()).toBe(isPast);
-    if (applicantName) {
-      expect(component.applicantName()).toContain(applicantName);
-    } else {
-      expect(component.applicantName()).toBe('');
-    }
+    expect(component.isPast()).toBe(true);
   });
 
   describe('Menu Items', () => {

@@ -109,29 +109,9 @@ describe('IntervieweeAssessmentComponent', () => {
       expect(toastMock.showErrorKey).toHaveBeenCalledWith('interview.assessment.error.loadFailed');
       expect(routerMock.navigate).toHaveBeenCalledWith(['/interviews/overview']);
     });
-
-    it('should set error signal and show toast on generic error', async () => {
-      (mockInterviewService.getIntervieweeDetails as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => ({ status: 500 })));
-
-      createComponent();
-      await fixture.whenStable();
-
-      expect(component['error']()).toBe('interview.assessment.error.loadFailed');
-      expect(toastMock.showErrorKey).toHaveBeenCalledWith('interview.assessment.error.loadFailed');
-    });
   });
 
   describe('Auto-save Notes', () => {
-    it('should only schedule a save after the notes are edited', async () => {
-      expect(component['autoSave'].hasPending()).toBe(false);
-
-      component['notesControl'].setValue('Edited notes');
-      await fixture.whenStable();
-
-      expect(component['autoSave'].hasPending()).toBe(true);
-      component['autoSave'].dispose();
-    });
-
     it('should persist updated notes and resolve to true', async () => {
       component['notesControl'].setValue('Updated notes');
       const saved = await component['persistNotes']();

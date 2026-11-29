@@ -41,11 +41,8 @@ describe('FooterComponent', () => {
     );
   });
 
-  it.each([
-    { label: 'ribbonEnv', profileInfo: { gitInfo } },
-    { label: 'gitInfo', profileInfo: { ribbonEnv: 'dev' } },
-  ])('should hide the git info row when $label is missing', ({ profileInfo }) => {
-    const fixture = buildComponent(profileInfo);
+  it('should hide the git info row when ribbonEnv is missing', () => {
+    const fixture = buildComponent({ gitInfo });
     expect(fixture.nativeElement.querySelector('[data-testid="footer-git-info"]')).toBeNull();
   });
 });

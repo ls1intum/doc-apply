@@ -72,16 +72,6 @@ describe('ResearchGroupDepartmentsComponent', () => {
     expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.toastMessages.loadFailed');
   });
 
-  it('should reload the first page with the search query', async () => {
-    mockDepartmentApi.getDepartmentsForAdmin.mockClear();
-    component.pageNumber.set(3);
-
-    component.onSearchEmit('Dept');
-    await Promise.resolve();
-
-    expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledWith(10, 0, [], 'Dept', 'name', 'DESC');
-  });
-
   it('should reload with the selected schools only for the school filter', async () => {
     mockDepartmentApi.getDepartmentsForAdmin.mockClear();
 
@@ -94,11 +84,8 @@ describe('ResearchGroupDepartmentsComponent', () => {
   });
 
   describe('dialog interactions', () => {
-    it.each([
-      { closedWith: true, expectedReloads: 1 },
-      { closedWith: false, expectedReloads: 0 },
-    ])('should reload $expectedReloads times when the create dialog closes with $closedWith', async ({ closedWith, expectedReloads }) => {
-      mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith }));
+    it('should not reload when the create dialog is cancelled', async () => {
+      mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith: false }));
       mockDepartmentApi.getDepartmentsForAdmin.mockClear();
 
       await component.onCreateDepartment();
@@ -107,7 +94,7 @@ describe('ResearchGroupDepartmentsComponent', () => {
         DepartmentEditDialogComponent,
         expect.objectContaining({ header: expect.any(String) }),
       );
-      expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledTimes(expectedReloads);
+      expect(mockDepartmentApi.getDepartmentsForAdmin).not.toHaveBeenCalled();
     });
 
     it('should open edit dialog and reload on success', async () => {

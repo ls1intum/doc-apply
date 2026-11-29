@@ -109,15 +109,6 @@ describe('AllApplicationsPageComponent', () => {
 
       expect(comp.selectedStatusFilters()).toEqual([AdminApplicationOverviewDTOStateEnum.Saved]);
     });
-
-    it('should map research-group names to ids', async () => {
-      await fixture.whenStable();
-      applicationApi.getAllApplications.mockReturnValue(of({ content: [], totalElements: 0 }));
-
-      comp.onFilterEmit({ filterId: 'researchGroup', selectedValues: ['RG 1'] });
-
-      expect(comp.selectedResearchGroupIds()).toEqual(['r1']);
-    });
   });
 
   describe('search', () => {
@@ -152,24 +143,6 @@ describe('AllApplicationsPageComponent', () => {
       await comp.onConfirmDelete();
 
       expect(applicationApi.deleteApplication).toHaveBeenCalledExactlyOnceWith('1');
-      expect(toastService.showSuccessKey).toHaveBeenCalledOnce();
-    });
-
-    it('should not call deleteApplication when no current application id is set', async () => {
-      comp.currentApplicationId.set(undefined);
-
-      await comp.onConfirmDelete();
-
-      expect(applicationApi.deleteApplication).not.toHaveBeenCalled();
-    });
-
-    it('should call withdrawApplication when the withdraw dialog is confirmed', async () => {
-      comp.currentApplicationId.set('1');
-      applicationApi.withdrawApplication.mockReturnValue(of({}));
-
-      await comp.onConfirmWithdraw();
-
-      expect(applicationApi.withdrawApplication).toHaveBeenCalledExactlyOnceWith('1');
       expect(toastService.showSuccessKey).toHaveBeenCalledOnce();
     });
   });

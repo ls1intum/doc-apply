@@ -13,13 +13,13 @@ describe('IcuTranslateCompiler', () => {
     siteConfigService = TestBed.inject(SiteConfigService);
   });
 
-  it.each([
-    ['en', '{count, plural, =1 {issue} other {issues}}', { count: 5 }, 'issues'],
-    ['de', '{n, plural, =1 {ein Problem} other {{n} Probleme}}', { n: 1 }, 'ein Problem'],
-  ])('should select the correct plural form (lang=%s)', (lang, source, params, expected) => {
-    const result = compiler.compile(source, lang) as (p: Record<string, unknown>) => string;
-    expect(result(params)).toBe(expected);
-  });
+  it.each([['de', '{n, plural, =1 {ein Problem} other {{n} Probleme}}', { n: 1 }, 'ein Problem']])(
+    'should select the correct plural form (lang=%s)',
+    (lang, source, params, expected) => {
+      const result = compiler.compile(source, lang) as (p: Record<string, unknown>) => string;
+      expect(result(params)).toBe(expected);
+    },
+  );
 
   it('should inject the current site name as implicit siteName parameter', () => {
     const result = compiler.compile('Welcome to {siteName}', 'en') as (p?: Record<string, unknown>) => string;

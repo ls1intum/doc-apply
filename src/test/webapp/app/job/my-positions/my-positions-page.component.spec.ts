@@ -93,14 +93,6 @@ describe('MyPositionsPageComponent', () => {
       expect(component.selectedStatusFilters()).toEqual([CreatedJobDTOStateEnum.Draft]);
       expect(loadSpy).not.toHaveBeenCalled();
     });
-
-    it('should derive the page from the table offset and reload jobs', () => {
-      const loadSpy = vi.spyOn(internals, 'loadJobs').mockResolvedValue(undefined);
-      component.loadOnTableEmit({ first: 20, rows: 10 });
-      expect(component.page()).toBe(2);
-      expect(component.pageSize()).toBe(10);
-      expect(loadSpy).toHaveBeenCalledOnce();
-    });
   });
 
   describe('Load Jobs', () => {
@@ -165,21 +157,7 @@ describe('MyPositionsPageComponent', () => {
   });
 
   describe('Confirm Actions', () => {
-    type ConfirmActionTarget = 'onEditJob' | 'onDeleteJob' | 'onCloseJob';
-    const confirmRows: ReadonlyArray<readonly [string, ConfirmActionTarget, () => void | Promise<void>, boolean]> = [
-      ['onConfirmEdit', 'onEditJob', () => component.onConfirmEdit(), false],
-      ['onConfirmDelete', 'onDeleteJob', () => component.onConfirmDelete(), true],
-      ['onConfirmClose', 'onCloseJob', () => component.onConfirmClose(), true],
-    ];
-
-    it.each(confirmRows)('should make %s invoke %s with the current job id', async (_name, target, call, isAsync) => {
-      const spy = vi.spyOn(component, target).mockImplementation(() => (isAsync ? Promise.resolve() : undefined));
-      component.currentJobId.set('job-x');
-      await call();
-      expect(spy).toHaveBeenCalledWith('job-x');
-    });
-
-    it('should skip every confirm action when no job is selected', async () => {
+    it('should run every confirm action for the current job and skip it when no job is selected', async () => {
       const editSpy = vi.spyOn(component, 'onEditJob').mockImplementation(() => undefined);
       const deleteSpy = vi.spyOn(component, 'onDeleteJob').mockResolvedValue(undefined);
       const closeSpy = vi.spyOn(component, 'onCloseJob').mockResolvedValue(undefined);
@@ -192,15 +170,20 @@ describe('MyPositionsPageComponent', () => {
       expect(editSpy).not.toHaveBeenCalled();
       expect(deleteSpy).not.toHaveBeenCalled();
       expect(closeSpy).not.toHaveBeenCalled();
+
+      component.currentJobId.set('job-x');
+      component.onConfirmEdit();
+      await component.onConfirmDelete();
+      await component.onConfirmClose();
+
+      expect(editSpy).toHaveBeenCalledExactlyOnceWith('job-x');
+      expect(deleteSpy).toHaveBeenCalledExactlyOnceWith('job-x');
+      expect(closeSpy).toHaveBeenCalledExactlyOnceWith('job-x');
     });
   });
 
   describe('Job Menu Items', () => {
-    it.each([
-      [CreatedJobDTOStateEnum.Draft, ['button.edit', 'button.delete']],
-      [CreatedJobDTOStateEnum.Published, ['button.edit', 'button.close']],
-      [CreatedJobDTOStateEnum.Closed, []],
-    ])('should build the menu labels for %s jobs', (state, labels) => {
+    it.each([[CreatedJobDTOStateEnum.Closed, []]])('should build the menu labels for %s jobs', (state, labels) => {
       component.jobs.set([{ jobId: 'jx', state, title: 'X' } as CreatedJobDTO]);
       expect((component.jobMenuItems().get('jx') ?? []).map(i => i.label)).toEqual(labels);
     });

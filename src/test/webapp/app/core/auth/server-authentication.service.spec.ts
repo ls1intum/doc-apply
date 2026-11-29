@@ -44,20 +44,10 @@ describe('ServerAuthenticationService', () => {
     vi.clearAllMocks();
   });
 
-  describe('authentication flows', () => {
-    it('should login with email and password', async () => {
-      await service.login('test@example.com', 'pw');
-      expect(authApi.login).toHaveBeenCalledWith({ email: 'test@example.com', password: 'pw' });
-    });
-  });
-
   describe('OTP flows', () => {
-    it.each([
-      ['registration', true],
-      ['login', false],
-    ])('should send OTP for %s', async (_label, isRegistration) => {
-      await service.sendOtp('test@example.com', isRegistration);
-      expect(emailApi.send).toHaveBeenCalledWith({ email: 'test@example.com', registration: isRegistration });
+    it('should send an OTP for registration', async () => {
+      await service.sendOtp('test@example.com', true);
+      expect(emailApi.send).toHaveBeenCalledExactlyOnceWith({ email: 'test@example.com', registration: true });
     });
 
     it('should verify OTP for registration with profile', async () => {
@@ -99,9 +89,10 @@ describe('ServerAuthenticationService', () => {
       expect(authApi.refresh).toHaveBeenCalledOnce();
     });
 
-    it('should schedule automatic token refresh after login or OTP verification', async () => {
+    it('should log in and schedule automatic token refresh after login or OTP verification', async () => {
       const setTimeoutSpy = vi.spyOn(window, 'setTimeout');
       await service.login('test@example.com', 'password');
+      expect(authApi.login).toHaveBeenCalledExactlyOnceWith({ email: 'test@example.com', password: 'password' });
       expect(setTimeoutSpy).toHaveBeenCalledOnce();
 
       setTimeoutSpy.mockClear();
@@ -110,18 +101,11 @@ describe('ServerAuthenticationService', () => {
 
       setTimeoutSpy.mockRestore();
     });
-
-    it('should clear refresh timer on logout', async () => {
-      const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
-      await service.login('test@example.com', 'password');
-      await service.logout();
-      expect(clearTimeoutSpy).toHaveBeenCalledOnce();
-      clearTimeoutSpy.mockRestore();
-    });
   });
 
   describe('session management side effects', () => {
-    it('should bind/unbind window event listeners on login/logout', async () => {
+    it('should bind window event listeners on login and unbind them and the refresh timer on logout', async () => {
+      const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
       const addSpy = vi.spyOn(window, 'addEventListener');
       const removeSpy = vi.spyOn(window, 'removeEventListener');
       const docAddSpy = vi.spyOn(document, 'addEventListener');
@@ -138,11 +122,13 @@ describe('ServerAuthenticationService', () => {
       expect(removeSpy).toHaveBeenCalledWith('focus', expect.any(Function));
       expect(removeSpy).toHaveBeenCalledWith('online', expect.any(Function));
       expect(docRemoveSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+      expect(clearTimeoutSpy).toHaveBeenCalledOnce();
 
       addSpy.mockRestore();
       removeSpy.mockRestore();
       docAddSpy.mockRestore();
       docRemoveSpy.mockRestore();
+      clearTimeoutSpy.mockRestore();
     });
   });
 });

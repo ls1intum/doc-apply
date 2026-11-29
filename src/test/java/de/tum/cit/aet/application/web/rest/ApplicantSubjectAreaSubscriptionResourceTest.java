@@ -46,7 +46,6 @@ class ApplicantSubjectAreaSubscriptionResourceTest extends AbstractResourceTest 
 
         @Test
         void postSubscriptionTwiceDoesNotCreateDuplicates() {
-            // Add subscription twice
             api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .postAndRead("/api/applicants/subject-area-subscriptions/COMPUTER_SCIENCE", null, Void.class, 204);
@@ -54,7 +53,6 @@ class ApplicantSubjectAreaSubscriptionResourceTest extends AbstractResourceTest 
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .postAndRead("/api/applicants/subject-area-subscriptions/COMPUTER_SCIENCE", null, Void.class, 204);
 
-            // Verify only one subscription exists
             List<SubjectArea> subscriptions = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .getAndRead("/api/applicants/subject-area-subscriptions", null, new TypeReference<>() {}, 200);
@@ -70,28 +68,23 @@ class ApplicantSubjectAreaSubscriptionResourceTest extends AbstractResourceTest 
         void deleteSubscriptionRemovesOnlyTheSelectedOne() {
             UUID userId = applicant.getUserId();
 
-            // User checks Computer Science
             api
                 .with(JwtPostProcessors.jwtUser(userId, "ROLE_APPLICANT"))
                 .postAndRead("/api/applicants/subject-area-subscriptions/COMPUTER_SCIENCE", null, Void.class, 204);
 
-            // User checks Mathematics
             api
                 .with(JwtPostProcessors.jwtUser(userId, "ROLE_APPLICANT"))
                 .postAndRead("/api/applicants/subject-area-subscriptions/MATHEMATICS", null, Void.class, 204);
 
-            // Verify both exist
             List<SubjectArea> after = api
                 .with(JwtPostProcessors.jwtUser(userId, "ROLE_APPLICANT"))
                 .getAndRead("/api/applicants/subject-area-subscriptions", null, new TypeReference<>() {}, 200);
             assertThat(after).hasSize(2);
 
-            // User unchecks Computer Science
             api
                 .with(JwtPostProcessors.jwtUser(userId, "ROLE_APPLICANT"))
                 .deleteAndRead("/api/applicants/subject-area-subscriptions/COMPUTER_SCIENCE", null, Void.class, 204);
 
-            // Verify only Mathematics remains
             List<SubjectArea> finalResult = api
                 .with(JwtPostProcessors.jwtUser(userId, "ROLE_APPLICANT"))
                 .getAndRead("/api/applicants/subject-area-subscriptions", null, new TypeReference<>() {}, 200);

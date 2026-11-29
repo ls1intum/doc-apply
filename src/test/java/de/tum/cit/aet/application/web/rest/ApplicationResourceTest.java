@@ -101,16 +101,12 @@ class ApplicationResourceTest extends AbstractResourceTest {
     void setup() {
         databaseCleaner.clean();
 
-        // Setup research group
         researchGroup = ResearchGroupTestData.saved(researchGroupRepository);
 
-        // Setup professor
         professor = UserTestData.savedProfessor(userRepository, researchGroup);
 
-        // Setup applicant profile
         applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
 
-        // Setup jobs
         publishedJob = JobTestData.saved(
             jobRepository,
             professor,
@@ -121,7 +117,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         );
     }
 
-    // ===== GET APPLICATION BY ID =====
     @Nested
     class GetApplicationByIdTests {
 
@@ -159,7 +154,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== DRAFT VISIBILITY FOR STAFF =====
     @Nested
     class DraftVisibilityTests {
 
@@ -206,7 +200,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== CREATE APPLICATION =====
     @Nested
     class CreateApplicationTests {
 
@@ -277,7 +270,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== UPDATE APPLICATION =====
     @Nested
     class UpdateApplicationTests {
 
@@ -316,7 +308,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
 
         @Test
         void sendingApplicationReplacesOldApplicantDocuments() throws Exception {
-            // Create an applicant profile CV that should be replaced
+            // 1) Create a profile CV that sending the application should replace
             Document existingProfileCv = DocumentTestData.savedMockDocument(
                 documentRepository,
                 professor,
@@ -326,7 +318,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 "profile_cv_old.pdf"
             );
 
-            // Create application with a different CV
+            // 2) Create an application with a different CV and confirm the pre-conditions
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
             Document appCv = DocumentTestData.savedMockDocument(
                 documentRepository,
@@ -337,10 +329,9 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 "application_cv_new.pdf"
             );
 
-            // Confirm pre-conditions
             assertThat(documentRepository.findApplicantDocumentsByType(applicant.getUserId(), DocumentType.CV)).hasSize(1);
 
-            // Send the application
+            // 3) Send the application
             UpdateApplicationDTO updatePayload = new UpdateApplicationDTO(
                 application.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
@@ -356,16 +347,14 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead("/api/applications", updatePayload, ApplicationForApplicantDTO.class, 200);
 
-            // After sending, profile CVs should contain only the application's CV
+            // 4) The profile keeps only the application's CV, and the old profile CV is gone
             Set<ApplicantDocument> applicantCvs = documentRepository.findApplicantDocumentsByType(applicant.getUserId(), DocumentType.CV);
             assertThat(applicantCvs).hasSize(1);
             assertThat(applicantCvs.iterator().next().getPath()).isEqualTo(appCv.getPath());
-            // Old profile doc should no longer exist in the profile
             assertThat(documentRepository.existsById(existingProfileCv.getDocumentId())).isFalse();
         }
     }
 
-    // ===== DELETE APPLICATION =====
     @Nested
     class DeleteApplicationTests {
 
@@ -392,7 +381,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== UNSUBMIT APPLICATION =====
     @Nested
     class WithdrawApplicationTests {
 
@@ -438,7 +426,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET APPLICATION PAGES =====
     @Nested
     class ApplicationPagesTests {
 
@@ -455,17 +442,14 @@ class ApplicationResourceTest extends AbstractResourceTest {
             jobWithReferences.setReferenceLettersRequired(2);
             jobWithReferences = jobRepository.save(jobWithReferences);
 
-            // Submitted but only 1 of 2 letters in -> missing
             Application incompleteApp = ApplicationTestData.savedSent(applicationRepository, jobWithReferences, applicant);
             saveReference(incompleteApp, "in-1@example.com", ReferenceRequestStatus.SUBMITTED);
             saveReference(incompleteApp, "in-2@example.com", ReferenceRequestStatus.REQUESTED);
 
-            // Submitted with both letters in -> not missing
             Application completeApp = ApplicationTestData.savedSent(applicationRepository, jobWithReferences, applicant);
             saveReference(completeApp, "co-1@example.com", ReferenceRequestStatus.SUBMITTED);
             saveReference(completeApp, "co-2@example.com", ReferenceRequestStatus.SUBMITTED);
 
-            // Job that requires no letters -> not missing
             Application noReferencesApp = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
 
             PageResponse<ApplicationOverviewDTO> applications = api
@@ -494,7 +478,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET APPLICATION DETAIL =====
     @Nested
     class ApplicationDetailTests {
 
@@ -595,7 +578,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET DOCUMENT IDS =====
     @Nested
     class DocumentIdsTests {
 
@@ -611,7 +593,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== DELETE DOCUMENT FROM APPLICATION =====
     @Nested
     class DeleteDocumentFromApplicationTests {
 
@@ -656,7 +637,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== RENAME DOCUMENT =====
     @Nested
     class RenameDocumentTests {
 
@@ -702,7 +682,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== UPLOAD DOCUMENTS =====
     @Nested
     class UploadDocumentsTests {
 
@@ -746,7 +725,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET ALL APPLICATIONS (ADMIN) =====
     @Nested
     class GetAllApplications {
 

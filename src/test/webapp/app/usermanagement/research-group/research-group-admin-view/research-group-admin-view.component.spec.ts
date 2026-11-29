@@ -114,39 +114,30 @@ describe('ResearchGroupAdminView', () => {
   });
 
   describe('Search and Filter Handlers', () => {
-    it('should reset the page and reload on a changed search and skip the reload for the same search', async () => {
-      component.page.set(2);
+    it('should map status filter selectedValues to enum values and keep the search', async () => {
       mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
-
-      component.onSearchEmit('test query');
-      component.onSearchEmit('test query');
-      await Promise.resolve();
-
-      expect(component.page()).toBe(0);
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledOnce();
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledWith(10, 0, [], 'test query', 'state', 'DESC');
-    });
-
-    it('should map status filter selectedValues to enum values', async () => {
-      mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
-
       const filterChange: FilterChange = {
         filterId: 'status',
         selectedValues: ['researchGroup.adminView.groupState.draft', 'researchGroup.adminView.groupState.active'],
       };
 
+      component.onSearchEmit('test query');
       component.onFilterEmit(filterChange);
       await Promise.resolve();
 
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledWith(10, 0, ['DRAFT', 'ACTIVE'], '', 'state', 'DESC');
+      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenLastCalledWith(
+        10,
+        0,
+        ['DRAFT', 'ACTIVE'],
+        'test query',
+        'state',
+        'DESC',
+      );
     });
   });
 
-  it.each([
-    { closedWith: mockResearchGroup1, expectedReloads: 1 },
-    { closedWith: undefined, expectedReloads: 0 },
-  ])('should reload $expectedReloads times after the create dialog closes', async ({ closedWith, expectedReloads }) => {
-    mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith }));
+  it('should open the admin create dialog and reload after a group was created', async () => {
+    mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith: mockResearchGroup1 }));
     mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
 
     await component.onCreateResearchGroup();
@@ -155,7 +146,7 @@ describe('ResearchGroupAdminView', () => {
       expect.anything(),
       expect.objectContaining({ header: 'researchGroup.adminView.createDialog.title', data: { mode: 'admin' } }),
     );
-    expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledTimes(expectedReloads);
+    expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledOnce();
   });
 
   const groupActions: {

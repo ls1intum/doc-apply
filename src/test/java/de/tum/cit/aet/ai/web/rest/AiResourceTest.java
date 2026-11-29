@@ -109,7 +109,6 @@ class AiResourceTest extends AbstractResourceTest {
         aiFeatureToggleService.resetCircuitBreaker();
     }
 
-    // ===== TRANSLATE JOB DESCRIPTION STREAM =====
     @Nested
     class TranslateJobDescriptionStreamTests {
 
@@ -207,7 +206,6 @@ class AiResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== MAP COMPLIANCE ISSUES =====
     @Nested
     class MapComplianceIssuesTests {
 
@@ -372,7 +370,6 @@ class AiResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== ANALYZE JOB DESCRIPTION =====
     @Nested
     class AnalyzeJobDescriptionTests {
 

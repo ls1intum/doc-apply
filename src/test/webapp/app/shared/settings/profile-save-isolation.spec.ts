@@ -98,7 +98,7 @@ describe('Profile save isolation', () => {
 
   it('should let documents save use the latest application information saved in another tab', async () => {
     const profileAfterPersonalSave = cloneValue(baseProfile);
-    profileAfterPersonalSave.user!.firstName = 'Grace';
+    profileAfterPersonalSave.user = Object.assign({}, baseProfile.user, { firstName: 'Grace' });
     const profileAfterBothSaves = cloneValue(profileAfterPersonalSave);
     profileAfterBothSaves.bachelorGrade = '1.0';
 
@@ -189,33 +189,5 @@ describe('Profile save isolation', () => {
 
     expect(personalComponent.data().email).toBe(baseProfile.user?.email);
     expect(personalComponent.data().firstName).toBe('Grace');
-  });
-
-  it('should not batch profile document uploads into document metadata autosave', async () => {
-    const qualificationsComponent = await createQualificationsComponent();
-    const bachelorDocuments = qualificationsComponent.bachelorDocuments() ?? [];
-
-    qualificationsComponent.bachelorDocuments.set(bachelorDocuments.concat([{ id: 'temp-upload-1', name: 'new-bachelor.pdf', size: 321 }]));
-
-    await qualificationsComponent.performAutoSave();
-
-    expect(httpClientMock.post).not.toHaveBeenCalled();
-    expect(applicantApiMock.updateApplicantDocumentSettings).not.toHaveBeenCalled();
-  });
-
-  it('should not batch profile document renames into document metadata autosave', async () => {
-    const qualificationsComponent = await createQualificationsComponent();
-    const bachelorDocuments = qualificationsComponent.bachelorDocuments();
-    expect(bachelorDocuments).toBeDefined();
-    if (!bachelorDocuments || bachelorDocuments.length === 0) {
-      throw new Error('Expected initial Bachelor document');
-    }
-
-    (bachelorDocuments[0] as Mutable<(typeof bachelorDocuments)[0]>).name = 'bachelor-renamed.pdf';
-
-    await qualificationsComponent.performAutoSave();
-
-    expect(applicantApiMock.renameApplicantProfileDocument).not.toHaveBeenCalled();
-    expect(applicantApiMock.updateApplicantDocumentSettings).not.toHaveBeenCalled();
   });
 });

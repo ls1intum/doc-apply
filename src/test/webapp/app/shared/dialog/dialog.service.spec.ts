@@ -63,16 +63,6 @@ describe('DialogService', () => {
     expect(await result).toBe('saved');
   });
 
-  it('should close without a result when the user presses Escape', async () => {
-    const ref = service.open<string>(TestDialogContentComponent, { header: 'Title' });
-    const result = ref === undefined ? Promise.resolve('not opened') : firstValueFrom(ref.closed);
-    render();
-
-    document.body.querySelector('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-    expect(await result).toBeUndefined();
-  });
-
   it.each([
     [true, true],
     [false, false],

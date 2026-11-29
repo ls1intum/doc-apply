@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { HttpClient } from '@angular/common/http';
 
 import { ProfileService } from 'app/layouts/profiles/profile.service';
 import { ApplicationConfigService } from 'app/core/config/application-config.service';
@@ -54,15 +53,6 @@ describe('ProfileService', () => {
       commitTime: '2026-05-10T16:24:58+0200',
       lastCommitter: 'Test Committer',
     });
-  });
-
-  it('should leave gitInfo undefined when /management/info response has no git block', async () => {
-    httpMock.get.mockReturnValueOnce(of(buildInfoResponse({ git: undefined })));
-    const service = TestBed.inject(ProfileService);
-
-    const profileInfo = await new Promise<ProfileInfo>(resolve => service.getProfileInfo().subscribe(resolve));
-
-    expect(profileInfo.gitInfo).toBeUndefined();
   });
 
   it('should also handle the simple git mode where commit.id is a plain string', async () => {

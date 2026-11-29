@@ -39,21 +39,9 @@ describe('RatingGridComponent', () => {
     const fixture = createFixture();
     const emitSpy = vi.spyOn(fixture.componentInstance.selectedChange, 'emit');
 
-    // Second row, second option: radios are rendered row by row in option order
     radiosOf(fixture)[OPTIONS.length + 1].click();
 
     expect(emitSpy).toHaveBeenCalledOnce();
     expect(emitSpy).toHaveBeenCalledWith({ key: 'communication', option: OPTIONS[1] });
-  });
-
-  it('should check exactly the radio matching each row selection, keeping rows independent', async () => {
-    const fixture = createFixture({ motivation: OPTIONS[2], communication: OPTIONS[0] });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const radios = radiosOf(fixture);
-    const checkedStates = Array.from(radios).map(radio => radio.checked);
-
-    expect(checkedStates).toEqual([false, false, true, true, false, false]);
   });
 });

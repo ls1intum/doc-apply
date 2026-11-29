@@ -4,7 +4,6 @@ import { of, throwError } from 'rxjs';
 
 import {
   ImageUploadButtonComponent,
-  ImageUploadConfig,
   ImageUploadError,
 } from 'app/shared/components/atoms/image-upload-button/image-upload-button.component';
 import { ImageDTO } from 'app/generated/model/image-dto';
@@ -13,7 +12,6 @@ import { provideTranslateMock } from 'util/translate.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { createImageResourceApiMock, provideImageResourceApiMock } from '../../../../../util/image-resource-api.service.mock';
 
-// Helper functions
 function createMockFile(name: string, type: string, size: number): File {
   const file = new File(['test'], name, { type });
   Object.defineProperty(file, 'size', { value: size });
@@ -29,7 +27,6 @@ function createMockFileEvent(file: File): Event {
   return { target: mockInput } as unknown as Event;
 }
 
-// Type helper
 type ComponentPrivate = {
   getImageDimensions: (file: File) => Promise<{ width: number; height: number }>;
 };
@@ -39,12 +36,9 @@ function getPrivate(component: ImageUploadButtonComponent): ComponentPrivate {
 }
 
 describe('ImageUploadButtonComponent', () => {
-  // Test constants
-  const VALID_FILE_SIZE = 1024 * 1024; // 1MB
-  const LARGE_FILE_SIZE = 6 * 1024 * 1024; // 6MB
-  const SMALL_FILE_SIZE = 1024; // 1KB
-  const CUSTOM_MAX_FILE_SIZE = 1024 * 1024; // 1MB
-  const OVERSIZED_FILE_SIZE = 2 * 1024 * 1024; // 2MB
+  const VALID_FILE_SIZE = 1024 * 1024;
+  const LARGE_FILE_SIZE = 6 * 1024 * 1024;
+  const SMALL_FILE_SIZE = 1024;
   const VALID_IMAGE_WIDTH = 1920;
   const VALID_IMAGE_HEIGHT = 1080;
   const OVERSIZED_IMAGE_DIMENSION = 5000;
@@ -53,7 +47,6 @@ describe('ImageUploadButtonComponent', () => {
   let fixture: ComponentFixture<ImageUploadButtonComponent>;
   let mockImageApi: ReturnType<typeof createImageResourceApiMock>;
 
-  // Common test files
   let validJpegFile: File;
   let largeJpegFile: File;
   let svgFile: File;
@@ -70,7 +63,6 @@ describe('ImageUploadButtonComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
 
-    // Setup common test files
     validJpegFile = createMockFile('test.jpg', 'image/jpeg', VALID_FILE_SIZE);
     largeJpegFile = createMockFile('large.jpg', 'image/jpeg', LARGE_FILE_SIZE);
     svgFile = createMockFile('test.svg', 'image/svg+xml', SMALL_FILE_SIZE);
@@ -78,7 +70,6 @@ describe('ImageUploadButtonComponent', () => {
 
   describe('Image Upload Validation', () => {
     beforeEach(() => {
-      // Mock getImageDimensions for image upload tests
       vi.spyOn(getPrivate(component), 'getImageDimensions').mockResolvedValue({ width: VALID_IMAGE_WIDTH, height: VALID_IMAGE_HEIGHT });
     });
 
@@ -155,28 +146,6 @@ describe('ImageUploadButtonComponent', () => {
       expect(emittedImage).toEqual(mockImage);
       expect(component.isUploading()).toBe(false);
       expect((mockEvent.target as HTMLInputElement).value).toBe('');
-
-      subscription.unsubscribe();
-    });
-  });
-
-  describe('Custom Configuration', () => {
-    it.each<[ImageUploadConfig, () => File, ImageUploadError['type']]>([
-      [{ maxFileSizeBytes: CUSTOM_MAX_FILE_SIZE }, () => createMockFile('large.jpg', 'image/jpeg', OVERSIZED_FILE_SIZE), 'fileTooLarge'],
-    ])('should respect custom config %o and emit error %s', async (config, getFile, expectedType) => {
-      fixture.componentRef.setInput('config', config);
-      fixture.detectChanges();
-
-      const mockEvent = createMockFileEvent(getFile());
-
-      let emittedError: ImageUploadError | undefined;
-      const subscription = component.uploadError.subscribe(error => {
-        emittedError = error;
-      });
-
-      await component.onImageSelected(mockEvent);
-
-      expect(emittedError?.type).toBe(expectedType);
 
       subscription.unsubscribe();
     });

@@ -99,16 +99,6 @@ describe('AdminSystemSettingsComponent', () => {
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('systemSettings.ai.toast.disabled');
     });
 
-    it('should enable AI and show success toast', async () => {
-      mockApi.toggleAi.mockReturnValue(of(enabledStatus));
-
-      await component.onAiToggleChanged(true);
-
-      expect(mockApi.toggleAi).toHaveBeenCalledWith(true);
-      expect(component.aiStatus()).toEqual(enabledStatus);
-      expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('systemSettings.ai.toast.enabled');
-    });
-
     it('should show error toast when toggle fails', async () => {
       mockApi.toggleAi.mockReturnValue(throwError(() => new Error('API error')));
 

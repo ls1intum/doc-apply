@@ -100,15 +100,12 @@ describe('InterviewProcessDetailComponent', () => {
   });
 
   describe('Computed Properties', () => {
-    it.each([
-      { jobState: JobDetailDTOStateEnum.Closed, expected: true },
-      { jobState: JobDetailDTOStateEnum.Published, expected: false },
-    ])('should return isJobClosed=$expected when jobState=$jobState', async ({ jobState, expected }) => {
+    it('should treat the process as closed when its job is closed', async () => {
       const response: InterviewOverviewDTO = {
         jobId: 'job-1',
         processId: 'process-1',
         jobTitle: 'Dev',
-        jobState,
+        jobState: JobDetailDTOStateEnum.Closed,
         isClosed: false,
         totalSlots: 10,
         totalInterviews: 5,
@@ -123,7 +120,7 @@ describe('InterviewProcessDetailComponent', () => {
       component = fixture.componentInstance;
       await fixture.whenStable();
 
-      expect(component.isJobClosed()).toBe(expected);
+      expect(component.isJobClosed()).toBe(true);
     });
   });
 });

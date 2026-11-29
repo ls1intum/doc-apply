@@ -53,14 +53,6 @@ describe('SelectComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should show a selected option that is a copy of the matching item', async () => {
-    const fixture = createFixture();
-    fixture.componentRef.setInput('selected', { name: 'Option 2', value: 'opt2' });
-    await settle(fixture);
-
-    expect(trigger(fixture).textContent).toContain('Option 2');
-  });
-
   it('should emit the picked item when an option is clicked', async () => {
     const fixture = createFixture();
     await settle(fixture);

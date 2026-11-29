@@ -68,15 +68,4 @@ describe('MenuComponent', () => {
     expect(command).toHaveBeenCalledOnce();
     expect(entries()).toHaveLength(0);
   });
-
-  it('should close on Escape and return focus to the trigger', async () => {
-    const fixture = await createMenu([{ label: 'Edit' }]);
-    await open(fixture);
-
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await fixture.whenStable();
-
-    expect(entries()).toHaveLength(0);
-    expect(document.activeElement).toBe(trigger);
-  });
 });

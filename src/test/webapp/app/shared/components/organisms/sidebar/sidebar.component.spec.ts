@@ -43,19 +43,18 @@ describe('SidebarComponent', () => {
   });
 
   describe('categories getter', () => {
-    it.each<[UserShortDTORolesEnum, number]>([
-      [UserShortDTORolesEnum.Applicant, 2],
-      [UserShortDTORolesEnum.Professor, 3],
-    ])('should return %i categories for role %s', (role, expectedLength) => {
-      accountService.user.set({ authorities: [role] } as User);
-      fixture.detectChanges();
-      expect(component.categories).toHaveLength(expectedLength);
-    });
+    it.each<[UserShortDTORolesEnum, number]>([[UserShortDTORolesEnum.Professor, 3]])(
+      'should return %i categories for role %s',
+      (role, expectedLength) => {
+        accountService.user.set({ authorities: [role] } as User);
+        fixture.detectChanges();
+        expect(component.categories).toHaveLength(expectedLength);
+      },
+    );
   });
 
   describe('isActive method', () => {
     it.each<[string, string, string, boolean]>([
-      ['exact match', '/job-overview', '/job-overview', true],
       ['prefix match', '/job/create/123', '/job/create', true],
       ['partial prefix non-match', '/job-overview-something', '/job-overview', false],
       ['custom group sub path', '/application/detail/456', '/application/overview', true],

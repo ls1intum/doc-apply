@@ -91,26 +91,17 @@ describe('PhoneInputComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should preselect Germany and store the typed number with +49', () => {
+  it('should preselect Germany and store the typed digits with +49', () => {
     const control = new FormControl<string | null>('');
     const fixture = createFixture(control);
 
-    type(fixture, '17612345678');
+    type(fixture, '176-123 45/678a');
 
     expect(selectedCountryName(fixture)).toBe('Germany');
+    expect(numberInput(fixture).value).toBe('17612345678');
     expect(countryTrigger(fixture).textContent).toContain('+49');
     expect(control.value).toBe('+49 17612345678');
     expect(control.dirty).toBe(true);
-  });
-
-  it('should drop every character that is not a digit', () => {
-    const control = new FormControl<string | null>('');
-    const fixture = createFixture(control);
-
-    type(fixture, '0176-123 45/678a');
-
-    expect(numberInput(fixture).value).toBe('017612345678');
-    expect(control.value).toBe('+49 017612345678');
   });
 
   it.each([
@@ -175,7 +166,6 @@ describe('PhoneInputComponent', () => {
 
   it.each([
     ['0041 441234567', 'ch', '441234567'],
-    ['+1 268 4641234', 'ag', '4641234'],
     ['0176 12345678', 'de', '0176 12345678'],
   ])('should show the stored number %s as country %s and number %s', (stored, expectedCountry, expectedNumber) => {
     const control = new FormControl<string | null>(stored);

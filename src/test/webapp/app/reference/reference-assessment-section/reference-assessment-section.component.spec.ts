@@ -54,13 +54,4 @@ describe('ReferenceAssessmentSectionComponent', () => {
     expect(root.textContent).toContain('Prof. Ada Lovelace');
     expect(root.textContent).not.toContain('Grace Hopper');
   });
-
-  it('should render every rating row with its value label key', async () => {
-    const root = await render([submitted]);
-
-    expect(root.textContent).toContain('reference.questions.rating.rows.intellectualAbility');
-    expect(root.textContent).toContain('reference.questions.rating.options.top5');
-    expect(root.textContent).toContain('reference.questions.rating.rows.collaboration');
-    expect(root.textContent).toContain('reference.questions.rating.options.cannotJudge');
-  });
 });

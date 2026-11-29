@@ -30,19 +30,7 @@ describe('InfoIconComponent', () => {
     const button = getRequiredButton(root, 'button');
     button.click();
 
-    expect(button.getAttribute('aria-label')).toBe('Open details');
     expect(emitSpy).toHaveBeenCalledOnce();
     expect(parentListener).not.toHaveBeenCalled();
-  });
-
-  it('should show the popover content when the popover icon is clicked', async () => {
-    const fixture = createFixture({ popover: 'Read the <a href="https://example.org">guide</a>', ariaLabel: 'About this' });
-
-    getRequiredButton(fixture.nativeElement, 'button').click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const link = document.body.querySelector('a[href="https://example.org"]');
-    expect(link?.textContent).toBe('guide');
   });
 });

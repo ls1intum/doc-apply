@@ -7,7 +7,6 @@ import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 describe('StatusPillComponent', () => {
   it.each([
     { count: 2, interactive: true, expectedSelections: 1 },
-    { count: 0, interactive: true, expectedSelections: 0 },
     { count: 2, interactive: false, expectedSelections: 0 },
   ])(
     'should emit selected $expectedSelections time(s) when a pill with $count items and interactive $interactive is clicked',

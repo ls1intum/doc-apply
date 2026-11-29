@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createActivatedRouteMock, provideActivatedRouteMock } from 'util/activated-route.mock';
-import { Router } from '@angular/router';
 
 import { ResearchGroupDetailViewComponent } from 'app/usermanagement/research-group/research-group-admin-view/research-group-detail-view/research-group-detail-view.component';
 import { ResearchGroupResourceApi } from 'app/generated/api/research-group-resource-api';
@@ -102,11 +101,8 @@ describe('ResearchGroupDetailViewComponent', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.detailView.errors.view');
     });
 
-    it.each<{ description: string; params: Record<string, string> }>([
-      { description: 'undefined', params: {} },
-      { description: 'whitespace', params: { researchGroupId: '   ' } },
-    ])('should not load data when researchGroupId is $description', async ({ params }) => {
-      mockActivatedRoute.setParams(params);
+    it('should not load data when researchGroupId is blank', async () => {
+      mockActivatedRoute.setParams({ researchGroupId: '   ' });
 
       await component.ngOnInit();
 

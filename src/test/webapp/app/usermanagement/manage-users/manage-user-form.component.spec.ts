@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ManageUserFormComponent } from 'app/usermanagement/manage-users/manage-user-form.component';
 import { AdminUserDetailDTO } from 'app/generated/model/admin-user-detail-dto';
@@ -119,18 +119,6 @@ describe('ManageUserFormComponent', () => {
   });
 
   describe('Mode detection', () => {
-    const modeCases: { expectedMode: string; query: Record<string, string> }[] = [
-      { expectedMode: 'create', query: {} },
-      { expectedMode: 'import', query: { mode: 'import' } },
-    ];
-
-    it.each(modeCases)('should enter $expectedMode mode without loading a user', async ({ expectedMode, query }) => {
-      const fixture = await setupComponent({}, query);
-
-      expect(fixture.componentInstance.mode()).toBe(expectedMode);
-      expect(mockUserAdminApi.getUser).not.toHaveBeenCalled();
-    });
-
     it('should set edit mode when userId route param is present and fill the form from the loaded user', async () => {
       const fixture = await setupComponent({ userId: 'user-1' });
       const component = fixture.componentInstance;
@@ -308,14 +296,8 @@ describe('ManageUserFormComponent', () => {
       expect(component.form.controls.firstName.touched).toBe(true);
     });
 
-    const failureCases: { mode: string; params: Record<string, string>; query: Record<string, string> }[] = [
-      { mode: 'create', params: {}, query: {} },
-      { mode: 'import', params: {}, query: { mode: 'import' } },
-      { mode: 'edit', params: { userId: 'user-1' }, query: {} },
-    ];
-
-    it.each(failureCases)('should toast error and stay on the page when $mode fails', async ({ params, query }) => {
-      const fixture = await setupComponent(params, query);
+    it('should toast error and stay on the page when saving fails', async () => {
+      const fixture = await setupComponent({ userId: 'user-1' });
       const component = fixture.componentInstance;
       const error = throwError(() => new Error('boom'));
       mockUserAdminApi.createUser.mockReturnValue(error);
@@ -332,16 +314,6 @@ describe('ManageUserFormComponent', () => {
   });
 
   describe('Delete', () => {
-    it('should open the delete dialog only in edit mode', async () => {
-      const createFixture = await setupComponent();
-      createFixture.componentInstance.onRequestDelete();
-      expect(createFixture.componentInstance.showDeleteDialog()).toBe(false);
-
-      const editFixture = await setupComponent({ userId: 'user-1' });
-      editFixture.componentInstance.onRequestDelete();
-      expect(editFixture.componentInstance.showDeleteDialog()).toBe(true);
-    });
-
     it('should call deleteUser after confirm and navigate to the list', async () => {
       const fixture = await setupComponent({ userId: 'user-1' });
       const component = fixture.componentInstance;

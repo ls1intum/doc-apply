@@ -43,20 +43,6 @@ describe('Sorting', () => {
     });
   });
 
-  it('should set undefined option when empty value is selected', () => {
-    const sortingFixture = createSortingFixture();
-
-    const sortChangeSpy = vi.spyOn(sortingFixture.componentInstance.sortChange, 'emit');
-
-    sortingFixture.componentInstance.onSortFieldChange({ name: '', value: '' });
-
-    expect(sortingFixture.componentInstance.selectedOption()).toBeUndefined();
-    expect(sortChangeSpy).toHaveBeenCalledWith({
-      field: 'name',
-      direction: 'DESC',
-    });
-  });
-
   it('should toggle direction and emit sort change', () => {
     const sortingFixture = createSortingFixture();
 

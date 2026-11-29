@@ -164,21 +164,18 @@ class RatingResourceTest extends AbstractResourceTest {
 
         @Test
         void createUpdateAndDeleteRating() {
-            // Create
             RatingOverviewDTO created = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead(ratingsUrl() + "?rating=SOFT_PASS", null, RatingOverviewDTO.class, 200);
 
             assertThat(created.currentUserRating()).isEqualTo(RecommendationDecision.SOFT_PASS);
 
-            // Update
             RatingOverviewDTO updated = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead(ratingsUrl() + "?rating=STRONG_PASS", null, RatingOverviewDTO.class, 200);
 
             assertThat(updated.currentUserRating()).isEqualTo(RecommendationDecision.STRONG_PASS);
 
-            // Delete
             RatingOverviewDTO deleted = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead(ratingsUrl(), null, RatingOverviewDTO.class, 200);
@@ -220,10 +217,12 @@ class RatingResourceTest extends AbstractResourceTest {
             assertThat(result).isNull();
         }
 
+        /**
+         * Authenticates explicitly, because MvcTestClient is a shared bean whose post processors persist, so relying
+         * on what the previous test left behind would make this test order-dependent.
+         */
         @Test
         void allEndpointsWithoutProfessorRoleReturn403() {
-            // Authenticate explicitly: MvcTestClient is a shared bean whose post processors persist,
-            // so relying on whatever the previous test left behind makes this order-dependent.
             Void getResult = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_APPLICANT"))
                 .getAndRead(ratingsUrl(), Map.of(), Void.class, 403);

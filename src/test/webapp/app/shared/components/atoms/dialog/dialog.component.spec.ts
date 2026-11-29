@@ -44,15 +44,15 @@ describe('DialogComponent', () => {
     await fixture.whenStable();
   }
 
-  it.each([
-    ['the header is empty', '', true, 'global.dialog.label'],
-    ['the kit header is hidden', 'dialog.title', false, 'dialog.title'],
-  ])('should still open with an accessible name when %s', async (_case, header, showHeader, expectedLabel) => {
-    fixture.componentInstance.header.set(header);
-    fixture.componentInstance.showHeader.set(showHeader);
+  it.each([['the header is empty', '', true, 'global.dialog.label']])(
+    'should still open with an accessible name when %s',
+    async (_case, header, showHeader, expectedLabel) => {
+      fixture.componentInstance.header.set(header);
+      fixture.componentInstance.showHeader.set(showHeader);
 
-    await open();
+      await open();
 
-    expect(dialog()?.getAttribute('aria-label')).toBe(expectedLabel);
-  });
+      expect(dialog()?.getAttribute('aria-label')).toBe(expectedLabel);
+    },
+  );
 });

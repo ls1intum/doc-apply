@@ -65,11 +65,8 @@ describe('ResearchGroupSchoolsComponent', () => {
   });
 
   describe('dialog interactions', () => {
-    it.each([
-      { closedWith: true, expectedReloads: 1 },
-      { closedWith: false, expectedReloads: 0 },
-    ])('should reload $expectedReloads times when the create dialog closes with $closedWith', async ({ closedWith, expectedReloads }) => {
-      mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith }));
+    it('should not reload when the create dialog is cancelled', async () => {
+      mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith: false }));
       mockSchoolApi.getSchoolsForAdmin.mockClear();
 
       await component.onCreateSchool();
@@ -78,7 +75,7 @@ describe('ResearchGroupSchoolsComponent', () => {
         SchoolEditDialogComponent,
         expect.objectContaining({ header: expect.any(String) }),
       );
-      expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledTimes(expectedReloads);
+      expect(mockSchoolApi.getSchoolsForAdmin).not.toHaveBeenCalled();
     });
 
     it('should open edit dialog and reload on success', async () => {

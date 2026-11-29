@@ -106,7 +106,6 @@ class ApplicantRetentionServiceIntegrationTest {
         researchGroup = ResearchGroupTestData.saved(researchGroupRepository, DepartmentTestData.savedDefault(departmentRepository, school));
     }
 
-    // ===== PROCESS APPLICATIONS =====
     @Nested
     class ProcessApplicationsTests {
 
@@ -150,7 +149,6 @@ class ApplicantRetentionServiceIntegrationTest {
         }
     }
 
-    // ===== MULTI-APPLICATION ISOLATION =====
     @Nested
     class MultiApplicationIsolationTests {
 
@@ -161,20 +159,14 @@ class ApplicantRetentionServiceIntegrationTest {
             Page<UUID> page = new PageImpl<>(List.of(fixtures.oldApplication.getApplicationId()));
             applicantRetentionService.processApplications(page, false, LocalDateTime.now());
 
-            // Old application and its artifacts are gone
             assertThat(applicationRepository.findById(fixtures.oldApplication.getApplicationId())).isNotPresent();
             assertThat(applicationReviewRepository.findById(fixtures.oldReview.getApplicationReviewId())).isNotPresent();
             assertThat(documentRepository.findById(fixtures.oldDictionary.getDocumentId())).isNotPresent();
 
-            // Newer application and its documents remain untouched
             assertThat(applicationRepository.findById(fixtures.recentApplication.getApplicationId())).isPresent();
             assertThat(documentRepository.findById(fixtures.recentDictionary.getDocumentId())).isPresent();
         }
     }
-
-    // -------------------------
-    // Fixtures / Helpers
-    // -------------------------
 
     private TestFixtures createApplicationWithRelations(LocalDateTime forceLastModifiedAt) {
         User professor = UserTestData.saveProfessor(researchGroup, userRepository);
@@ -222,10 +214,8 @@ class ApplicantRetentionServiceIntegrationTest {
         Applicant applicant = ApplicantTestData.savedWithExistingUser(applicantRepository, applicantUser);
         Job job = JobTestData.saved(jobRepository, professor, researchGroup, "Retention Job", JobState.PUBLISHED, null);
 
-        // Old application
         Application oldApp = applicationRepository.saveAndFlush(ApplicationTestData.rejected(job, applicant));
 
-        // Make it "old" in DB
         forceApplicationLastModified(oldApp.getApplicationId(), LocalDateTime.now(ZoneOffset.UTC).minusDays(3));
 
         ApplicationReview oldReview = ApplicationReviewTestData.saved(
@@ -237,7 +227,6 @@ class ApplicantRetentionServiceIntegrationTest {
 
         Document oldDict = DocumentTestData.savedMockDocument(documentRepository, professor, oldApp, null, DocumentType.CV, "old-cv.pdf");
 
-        // Recent application
         Application recentApp = applicationRepository.saveAndFlush(ApplicationTestData.sent(job, applicant));
 
         forceApplicationLastModified(recentApp.getApplicationId(), LocalDateTime.now(ZoneOffset.UTC).minusHours(6));

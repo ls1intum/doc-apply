@@ -35,8 +35,6 @@ public final class RatingTestData {
         return r;
     }
 
-    // --- Saved variants -------------------------------------------------------------------------
-
     /** Saves a new Rating with given Application and Professor. */
     public static Rating saved(RatingRepository repo, Application application, User professor, RecommendationDecision rating) {
         return repo.save(newRatingAll(application, professor, rating));

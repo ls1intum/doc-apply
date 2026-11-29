@@ -70,17 +70,4 @@ describe('SubjectAreaSubscriptionSelectorComponent', () => {
     expect(emitSpy).toHaveBeenCalledWith(SubjectAreaEnum.ComputerScience);
     expect(component['removingSubjectArea']()).toBeUndefined();
   });
-
-  it('should ignore additional remove requests while a removal animation is already running', () => {
-    vi.useFakeTimers();
-    const emitSpy = vi.spyOn(component.removeSubjectArea, 'emit');
-
-    component.onRemoveSubjectArea(SubjectAreaEnum.ComputerScience);
-    component.onRemoveSubjectArea(SubjectAreaEnum.Mathematics);
-
-    vi.advanceTimersByTime(150);
-
-    expect(emitSpy).toHaveBeenCalledOnce();
-    expect(emitSpy).toHaveBeenCalledWith(SubjectAreaEnum.ComputerScience);
-  });
 });

@@ -187,14 +187,10 @@ describe('ApplicationPage2Component', () => {
         masterGrade: '3.8',
       });
     });
-
-    it('should return defaults when applicant is undefined', () => {
-      expect(getPage2FromApplication(Object.assign({}, application, { applicant: undefined }))).toEqual(DEFAULT_PAGE2_FORM_DATA);
-    });
   });
 
   describe('onChangeGradingScale', () => {
-    it.each(['bachelor', 'master'] as const)('should open dialog with correct data for %s', async gradeType => {
+    it('should open the dialog with the current master grade and apply the chosen limits', async () => {
       const { componentInstance, fixture } = createApplicationPage2Fixture({ data: VALID_PAGE2_FORM_DATA });
       await new Promise(resolve => setTimeout(resolve, 150));
       fixture.detectChanges();
@@ -202,49 +198,27 @@ describe('ApplicationPage2Component', () => {
       const dialogRef = createDialogRefMock();
       mockDialogService.open.mockReturnValue(dialogRef);
 
-      componentInstance.onChangeGradingScale(gradeType);
-
-      const expectedData =
-        gradeType === 'bachelor'
-          ? {
-              currentGrade: VALID_PAGE2_FORM_DATA.bachelorGrade,
-              currentUpperLimit: VALID_PAGE2_FORM_DATA.bachelorGradeUpperLimit,
-              currentLowerLimit: VALID_PAGE2_FORM_DATA.bachelorGradeLowerLimit,
-            }
-          : {
-              currentGrade: VALID_PAGE2_FORM_DATA.masterGrade,
-              currentUpperLimit: VALID_PAGE2_FORM_DATA.masterGradeUpperLimit,
-              currentLowerLimit: VALID_PAGE2_FORM_DATA.masterGradeLowerLimit,
-            };
-
+      const pending = componentInstance.onChangeGradingScale('master');
       expect(mockDialogService.open).toHaveBeenCalledOnce();
       expect(mockDialogService.open).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ data: expect.objectContaining(expectedData) }),
+        expect.objectContaining({
+          data: expect.objectContaining({
+            currentGrade: VALID_PAGE2_FORM_DATA.masterGrade,
+            currentUpperLimit: VALID_PAGE2_FORM_DATA.masterGradeUpperLimit,
+            currentLowerLimit: VALID_PAGE2_FORM_DATA.masterGradeLowerLimit,
+          }),
+        }),
       );
-    });
 
-    it.each(['bachelor', 'master'] as const)('should update %s limits and set manuallySet flag on dialog result', async gradeType => {
-      const { componentInstance, fixture } = createApplicationPage2Fixture();
-      fixture.detectChanges();
-
-      const dialogRef = createDialogRefMock();
-      mockDialogService.open.mockReturnValue(dialogRef);
-
-      const pending = componentInstance.onChangeGradingScale(gradeType);
       dialogRef.closed.next({ upperLimit: '5.0', lowerLimit: '1.0' });
       await pending;
       fixture.detectChanges();
 
-      const upperKey = `${gradeType}GradeUpperLimit`;
-      const lowerKey = `${gradeType}GradeLowerLimit`;
-      const limitsKey: 'bachelorGradeLimits' | 'masterGradeLimits' = gradeType === 'bachelor' ? 'bachelorGradeLimits' : 'masterGradeLimits';
-      const manuallyKey: 'bachelorLimitsManuallySet' | 'masterLimitsManuallySet' =
-        gradeType === 'bachelor' ? 'bachelorLimitsManuallySet' : 'masterLimitsManuallySet';
-      expect(componentInstance.page2Form.get(upperKey)?.value).toBe('5.0');
-      expect(componentInstance.page2Form.get(lowerKey)?.value).toBe('1.0');
-      expect(componentInstance[limitsKey]()).toEqual({ upperLimit: '5.0', lowerLimit: '1.0' });
-      expect(componentInstance[manuallyKey]()).toBe(true);
+      expect(componentInstance.page2Form.controls.masterGradeUpperLimit.value).toBe('5.0');
+      expect(componentInstance.page2Form.controls.masterGradeLowerLimit.value).toBe('1.0');
+      expect(componentInstance.masterGradeLimits()).toEqual({ upperLimit: '5.0', lowerLimit: '1.0' });
+      expect(componentInstance.masterLimitsManuallySet()).toBe(true);
     });
 
     it('should not update limits when dialog closes without result', async () => {

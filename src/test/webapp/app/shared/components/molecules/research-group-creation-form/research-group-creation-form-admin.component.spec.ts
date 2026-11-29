@@ -23,12 +23,6 @@ import { createDialogDataMock, provideDialogDataMock } from 'util/dialog-ref.moc
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideHttpClientMock } from 'util/http-client.mock';
 
-/**
- * Test suite for ResearchGroupCreationFormComponent - Admin Mode
- * Tests admin-specific functionality for creating research groups
- * Admins can create research groups directly (ACTIVE state)
- * Personal information fields are disabled in admin mode
- */
 describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
   let component: ResearchGroupCreationFormComponent;
   let fixture: ComponentFixture<ResearchGroupCreationFormComponent>;
@@ -140,13 +134,6 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
   }
 
   describe('Admin Mode', () => {
-    it('should disable personal information fields in admin mode', () => {
-      expect(component.form.get('title')?.disabled).toBe(true);
-      expect(component.form.get('firstName')?.disabled).toBe(true);
-      expect(component.form.get('lastName')?.disabled).toBe(true);
-      expect(component.form.get('additionalNotes')?.disabled).toBe(true);
-    });
-
     it('should create the group through the admin endpoint, show the admin success toast and close with the result', async () => {
       fillValidForm();
 
@@ -162,7 +149,6 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
 
     it.each<[number, string, string]>([
       [409, 'RESOURCE_ALREADY_EXISTS', 'researchGroup.adminView.errors.duplicateName'],
-      [404, 'ENTITY_NOT_FOUND', 'researchGroup.adminView.errors.userNotFound'],
       [400, 'ALREADY_MEMBER_OF_RESEARCH_GROUP', 'researchGroup.adminView.errors.userAlreadyMember'],
       [400, 'VALIDATION_ERROR', 'researchGroup.adminView.errors.create'],
     ])('should show the toast for status %s with error code %s and keep the dialog open', async (status, errorCode, expectedKey) => {

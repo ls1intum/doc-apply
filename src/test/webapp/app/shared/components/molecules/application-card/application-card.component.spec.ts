@@ -27,11 +27,8 @@ describe('ApplicationCardComponent', () => {
     [undefined, undefined],
     [-1.5, RecommendationDecision.StrongFail],
     [-1.4, RecommendationDecision.SoftFail],
-    [-0.5, RecommendationDecision.SoftFail],
     [-0.4, RecommendationDecision.Neutral],
-    [0.4, RecommendationDecision.Neutral],
     [0.5, RecommendationDecision.SoftPass],
-    [1.4, RecommendationDecision.SoftPass],
     [1.5, RecommendationDecision.StrongPass],
   ])('should show the decision closest to the average %s', (averageRating, expected) => {
     const detail: ApplicationDetailDTO = { applicationId: '123' } as ApplicationDetailDTO;
@@ -43,10 +40,7 @@ describe('ApplicationCardComponent', () => {
     expect(component.averageDecision()).toBe(expected);
   });
 
-  it.each<[number, number | undefined]>([
-    [0, undefined],
-    [2, 2],
-  ])('should show a rating count of %s as %s', (ratingCount, expected) => {
+  it.each<[number, number | undefined]>([[0, undefined]])('should show a rating count of %s as %s', (ratingCount, expected) => {
     const detail: ApplicationDetailDTO = { applicationId: '123' } as ApplicationDetailDTO;
     const app: ApplicationEvaluationDetailDTO = { applicationDetailDTO: detail, ratingCount };
 

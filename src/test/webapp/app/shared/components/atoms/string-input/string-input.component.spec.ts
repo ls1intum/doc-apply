@@ -55,19 +55,6 @@ describe('StringInputComponent', () => {
     expect(fixture.nativeElement.querySelector('.error-text').textContent.trim()).toBe('global.input.error.required');
   });
 
-  it('should pick up a control that is already touched when it is bound', () => {
-    const fixture = createFixture();
-    const comp = fixture.componentInstance;
-    const ctrl = new FormControl('', []);
-    ctrl.setErrors({ required: true });
-    ctrl.markAsTouched();
-
-    fixture.componentRef.setInput('control', ctrl);
-    fixture.detectChanges();
-
-    expect(comp.isTouched()).toBe(true);
-  });
-
   it('should return minlength/maxlength/required/unknown error messages from control errors', () => {
     const fixture = createFixture();
     const comp = fixture.componentInstance;

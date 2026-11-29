@@ -127,7 +127,6 @@ class JobResourceTest extends AbstractResourceTest {
     void setup() {
         databaseCleaner.clean();
 
-        // Create school and department for research group
         School school = SchoolTestData.saved(schoolRepository, "School of Computation, Information and Technology", "CIT");
         Department department = DepartmentTestData.saved(departmentRepository, "Computer Science", school);
 
@@ -299,7 +298,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET AVAILABLE JOBS =====
     @Nested
     class GetAvailableJobsTests {
 
@@ -327,7 +325,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== CREATE JOB =====
     @Nested
     class CreateJobTests {
 
@@ -517,7 +514,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== UPDATE JOB =====
     @Nested
     class UpdateJobTests {
 
@@ -643,7 +639,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== DELETE JOB =====
     @Nested
     class DeleteJobTests {
 
@@ -669,7 +664,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== CHANGE JOB STATE =====
     @Nested
     class ChangeJobStateTests {
 
@@ -694,7 +688,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET JOBS FOR CURRENT RESEARCH GROUP =====
     @Nested
     class GetJobsForCurrentResearchGroupTests {
 
@@ -707,7 +700,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET ALL JOBS (ADMIN) =====
     @Nested
     class GetAllJobsTests {
 
@@ -730,7 +722,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET JOB BY ID =====
     @Nested
     class GetJobByIdTests {
 
@@ -760,7 +751,6 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET JOB DETAILS =====
     @Nested
     class GetJobDetailsTests {
 
@@ -790,7 +780,6 @@ class JobResourceTest extends AbstractResourceTest {
             assertThat(returnedJob.lastModifiedAt()).isEqualTo(job.getLastModifiedAt());
             assertThat(returnedJob.state()).isEqualTo(job.getState());
 
-            // Verify the research group summary DTO is correctly populated
             assertThat(returnedJob.researchGroup()).isNotNull();
             assertThat(returnedJob.researchGroup().researchGroupId()).isEqualTo(job.getResearchGroup().getResearchGroupId());
             assertThat(returnedJob.researchGroup().name()).isEqualTo(job.getResearchGroup().getName());
@@ -804,29 +793,28 @@ class JobResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== UPDATE JOB IMAGE HANDLING =====
+    /**
+     * Job banners and default banners are reusable library images, so replacing or removing them on a job must never
+     * delete them.
+     */
     @Nested
     class UpdateJobImageHandlingTests {
 
         @Test
         void updateJobReplacingImageCallsReplaceImage() {
-            // Arrange - Create a job with a job banner
             Image jobBanner1 = imageRepository.save(ImageTestData.newJobBanner(professor, researchGroup));
             Job job = jobRepository.findAll().getFirst();
             job.setImage(jobBanner1);
             jobRepository.save(job);
 
-            // Create a new job banner
             Image jobBanner2 = imageRepository.save(ImageTestData.newJobBanner(professor, researchGroup));
 
             JobFormDTO updatedPayload = createJobFormDTO(job, jobBanner2.getImageId());
 
-            // Act
             JobFormDTO result = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead("/api/jobs/update/" + job.getJobId(), updatedPayload, JobFormDTO.class, 200);
 
-            // Assert - Job banners should NOT be deleted (they're reusable library images)
             assertThat(imageRepository.findById(jobBanner1.getImageId())).isPresent();
             assertThat(imageRepository.findById(jobBanner2.getImageId())).isPresent();
             assertThat(result.imageId()).isEqualTo(jobBanner2.getImageId());
@@ -834,7 +822,6 @@ class JobResourceTest extends AbstractResourceTest {
 
         @Test
         void updateJobRemovingImageDoesNotDeleteReusableLibraryImage() {
-            // Arrange - Create a job with a job banner
             Image jobBanner = imageRepository.save(ImageTestData.newJobBanner(professor, researchGroup));
             Job job = jobRepository.findAll().getFirst();
             job.setImage(jobBanner);
@@ -842,19 +829,16 @@ class JobResourceTest extends AbstractResourceTest {
 
             JobFormDTO updatedPayload = createJobFormDTO(job, null);
 
-            // Act
             JobFormDTO result = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead("/api/jobs/update/" + job.getJobId(), updatedPayload, JobFormDTO.class, 200);
 
-            // Assert - Job banner should NOT be deleted (it's a reusable library image)
             assertThat(imageRepository.findById(jobBanner.getImageId())).isPresent();
             assertThat(result.imageId()).isNull();
         }
 
         @Test
         void updateJobWithDefaultJobBannerDoesNotDeleteOldImage() {
-            // Arrange - Create admin user for default image
             User adminUser = UserTestData.newUserAll(UUID.randomUUID(), "admin@tum.de", "Admin", "User");
             adminUser = userRepository.save(adminUser);
 
@@ -863,17 +847,14 @@ class JobResourceTest extends AbstractResourceTest {
             job.setImage(defaultBanner);
             jobRepository.save(job);
 
-            // Create a new default banner
             Image newDefaultBanner = imageRepository.save(ImageTestData.newDefaultJobBanner(adminUser, researchGroup.getDepartment()));
 
             JobFormDTO updatedPayload = createJobFormDTO(job, newDefaultBanner.getImageId());
 
-            // Act
             api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead("/api/jobs/update/" + job.getJobId(), updatedPayload, JobFormDTO.class, 200);
 
-            // Assert - Default images should NOT be auto-deleted
             assertThat(imageRepository.findById(defaultBanner.getImageId())).isPresent();
             assertThat(imageRepository.findById(newDefaultBanner.getImageId())).isPresent();
         }

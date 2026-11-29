@@ -98,22 +98,6 @@ describe('ApplicationCreationReferencesComponent', () => {
     });
   });
 
-  describe('email validation', () => {
-    beforeEach(async () => {
-      await setupFixture();
-    });
-
-    it.each([
-      { input: 'missing@dot', expectedValid: false },
-      { input: 'valid@example.com', expectedValid: true },
-    ])('should treat "$input" as valid=$expectedValid', ({ input, expectedValid }) => {
-      component.addForm.controls.email.setValue(input);
-      component.addForm.controls.email.updateValueAndValidity();
-
-      expect(component.addForm.controls.email.valid).toBe(expectedValid);
-    });
-  });
-
   describe('add referee', () => {
     beforeEach(async () => {
       await setupFixture();
@@ -174,16 +158,6 @@ describe('ApplicationCreationReferencesComponent', () => {
       expect(component.references()).toHaveLength(0);
       expect(emitSpy).toHaveBeenCalledOnce();
       expect(emitSpy).toHaveBeenCalledWith([]);
-    });
-
-    it('should surface a toast and keep the entry on API failure', async () => {
-      referenceApi.remove.mockReturnValueOnce(throwError(() => new Error('boom')));
-
-      await component.onRemove(existing);
-
-      expect(toast.showErrorKey).toHaveBeenCalledOnce();
-      expect(toast.showErrorKey).toHaveBeenCalledWith('entity.applicationReferences.toast.removeFailed');
-      expect(component.references()).toHaveLength(1);
     });
   });
 

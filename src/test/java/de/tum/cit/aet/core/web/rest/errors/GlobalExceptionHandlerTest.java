@@ -36,7 +36,6 @@ class GlobalExceptionHandlerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    // ===== EXCEPTION TO ERROR RESPONSE MAPPING =====
     @Nested
     class ExceptionToErrorResponseMappingTests {
 
@@ -66,7 +65,6 @@ class GlobalExceptionHandlerTest {
         }
     }
 
-    // ===== VALIDATION ERROR HANDLING =====
     @Nested
     class ValidationErrorHandlingTests {
 
@@ -116,7 +114,6 @@ class GlobalExceptionHandlerTest {
         }
     }
 
-    // ===== REQUEST FORMAT ERROR HANDLING =====
     @Nested
     class RequestFormatErrorHandlingTests {
 

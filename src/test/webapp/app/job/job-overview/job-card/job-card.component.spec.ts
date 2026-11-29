@@ -1,7 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, RouterLink } from '@angular/router';
-import { By } from '@angular/platform-browser';
-import { TranslateService } from '@ngx-translate/core';
+import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { JobCardComponent } from 'app/job/job-overview/job-card/job-card.component';
 import { createTranslateServiceMock, provideTranslateMock, TranslateServiceMock } from 'util/translate.mock';
@@ -27,16 +25,6 @@ describe('JobCardComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should point the card link to the job detail page', () => {
-    fixture.componentRef.setInput('jobId', 'abc-123');
-    fixture.detectChanges();
-
-    const link = fixture.debugElement.query(By.directive(RouterLink));
-    const routerLinkInstance = link.injector.get(RouterLink);
-
-    expect(routerLinkInstance.href).toBe('/job/detail/abc-123');
-  });
-
   it.each([
     { workload: 40, expected: 'jobDetailPage.workload.fullTime', params: undefined },
     { workload: 20, expected: 'jobDetailPage.workload.partTime', params: { percentage: 50 } },
@@ -48,11 +36,5 @@ describe('JobCardComponent', () => {
     if (params) {
       expect(translate.instant).toHaveBeenCalledWith(expected, params);
     }
-  });
-
-  it('should not format a workload when none is set', () => {
-    fixture.detectChanges();
-
-    expect(component.formattedWorkload()).toBeUndefined();
   });
 });

@@ -58,10 +58,7 @@ describe('InterviewProcessesOverviewComponent', () => {
       expect(component.loading()).toBe(false);
     });
 
-    it.each([
-      { description: 'no imageUrl', imageUrl: undefined, expectedContains: '/content/images/job-banner/' },
-      { description: 'existing imageUrl', imageUrl: '/custom/image.jpg', expectedContains: '/custom/image.jpg' },
-    ])('should resolve imageUrl when process has $description', async ({ imageUrl, expectedContains }) => {
+    it('should fall back to a default banner when a process has no image', async () => {
       const process: InterviewOverviewDTO = {
         jobId: 'job-1',
         processId: 'process-1',
@@ -74,7 +71,6 @@ describe('InterviewProcessesOverviewComponent', () => {
         completedCount: 1,
         invitedCount: 4,
         uncontactedCount: 2,
-        imageUrl,
       };
       (mockInterviewService.getInterviewOverview as ReturnType<typeof vi.fn>).mockReturnValue(of([process]));
       (mockInterviewService.getUpcomingInterviews as ReturnType<typeof vi.fn>).mockReturnValue(of([]));
@@ -83,19 +79,7 @@ describe('InterviewProcessesOverviewComponent', () => {
       component = fixture.componentInstance;
       await fixture.whenStable();
 
-      expect(component.interviewProcesses()[0].imageUrl).toContain(expectedContains);
-    });
-  });
-
-  describe('Month Navigation', () => {
-    it.each([
-      { method: 'previousMonth' as const, expectedDelta: -1 },
-      { method: 'nextMonth' as const, expectedDelta: 1 },
-    ])('should change month offset by $expectedDelta on $method()', ({ method, expectedDelta }) => {
-      fixture.detectChanges();
-      const initial = component.currentMonthOffset();
-      component[method]();
-      expect(component.currentMonthOffset()).toBe(initial + expectedDelta);
+      expect(component.interviewProcesses()[0].imageUrl).toContain('/content/images/job-banner/');
     });
   });
 

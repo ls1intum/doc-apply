@@ -162,7 +162,6 @@ class UserRetentionIntegrationTest {
         researchGroup = ResearchGroupTestData.saved(researchGroupRepository, department);
     }
 
-    // ===== USER DELETION AND ANONYMIZATION =====
     @Nested
     class UserDeletionAndAnonymizationTests {
 
@@ -246,7 +245,6 @@ class UserRetentionIntegrationTest {
         }
     }
 
-    // ===== DRY RUN =====
     @Nested
     class DryRunTests {
 
@@ -270,7 +268,6 @@ class UserRetentionIntegrationTest {
         }
     }
 
-    // ===== SKIP RULES =====
     @Nested
     class SkipRulesTests {
 
@@ -333,7 +330,6 @@ class UserRetentionIntegrationTest {
         }
     }
 
-    // ===== BATCH PROCESSING =====
     @Nested
     class BatchProcessingTests {
 
@@ -394,7 +390,6 @@ class UserRetentionIntegrationTest {
         }
     }
 
-    // ===== WARNING EMAIL =====
     @Nested
     class WarningEmailTests {
 
@@ -405,7 +400,6 @@ class UserRetentionIntegrationTest {
             LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
             LocalDateTime warningDate = now.minusDays(userRetentionProperties.getInactiveDaysBeforeDeletion() - 28);
 
-            // Matches warning date exactly
             User userToWarn = ApplicantTestData.saveApplicantWithLastActivity(
                 "warning@test.local",
                 applicantRepository,
@@ -413,7 +407,6 @@ class UserRetentionIntegrationTest {
                 warningDate.withHour(1).withMinute(0).withSecond(0).withNano(0)
             );
 
-            // Too recent (day after warning date)
             ApplicantTestData.saveApplicantWithLastActivity(
                 "recent@test.local",
                 applicantRepository,
@@ -421,7 +414,6 @@ class UserRetentionIntegrationTest {
                 warningDate.plusDays(1)
             );
 
-            // Too old (day before warning date)
             ApplicantTestData.saveApplicantWithLastActivity(
                 "old@test.local",
                 applicantRepository,

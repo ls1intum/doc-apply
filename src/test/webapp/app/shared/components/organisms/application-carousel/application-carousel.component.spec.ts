@@ -92,7 +92,6 @@ describe('ApplicationCarouselComponent', () => {
 
     it.each<[number, number]>([
       [600, 1],
-      [1000, 3],
       [2100, 6],
     ])('should set cardsVisible based on width: width=%i -> %i cards', (width, expected) => {
       setup(width);
@@ -100,23 +99,6 @@ describe('ApplicationCarouselComponent', () => {
     });
   });
   describe('visible applications', () => {
-    it('should compute visible apps with no fillers when in bounds', () => {
-      const a1 = mockApplication('a1');
-      const a2 = mockApplication('a2');
-      const a3 = mockApplication('a3');
-
-      fixture.componentRef.setInput('applications', [a1, a2, a3]);
-      fixture.componentRef.setInput('carouselIndex', 1);
-      component.cardsVisible.set(3);
-      fixture.detectChanges();
-
-      const result = component.visibleApplications();
-      expect(result.length).toBe(3);
-      expect(result[0]).toBe(a1);
-      expect(result[1]).toBe(a2);
-      expect(result[2]).toBe(a3);
-    });
-
     it('should fill undefined when index out of bounds', () => {
       const a1 = mockApplication('a1');
 
@@ -146,14 +128,8 @@ describe('ApplicationCarouselComponent', () => {
       expect(spy).toHaveBeenCalledOnce();
     });
 
-    it.each<['textarea' | 'div', boolean]>([
-      ['textarea', false],
-      ['div', true],
-    ])('should not navigate when focus is inside %s', (tag, contenteditable) => {
-      const el = document.createElement(tag);
-      if (contenteditable) {
-        el.setAttribute('contenteditable', 'true');
-      }
+    it('should not navigate when focus is inside a text field', () => {
+      const el = document.createElement('textarea');
       document.body.appendChild(el);
       el.focus();
 

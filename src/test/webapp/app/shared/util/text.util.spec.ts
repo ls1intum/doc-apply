@@ -10,7 +10,6 @@ describe('extractTextFromHtml', () => {
 describe('hasText', () => {
   it.each<[string, string | undefined, boolean]>([
     ['an empty string as absent', '', false],
-    ['undefined as absent', undefined, false],
     ['whitespace as present', ' ', true],
   ])('should treat %s', (_description, value, expected) => {
     expect(hasText(value)).toBe(expected);

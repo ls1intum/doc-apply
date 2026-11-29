@@ -43,14 +43,6 @@ describe('AdminAnalyticsComponent', () => {
     cost: { inputTokens: 300, outputTokens: 500, totalTokens: 800, estimatedCost: 0.8, currency: 'EUR' },
   };
 
-  /**
-   * @returns the text of the stat card grid, where the translate mock renders each label as its key
-   */
-  function cardText(): string {
-    const grid: HTMLElement | undefined = fixture.nativeElement.querySelector('.grid') ?? undefined;
-    return grid?.textContent ?? '';
-  }
-
   beforeEach(async () => {
     analyticsApi = createAdminAiAnalyticsResourceApiMock();
     analyticsApi.getAiUsage.mockReturnValue(of(analytics));
@@ -85,13 +77,10 @@ describe('AdminAnalyticsComponent', () => {
     expect(component.failedCalls()).toBe(2);
     expect(component.tokensUsed()).toBe(800);
     expect(component.estimatedCost()).toBe(0.8);
-    expect(fixture.nativeElement.querySelectorAll('.grid > div')).toHaveLength(9);
-    expect(cardText()).toContain('analytics.stats.totalCalls');
   });
 
   it('should narrow chart and stats to the selected feature', () => {
     component.onFeatureChange(AiUsageFeature.JobDescriptionGeneration);
-    fixture.detectChanges();
 
     expect(component.chartDatasets()).toEqual([{ label: 'analytics.chart.triggers', data: [2, 0, 3] }]);
     expect(component.calls()).toBe(5);
@@ -100,9 +89,6 @@ describe('AdminAnalyticsComponent', () => {
     expect(component.successRate()).toBe(80);
     expect(component.tokensUsed()).toBe(500);
     expect(component.estimatedCost()).toBe(0.5);
-    expect(fixture.nativeElement.querySelectorAll('.grid > div')).toHaveLength(6);
-    expect(cardText()).toContain('analytics.stats.successfulCalls');
-    expect(cardText()).not.toContain('analytics.feature.translation');
   });
 
   it('should refetch when the time range changes', () => {

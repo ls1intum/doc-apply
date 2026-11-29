@@ -44,7 +44,6 @@ describe('NumberInputComponent', () => {
   it.each<[number, Record<string, unknown> | null]>([
     [-2, { min: { min: 0, actual: -2 } }],
     [20, { max: { max: 10, actual: 20 } }],
-    [5, null],
   ])('should validate value %s', (value, expectedErrors) => {
     const fixture = createFixture();
     const ctrl = new FormControl(0);

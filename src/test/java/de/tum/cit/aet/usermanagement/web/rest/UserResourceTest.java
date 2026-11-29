@@ -104,11 +104,13 @@ public class UserResourceTest extends AbstractResourceTest {
 
     User currentUser;
 
+    /**
+     * Resets the spies, because they are singleton beans and a stub set in one test would otherwise answer the next.
+     */
     @BeforeEach
     void setup() {
         imageService = Mockito.mock(ImageService.class);
         ReflectionTestUtils.setField(userResource, "imageService", imageService);
-        // The spies are singleton beans, so a stub set in one test would otherwise answer the next.
         Mockito.reset(authenticationService, userService);
         databaseCleaner.clean();
         currentUser = UserTestData.createUserWithoutResearchGroup(userRepository, "current.user@tum.de", "Current", "User", "ab12cde");
@@ -157,14 +159,16 @@ public class UserResourceTest extends AbstractResourceTest {
             assertThat(userRepository.findById(userId)).isEmpty();
         }
 
+        /**
+         * The cookies are httpOnly, so only a response can clear them. Otherwise the deleted user keeps presenting
+         * them, and even /api/auth/logout is refused before it can help.
+         */
         @Test
         void shouldClearSessionCookiesWhenTokenBelongsToDeletedAccount() throws Exception {
             UUID userId = currentUser.getUserId();
             Instant tokenIssuedAt = Instant.now().minusSeconds(600);
             deleteUserAndRecordTombstone(userId, LocalDateTime.now(ZoneOffset.UTC));
 
-            // The cookies are httpOnly, so only a response can clear them. Without this the deleted
-            // user keeps presenting them, and even /api/auth/logout is refused before it can help.
             MvcResult result = mockMvc
                 .perform(get(API_BASE_PATH + "/me").with(JwtPostProcessors.jwtUserIssuedAt(userId, tokenIssuedAt, "ROLE_APPLICANT")))
                 .andExpect(status().isUnauthorized())

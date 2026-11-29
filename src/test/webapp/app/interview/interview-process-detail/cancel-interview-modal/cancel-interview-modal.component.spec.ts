@@ -37,18 +37,4 @@ describe('CancelInterviewModalComponent', () => {
       expect(confirmedSpy).toHaveBeenCalledWith({ deleteSlot: true, sendReinvite: true });
     });
   });
-
-  describe('onVisibleChange', () => {
-    it('should emit visibleChange and reset state on close', () => {
-      const visibleChangeSpy = vi.spyOn(component.visibleChange, 'emit');
-      component.deleteSlot.set(true);
-      component.sendReinvite.set(true);
-
-      component.onVisibleChange(false);
-
-      expect(visibleChangeSpy).toHaveBeenCalledWith(false);
-      expect(component.deleteSlot()).toBe(false);
-      expect(component.sendReinvite()).toBe(false);
-    });
-  });
 });

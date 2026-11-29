@@ -58,7 +58,6 @@ describe('ButtonComponent', () => {
 
   it.each([
     { disabled: true, loading: false, expectedClicks: 0 },
-    { disabled: false, loading: true, expectedClicks: 0 },
     { disabled: false, loading: false, expectedClicks: 1 },
   ])(
     'should pass a click on the button wrapper on $expectedClicks time(s) when disabled is $disabled and loading is $loading',

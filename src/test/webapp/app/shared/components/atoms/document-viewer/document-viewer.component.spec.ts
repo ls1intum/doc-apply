@@ -37,7 +37,6 @@ describe('DocumentViewerComponent', () => {
       set: vi.fn(),
     };
 
-    // Create a proper DomSanitizer mock that returns SafeResourceUrl objects
     domSanitizer = {
       bypassSecurityTrustResourceUrl: vi.fn((url: string) => {
         return { changingThisBreaksApplicationSecurity: url } as SafeResourceUrl;

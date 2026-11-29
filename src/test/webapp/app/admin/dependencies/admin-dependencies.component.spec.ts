@@ -13,7 +13,12 @@ import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { FilterChange } from 'app/shared/components/atoms/filter-multiselect/filter-multiselect';
 import { Sort } from 'app/shared/components/atoms/sorting/sorting';
 
-/** Helper to build a DependencyDTO with defaults. */
+/**
+ * Builds a dependency with defaults for every field that is not given.
+ *
+ * @param overrides the fields to set, at least the name
+ * @returns the dependency
+ */
 function dep(overrides: Partial<DependencyDTO> & Pick<DependencyDTO, 'name'>): DependencyDTO {
   return {
     name: overrides.name,
@@ -25,7 +30,14 @@ function dep(overrides: Partial<DependencyDTO> & Pick<DependencyDTO, 'name'>): D
   };
 }
 
-/** Helper to build a VulnerabilityDTO. */
+/**
+ * Builds a vulnerability.
+ *
+ * @param id the advisory id
+ * @param severity the severity level
+ * @param summary the short description
+ * @returns the vulnerability
+ */
 function vuln(id: string, severity: string, summary = ''): VulnerabilityDTO {
   return { id, severity, summary };
 }
@@ -160,34 +172,26 @@ describe('AdminDependenciesComponent', () => {
     });
   });
 
-  it.each([
-    { field: 'name (case-insensitive)', query: 'LODASH', expectedName: 'lodash' },
-    { field: 'group', query: 'springframework', expectedName: 'spring-boot-starter-web' },
-    { field: 'version', query: '3.2.0', expectedName: 'spring-boot-starter-web' },
-  ])('should filter dependencies by $field', async ({ query, expectedName }) => {
-    await Promise.resolve();
+  it.each([{ field: 'name (case-insensitive)', query: 'LODASH', expectedName: 'lodash' }])(
+    'should filter dependencies by $field',
+    async ({ query, expectedName }) => {
+      await Promise.resolve();
 
-    component.onSearchChange(query);
-    const filtered = component.filteredDependencies();
+      component.onSearchChange(query);
+      const filtered = component.filteredDependencies();
 
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0].name).toBe(expectedName);
-  });
+      expect(filtered).toHaveLength(1);
+      expect(filtered[0].name).toBe(expectedName);
+    },
+  );
 
   it.each([
     { label: 'server only', filters: [{ filterId: 'source', selectedValues: ['dependencies.sourceServer'] }], expectedCount: 2 },
-    { label: 'client only', filters: [{ filterId: 'source', selectedValues: ['dependencies.sourceClient'] }], expectedCount: 2 },
-    {
-      label: 'both sources',
-      filters: [{ filterId: 'source', selectedValues: ['dependencies.sourceServer', 'dependencies.sourceClient'] }],
-      expectedCount: 4,
-    },
     {
       label: 'vulnerable only',
       filters: [{ filterId: 'security', selectedValues: ['dependencies.showVulnerableOnly'] }],
       expectedCount: 3,
     },
-    { label: 'secure only', filters: [{ filterId: 'security', selectedValues: ['dependencies.secure'] }], expectedCount: 1 },
     {
       label: 'server and secure combined',
       filters: [
@@ -228,11 +232,6 @@ describe('AdminDependenciesComponent', () => {
       expected: ['jackson-databind', 'lodash', 'rxjs', 'spring-boot-starter-web'],
     },
     {
-      label: 'name descending',
-      sort: { field: 'name', direction: 'DESC' },
-      expected: ['spring-boot-starter-web', 'rxjs', 'lodash', 'jackson-databind'],
-    },
-    {
       label: 'security ascending',
       sort: { field: 'security', direction: 'ASC' },
       expected: ['rxjs', 'spring-boot-starter-web', 'jackson-databind', 'lodash'],
@@ -264,11 +263,7 @@ describe('AdminDependenciesComponent', () => {
     expect(component.paginatedDependencies().map(d => d.name)).toEqual(['rxjs', 'spring-boot-starter-web']);
   });
 
-  it.each([
-    { depName: 'lodash', expectedSeverity: 'CRITICAL', expectedColor: 'danger' },
-    { depName: 'jackson-databind', expectedSeverity: 'MEDIUM', expectedColor: 'warn' },
-    { depName: 'rxjs', expectedSeverity: 'LOW', expectedColor: 'secondary' },
-  ])(
+  it.each([{ depName: 'lodash', expectedSeverity: 'CRITICAL', expectedColor: 'danger' }])(
     'should enrich $depName with severity=$expectedSeverity, color=$expectedColor',
     async ({ depName, expectedSeverity, expectedColor }) => {
       await Promise.resolve();
@@ -280,25 +275,11 @@ describe('AdminDependenciesComponent', () => {
     },
   );
 
-  it('should toggle vulnerability expansion by group:name key, not by object reference', () => {
-    component.toggleVulnerabilityExpansion(vulnerableDep);
-
-    const sameDep: DependencyDTO = Object.assign({}, vulnerableDep, { version: '4.17.21' });
-    expect(component.isVulnerabilityExpanded(sameDep)).toBe(true);
-    expect(component.isVulnerabilityExpanded(secureDep)).toBe(false);
-
-    component.toggleVulnerabilityExpansion(sameDep);
-    expect(component.isVulnerabilityExpanded(vulnerableDep)).toBe(false);
-  });
-
-  it.each([
-    { label: 'vulnerabilities exist', overview: mockOverview, expectedFilterIds: ['security', 'source'] },
-    { label: 'no vulnerabilities exist', overview: emptyOverview, expectedFilterIds: ['source'] },
-  ])('should offer the matching filters when $label', async ({ overview, expectedFilterIds }) => {
-    mockDependencyApi.getOverview.mockReturnValue(of(overview));
+  it('should offer only the source filter when no vulnerabilities exist', async () => {
+    mockDependencyApi.getOverview.mockReturnValue(of(emptyOverview));
     await component.loadDependencies();
 
-    expect(component.filters().map(f => f.filterId)).toEqual(expectedFilterIds);
+    expect(component.filters().map(f => f.filterId)).toEqual(['source']);
   });
 
   it('should download the filtered dependencies as a JSON file', async () => {

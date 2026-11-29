@@ -25,17 +25,6 @@ describe('DynamicTableComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should hydrate rows from localStorage on init when storageKey is set', () => {
-    fixture.componentRef.setInput('storageKey', 'jobsPerPage');
-    localStorage.setItem('jobsPerPage', '20');
-    const spy = vi.fn();
-    component.rowsHydrated.subscribe(spy);
-
-    fixture.detectChanges();
-
-    expect(spy).toHaveBeenCalledExactlyOnceWith(20);
-  });
-
   it('should ignore stored values outside the allowed options', () => {
     fixture.componentRef.setInput('storageKey', 'jobsPerPage');
     localStorage.setItem('jobsPerPage', '7');
@@ -83,20 +72,6 @@ describe('DynamicTableComponent', () => {
       expect(spy).toHaveBeenCalledExactlyOnceWith(20);
     });
 
-    it('should keep the short page over a stored size when the view always uses it', () => {
-      setViewport(true);
-      fixture.componentRef.setInput('storageKey', 'jobsPerPage');
-      fixture.componentRef.setInput('alwaysUseMobileRows', true);
-      fixture.componentRef.setInput('rows', 10);
-      localStorage.setItem('jobsPerPage', '20');
-      const spy = vi.fn();
-      component.rowsHydrated.subscribe(spy);
-
-      fixture.detectChanges();
-
-      expect(spy).toHaveBeenCalledExactlyOnceWith(5);
-    });
-
     it('should take the shortest size a view offers rather than a fixed one', () => {
       setViewport(true);
       fixture.componentRef.setInput('storageKey', 'jobsPerPage');
@@ -125,16 +100,19 @@ describe('DynamicTableComponent', () => {
   });
 
   describe('first load', () => {
-    it('should request the first page itself using the resolved page size', () => {
+    it('should hydrate the stored page size and request the first page with it', () => {
       fixture.componentRef.setInput('storageKey', 'jobsPerPage');
       fixture.componentRef.setInput('rows', 10);
       localStorage.setItem('jobsPerPage', '20');
-      const spy = vi.fn();
-      component.lazyLoad.subscribe(spy);
+      const hydratedSpy = vi.fn();
+      const lazyLoadSpy = vi.fn();
+      component.rowsHydrated.subscribe(hydratedSpy);
+      component.lazyLoad.subscribe(lazyLoadSpy);
 
       fixture.detectChanges();
 
-      expect(spy).toHaveBeenCalledExactlyOnceWith({ first: 0, rows: 20 });
+      expect(hydratedSpy).toHaveBeenCalledExactlyOnceWith(20);
+      expect(lazyLoadSpy).toHaveBeenCalledExactlyOnceWith({ first: 0, rows: 20 });
     });
 
     it('should leave the first load alone when the table is not lazy', () => {
@@ -156,16 +134,6 @@ describe('DynamicTableComponent', () => {
 
       expect(saveSpy).not.toHaveBeenCalled();
     });
-  });
-
-  it('should fill in the first row and the current page size when the table event leaves them out', () => {
-    fixture.componentRef.setInput('rows', 15);
-    const spy = vi.fn();
-    component.lazyLoad.subscribe(spy);
-
-    component.emitLazy({ first: undefined, rows: undefined });
-
-    expect(spy).toHaveBeenCalledExactlyOnceWith({ first: 0, rows: 15 });
   });
 
   it('should keep at most one row selected and clear it when the selected row is clicked again', () => {

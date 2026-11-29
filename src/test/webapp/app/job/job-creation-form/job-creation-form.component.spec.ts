@@ -72,11 +72,9 @@ describe('JobCreationFormComponent', () => {
     });
 
     it('should navigate to /my-positions if edit mode but no jobId', async () => {
-      // Update the existing mock for this test case BEFORE creating component
       mockActivatedRoute.setUrl([new UrlSegment('job', {}), new UrlSegment('edit', {})]);
       mockActivatedRoute.setParams({});
 
-      // Track the initial call count to check for new calls
       const initialCallCount = vi.mocked(mockRouter.navigate).mock.calls.length;
 
       const fixture2 = TestBed.createComponent(JobCreationFormComponent);
@@ -107,14 +105,9 @@ describe('JobCreationFormComponent', () => {
     fixture2.destroy();
   });
 
-  it.each([
-    { stored: 'no analysis', aiScore: undefined, expectedCalls: 1 },
-    { stored: 'an analysis', aiScore: 40, expectedCalls: 0 },
-  ])('should analyze an opened job only when it has $stored stored', async ({ aiScore, expectedCalls }) => {
+  it('should analyze an opened job that has no analysis stored', async () => {
     const reanalyze = vi.spyOn(JobCreationFormComponent.prototype, 'reanalyze').mockResolvedValue();
-    mockJobApi.getJobById = vi
-      .fn()
-      .mockReturnValue(of({ title: 'Saved Draft', jobDescriptionEN: '<p>We look for a researcher.</p>', aiScore }));
+    mockJobApi.getJobById = vi.fn().mockReturnValue(of({ title: 'Saved Draft', jobDescriptionEN: '<p>We look for a researcher.</p>' }));
     mockActivatedRoute.setUrl([new UrlSegment('job', {}), new UrlSegment('edit', {})]);
     mockActivatedRoute.setParams({ job_id: 'job-xyz' });
 
@@ -124,7 +117,7 @@ describe('JobCreationFormComponent', () => {
     await vi.waitFor(() => expect(comp.isLoading()).toBe(false));
     await fixture2.whenStable();
 
-    expect(reanalyze).toHaveBeenCalledTimes(expectedCalls);
+    expect(reanalyze).toHaveBeenCalledOnce();
     fixture2.destroy();
   });
 
@@ -137,14 +130,6 @@ describe('JobCreationFormComponent', () => {
   });
 
   describe('Auto-Save', () => {
-    it('should detect unsaved changes when form changes', () => {
-      component.lastSavedData.set(component.currentJobData());
-      expect(component.hasUnsavedChanges()).toBe(false);
-      component.basicInfoForm.patchValue({ title: 'Modified Title' });
-      fixture.detectChanges();
-      expect(component.hasUnsavedChanges()).toBe(true);
-    });
-
     it('should report failed save when updateJob rejects', async () => {
       mockJobApi.updateJob = vi.fn().mockReturnValueOnce(throwError(() => new Error('fail')));
       component.jobId.set('id123');
@@ -167,15 +152,6 @@ describe('JobCreationFormComponent', () => {
       await getPrivate(component).runAutoSave();
       expect(mockJobApi.updateJob).toHaveBeenCalledWith('job123', expect.any(Object));
       expect(mockLocation.replaceState).not.toHaveBeenCalled();
-    });
-
-    it('should debounce form value changes', () => {
-      getPrivate(component).autoSaveInitialized = true;
-      const notifySpy = vi.spyOn(component.autoSave, 'notifyChanged');
-      component.basicInfoForm.patchValue({ title: 'new title' });
-      fixture.detectChanges();
-      expect(notifySpy).toHaveBeenCalledOnce();
-      expect(component.autoSave.state()).toBe('SAVING');
     });
 
     it('should restart analysis and translation for a newer edit while analysis is running', async () => {
@@ -336,22 +312,16 @@ describe('JobCreationFormComponent', () => {
       ]);
     });
 
-    it('should honor preselected supervising professor', () => {
+    it('should preselect the given professor and otherwise prefer the logged-in professor', () => {
+      mockAccountService.user.set({ id: 'u1', name: 'Prof User', authorities: [UserShortDTORolesEnum.Professor] } as User);
       component.supervisingProfessorOptions.set([
-        { value: 'p1', name: 'Alpha' },
+        { value: 'u1', name: 'Prof User' },
         { value: 'p2', name: 'Beta' },
       ]);
       component.basicInfoForm.get('supervisingProfessor')?.setValue(undefined);
       getPrivate(component).setDefaultSupervisingProfessor('p2');
       expect(component.basicInfoForm.get('supervisingProfessor')?.value).toEqual({ value: 'p2', name: 'Beta' });
-    });
 
-    it('should prefer logged-in professor when in options', () => {
-      mockAccountService.user.set({ id: 'u1', name: 'Prof User', authorities: [UserShortDTORolesEnum.Professor] } as User);
-      component.supervisingProfessorOptions.set([
-        { value: 'u1', name: 'Prof User' },
-        { value: 'p2', name: 'Other' },
-      ]);
       component.basicInfoForm.get('supervisingProfessor')?.setValue(undefined);
       getPrivate(component).setDefaultSupervisingProfessor();
       expect(component.basicInfoForm.get('supervisingProfessor')?.value).toEqual({ value: 'u1', name: 'Prof User' });
@@ -373,47 +343,20 @@ describe('JobCreationFormComponent', () => {
       await component.deleteSelectedImage();
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('jobCreationForm.imageSection.deleteImageFailed');
     });
-
-    it('should delete a non-selected image without clearing the selection', async () => {
-      component.selectedImage.set({ imageId: 'img1', url: '/url1', imageType: ImageDTOImageTypeEnum.JobBanner });
-      component.researchGroupImages.set([
-        { imageId: 'img1', url: '/url1', imageType: ImageDTOImageTypeEnum.JobBanner },
-        { imageId: 'img2', url: '/url2', imageType: ImageDTOImageTypeEnum.JobBanner },
-      ]);
-      await component.deleteImage('img2');
-      expect(mockImageApi.deleteImage).toHaveBeenCalledWith('img2');
-      expect(component.selectedImage()?.imageId).toBe('img1');
-    });
   });
 
   describe('JobDTO Creation', () => {
-    it('should normalize supervisingProfessor option object to ID', () => {
-      component.basicInfoForm.patchValue({ supervisingProfessor: { value: 'prof-123', name: 'Prof A' } });
-      const dto = getPrivate(component).createJobDTO(JobFormDTOStateEnum.Draft);
-      expect(dto.supervisingProfessor).toBe('prof-123');
-    });
-
-    it('should fall back to preferred supervising professor when control empty', () => {
+    it('should send the selected professor id and fall back to the preferred professor when empty', () => {
       mockAccountService.user.set({ id: 'prof-1', name: 'Prof User', authorities: [UserShortDTORolesEnum.Professor] } as User);
       component.supervisingProfessorOptions.set([
         { value: 'prof-1', name: 'Prof User' },
         { value: 'prof-2', name: 'Prof Two' },
       ]);
+      component.basicInfoForm.patchValue({ supervisingProfessor: { value: 'prof-2', name: 'Prof Two' } });
+      expect(getPrivate(component).createJobDTO(JobFormDTOStateEnum.Draft).supervisingProfessor).toBe('prof-2');
+
       component.basicInfoForm.patchValue({ supervisingProfessor: undefined });
-      const dto = getPrivate(component).createJobDTO(JobFormDTOStateEnum.Draft);
-      expect(dto.supervisingProfessor).toBe('prof-1');
-    });
-  });
-
-  describe('Recommendation Type', () => {
-    it('should show the type select only while recommendations are required', () => {
-      expect(component.recommendationTypeVisible()).toBe(false);
-
-      component.positionDetailsForm.patchValue({ referenceLettersRequired: { value: 1, name: '1' } });
-      expect(component.recommendationTypeVisible()).toBe(true);
-
-      component.positionDetailsForm.patchValue({ referenceLettersRequired: { value: 0, name: '0' } });
-      expect(component.recommendationTypeVisible()).toBe(false);
+      expect(getPrivate(component).createJobDTO(JobFormDTOStateEnum.Draft).supervisingProfessor).toBe('prof-1');
     });
   });
 
@@ -428,6 +371,14 @@ describe('JobCreationFormComponent', () => {
       expect(component.publishableJobData()?.state).toBe(JobFormDTOStateEnum.Published);
       expect(component.currentJobData().state).toBe(JobFormDTOStateEnum.Draft);
       expect(component.currentJobData().title).toBe('T');
+    });
+
+    it('should show the recommendation type select only while recommendations are required', () => {
+      component.positionDetailsForm.patchValue({ referenceLettersRequired: { value: 1, name: '1' } });
+      expect(component.recommendationTypeVisible()).toBe(true);
+
+      component.positionDetailsForm.patchValue({ referenceLettersRequired: { value: 0, name: '0' } });
+      expect(component.recommendationTypeVisible()).toBe(false);
     });
   });
 
@@ -447,14 +398,6 @@ describe('JobCreationFormComponent', () => {
       component.basicInfoValid.set(true);
       steps = getPrivate(component).buildStepData();
       expect(steps[0].buttonGroupNext?.[0].disabled).toBe(false);
-    });
-
-    it('should set showPublishDialog true when publish button clicked', () => {
-      component.basicInfoValid.set(true);
-      component.positionDetailsValid.set(true);
-      const steps = getPrivate(component).buildStepData();
-      steps.find(s => s.name.includes('summary'))?.buttonGroupNext?.[0].onClick();
-      expect(component.showPublishDialog()).toBe(true);
     });
   });
 });

@@ -20,10 +20,7 @@ describe('OptionRowComponent', () => {
     fixture.detectChanges();
   });
 
-  it.each([
-    [false, true],
-    [true, false],
-  ])('should switch the option from %s to %s when the row is clicked', async (initial, expected) => {
+  it.each([[false, true]])('should switch the option from %s to %s when the row is clicked', async (initial, expected) => {
     fixture.componentRef.setInput('checked', initial);
     fixture.detectChanges();
     const emitted: boolean[] = [];

@@ -53,7 +53,6 @@ class WebConfigurerTest {
         webConfigurer = new WebConfigurer(env, props);
     }
 
-    // ===== SERVLET CONTAINER CUSTOMIZATION =====
     @Nested
     class ServletContainerCustomizationTests {
 
@@ -62,8 +61,6 @@ class WebConfigurerTest {
             env.setActiveProfiles(JHipsterConstants.SPRING_PROFILE_PRODUCTION);
             TomcatServletWebServerFactory container = new TomcatServletWebServerFactory();
             webConfigurer.customize(container);
-            //TODO: Check why this is necessary
-            //assertThat(container.getMimeMappings().get("abs")).isEqualTo("audio/x-mpeg");
             assertThat(container.getSettings().getMimeMappings().get("html")).isEqualTo("text/html;charset=utf-8");
             assertThat(container.getSettings().getMimeMappings().get("json")).isEqualTo("text/html;charset=utf-8");
             if (container.getSettings().getDocumentRoot() != null) {
@@ -74,7 +71,6 @@ class WebConfigurerTest {
         }
     }
 
-    // ===== CORS FILTER BEHAVIOR =====
     @Nested
     class CorsFilterBehaviorTests {
 

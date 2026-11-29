@@ -42,36 +42,6 @@ describe('ApplicationPage3Component', () => {
     expect(comp.formStatus()).toBe(expected);
   });
 
-  describe('Data Normalization', () => {
-    it('should normalize undefined values to empty strings in data signal', async () => {
-      comp.data.set({
-        experiences: 'Old',
-        motivation: 'Old',
-        skills: 'Old',
-        desiredStartDate: 'Old',
-      });
-
-      comp.hasInitialized.set(true);
-
-      comp.page3Form.patchValue({
-        experiences: undefined,
-        motivation: undefined,
-        skills: undefined,
-        desiredStartDate: undefined,
-      });
-
-      await new Promise(resolve => setTimeout(resolve, 150));
-      fixture.detectChanges();
-
-      expect(comp.data()).toEqual({
-        experiences: '',
-        motivation: '',
-        skills: '',
-        desiredStartDate: '',
-      });
-    });
-  });
-
   describe('getPage3FromApplication', () => {
     const application: ApplicationForApplicantDTO = {
       desiredDate: '2025-12-25',

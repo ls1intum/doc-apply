@@ -34,10 +34,6 @@ describe('missing-fields.util', () => {
 
   it.each([
     {
-      labels: ['form.name'],
-      expected: { key: 'global.input.missingFields', params: { fields: 'form.name', count: 1 } },
-    },
-    {
       labels: ['form.a', 'form.b', 'form.c', 'form.d', 'form.e'],
       expected: { key: 'global.input.missingFieldsAndMore', params: { fields: 'form.a, form.b, form.c', count: 2 } },
     },

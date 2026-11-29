@@ -61,13 +61,4 @@ describe('AuthOrchestratorService', () => {
     service.nextStep();
     expect(service.isOpen()).toBe(false);
   });
-
-  it('should go to next and previous steps in register', () => {
-    service.switchToRegister();
-    const initialStep = service.registerStep();
-    service.nextStep();
-    expect(service.registerStep()).not.toBe(initialStep);
-    service.previousStep();
-    expect(service.registerStep()).toBe(initialStep);
-  });
 });

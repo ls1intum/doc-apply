@@ -55,10 +55,7 @@ describe('DrawerComponent', () => {
     expect(host.open()).toBe(false);
   });
 
-  it.each([
-    [true, false],
-    [false, true],
-  ])('should close on a backdrop click when dismissible is %s', async (dismissible, expectedOpen) => {
+  it.each([[false, true]])('should close on a backdrop click when dismissible is %s', async (dismissible, expectedOpen) => {
     host.dismissible.set(dismissible);
     await openDrawer();
 

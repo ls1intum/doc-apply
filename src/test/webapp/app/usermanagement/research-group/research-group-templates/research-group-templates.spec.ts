@@ -40,31 +40,7 @@ describe('ResearchGroupTemplates', () => {
     });
   });
 
-  it('should load the first page and render custom and default rows', async () => {
-    const rows: EmailTemplateOverviewDTO[] = [
-      {
-        emailTemplateId: 'id-1',
-        emailType: EmailTemplateOverviewDTOEmailTypeEnum.ApplicationSent,
-        isCustom: true,
-        firstName: 'A',
-        lastName: 'B',
-      },
-      {
-        emailType: EmailTemplateOverviewDTOEmailTypeEnum.ApplicationAccepted,
-        isCustom: false,
-      },
-    ];
-    api.getTemplates.mockReturnValue(of({ content: rows, totalElements: 2 }));
-
-    const fixture = TestBed.createComponent(ResearchGroupTemplates);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(api.getTemplates).toHaveBeenCalledWith(0, 10);
-    expect(fixture.componentInstance['tableData']()).toHaveLength(2);
-  });
-
-  it('should flag only custom templates with one incomplete language as incomplete', async () => {
+  it('should load the first page and flag only custom templates with one incomplete language as incomplete', async () => {
     const complete = { subject: 'Subject', body: '<p>Text</p>' };
     const rows: EmailTemplateOverviewDTO[] = [
       {
@@ -82,6 +58,7 @@ describe('ResearchGroupTemplates', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
+    expect(api.getTemplates).toHaveBeenCalledWith(0, 10);
     expect(fixture.componentInstance['tableData']().map(row => row.incomplete)).toEqual([true, false, false]);
   });
 

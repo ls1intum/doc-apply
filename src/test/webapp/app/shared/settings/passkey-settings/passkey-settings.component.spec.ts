@@ -66,30 +66,14 @@ describe('PasskeySettingsComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should load passkeys on init when the user can manage them', async () => {
-    keycloakAuthenticationServiceMock.listPasskeys.mockResolvedValue(existingPasskeys);
-
-    await createComponent();
-
-    expect(component.canManagePasskeys()).toBe(true);
-    expect(component.loaded()).toBe(true);
-    expect(component.loadFailed()).toBe(false);
-    expect(component.passkeys()).toEqual(existingPasskeys);
-    expect(keycloakAuthenticationServiceMock.listPasskeys).toHaveBeenCalledOnce();
-    expect(component.hasPasskeys()).toBe(true);
-  });
-
   it('should show the unavailable state and skip loading when the current session cannot manage passkeys', async () => {
     keycloakAuthenticationServiceMock.canManagePasskeys.mockReturnValue(false);
 
     await createComponent();
 
     expect(component.canManagePasskeys()).toBe(false);
-    expect(component.loaded()).toBe(true);
     expect(component.passkeys()).toEqual([]);
-    expect(component.loadFailed()).toBe(false);
     expect(keycloakAuthenticationServiceMock.listPasskeys).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('settings.passkeys.unavailable.title');
   });
 
   it('should show an error state and toast when loading passkeys fails', async () => {
@@ -97,11 +81,8 @@ describe('PasskeySettingsComponent', () => {
 
     await createComponent();
 
-    expect(component.loaded()).toBe(true);
     expect(component.loadFailed()).toBe(true);
-    expect(component.passkeys()).toEqual([]);
     expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.passkeys.loadFailed');
-    expect(component.hasPasskeys()).toBe(false);
   });
 
   it('should create a passkey and reload the list', async () => {

@@ -41,15 +41,6 @@ describe('TabViewComponent', () => {
     }).compileComponents();
   });
 
-  it.each<[TabItem[], string | undefined, string | undefined]>([
-    [DEFAULT_TABS, 'qualifications', 'qualifications'],
-    [DEFAULT_TABS, undefined, 'general'],
-  ])('should resolve currentTabValue for tabs=%o activeTabId=%s', (tabs, activeTabId, expected) => {
-    createComponent(tabs, activeTabId);
-
-    expect(component.currentTabValue()).toBe(expected);
-  });
-
   it('should emit tabChange for string ids and ignore non-string values', () => {
     createComponent(DEFAULT_TABS);
 

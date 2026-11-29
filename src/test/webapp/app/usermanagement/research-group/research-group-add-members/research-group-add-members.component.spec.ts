@@ -236,7 +236,7 @@ describe('ResearchGroupAddMembersComponent', () => {
   });
 
   describe('Dialog Actions', () => {
-    it('should add members successfully and close dialog with true', async () => {
+    it('should add members with the selected role and close dialog with true', async () => {
       component.toggleUserSelection(mockUser1);
       component.toggleUserSelection(mockUser2);
       mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(of(void 0));
@@ -250,6 +250,11 @@ describe('ResearchGroupAddMembersComponent', () => {
       });
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.addMembersSuccess');
       expect(mockDialogRef.close).toHaveBeenCalledWith(true);
+
+      component.onRoleChange({ value: 'PROFESSOR', name: 'manageUsersPage.roles.PROFESSOR' });
+      await component.onAddMembers();
+
+      expect(mockResearchGroupService.addMembersToResearchGroup).toHaveBeenLastCalledWith(expect.objectContaining({ role: 'PROFESSOR' }));
     });
 
     it.each([
@@ -278,25 +283,9 @@ describe('ResearchGroupAddMembersComponent', () => {
     });
   });
 
-  describe('Role Selection', () => {
-    it('should pass the selected role through to the add-members API call', async () => {
-      component.toggleUserSelection(mockUser1);
-      component.toggleUserSelection(mockUser2);
-      component.onRoleChange({ value: 'PROFESSOR', name: 'manageUsersPage.roles.PROFESSOR' });
-      mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(of(void 0));
+  it('should not offer the role picker to professors', () => {
+    mockAccountService.setAuthorities([UserShortDTORolesEnum.Professor]);
 
-      await component.onAddMembers();
-
-      expect(mockResearchGroupService.addMembersToResearchGroup).toHaveBeenCalledWith(expect.objectContaining({ role: 'PROFESSOR' }));
-    });
-
-    it.each([
-      { role: UserShortDTORolesEnum.Professor, expected: false },
-      { role: UserShortDTORolesEnum.Admin, expected: true },
-    ])('should only offer the role picker to admins ($role)', ({ role, expected }) => {
-      mockAccountService.setAuthorities([role]);
-
-      expect(component.canChooseRole()).toBe(expected);
-    });
+    expect(component.canChooseRole()).toBe(false);
   });
 });

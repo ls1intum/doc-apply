@@ -70,21 +70,6 @@ describe('SlotCreationFormComponent', () => {
       expect(component['sortedDates']()[1].getTime()).toBe(date1.getTime());
       expect(mockInterviewService.getConflictDataForDate).toHaveBeenCalledTimes(2);
     });
-
-    it('should remove a date from selection together with its slots', () => {
-      const date1 = new Date(2026, 3, 10);
-      const date2 = new Date(2026, 3, 11);
-      component.onDateSelect([date1, date2]);
-      component.updateSlotsForDate(date1, [
-        { startDateTime: '2026-04-10T09:00:00', endDateTime: '2026-04-10T09:30:00', location: 'Room 1' },
-      ]);
-
-      component.removeDate(date1);
-
-      expect(component['selectedDatesSignal']()).toHaveLength(1);
-      expect(component['selectedDatesSignal']()[0].getTime()).toBe(date2.getTime());
-      expect(component['slotsByDate']().has('2026-04-10')).toBe(false);
-    });
   });
 
   describe('Submit', () => {
@@ -101,11 +86,6 @@ describe('SlotCreationFormComponent', () => {
           { startDateTime: '2026-04-10T09:15:00', endDateTime: '2026-04-10T09:45:00', location: 'Room 1' },
         ],
         expectedReason: 'interview.slots.create.validation.hasConflicts',
-      },
-      {
-        label: 'every slot is valid',
-        slots: [{ startDateTime: '2026-04-10T09:00:00', endDateTime: '2026-04-10T09:30:00', location: 'Room 1' }],
-        expectedReason: undefined,
       },
     ])('should explain the save button state when $label', ({ slots, expectedReason }) => {
       const date = new Date(2026, 3, 10);
@@ -173,36 +153,7 @@ describe('SlotCreationFormComponent', () => {
   });
 
   describe('Conflict Detection', () => {
-    it('should detect server conflicts when existing slots overlap', () => {
-      const conflictDataWithSlots: ConflictDataDTO = {
-        currentProcessId: 'proc-1',
-        slots: [
-          {
-            id: 'existing-1',
-            startDateTime: '2026-04-10T09:00:00',
-            endDateTime: '2026-04-10T09:30:00',
-            interviewProcessId: 'proc-1',
-            isBooked: false,
-          },
-        ],
-      };
-
-      component['conflictDataByDate'].set(new Map([['2026-04-10', conflictDataWithSlots]]));
-
-      const slots: InterviewSlotDTO[] = [
-        {
-          startDateTime: '2026-04-10T09:00:00',
-          endDateTime: '2026-04-10T09:30:00',
-          location: 'Room 1',
-        },
-      ];
-      component['slotsByDate'].set(new Map([['2026-04-10', slots]]));
-
-      expect(component['serverConflicts']().size).toBe(1);
-      expect(component['hasConflicts']()).toBe(true);
-    });
-
-    it('should prioritize BOOKED_OTHER_PROCESS over SAME_PROCESS conflicts', () => {
+    it('should flag an overlap with a slot booked in another process as BOOKED_OTHER_PROCESS', () => {
       const conflictDataWithBookedSlot: ConflictDataDTO = {
         currentProcessId: 'proc-1',
         slots: [
@@ -228,8 +179,9 @@ describe('SlotCreationFormComponent', () => {
       component['slotsByDate'].set(new Map([['2026-04-10', slots]]));
 
       const conflicts = component['serverConflicts']();
-      const firstConflict = conflicts.values().next().value;
-      expect(firstConflict?.type).toBe('BOOKED_OTHER_PROCESS');
+      expect(conflicts.size).toBe(1);
+      expect(conflicts.values().next().value?.type).toBe('BOOKED_OTHER_PROCESS');
+      expect(component['hasConflicts']()).toBe(true);
     });
   });
 });

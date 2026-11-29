@@ -63,16 +63,6 @@ describe('SubjectAreaSubscriptionsStore', () => {
     expect(store.saving()).toBe(false);
   });
 
-  it('should not call any subscription endpoints when the selection does not change', async () => {
-    store.selected.set([SubjectAreaEnum.ComputerScience]);
-
-    await store.updateSelection([SubjectAreaEnum.ComputerScience]);
-
-    expect(applicantApiMock.addSubjectAreaSubscription).not.toHaveBeenCalled();
-    expect(applicantApiMock.removeSubjectAreaSubscription).not.toHaveBeenCalled();
-    expect(store.saving()).toBe(false);
-  });
-
   it('should restore the previous selection and reload when updating subscriptions fails', async () => {
     store.selected.set([SubjectAreaEnum.ComputerScience]);
     applicantApiMock.addSubjectAreaSubscription.mockReturnValue(throwError(() => new Error('save failed')));

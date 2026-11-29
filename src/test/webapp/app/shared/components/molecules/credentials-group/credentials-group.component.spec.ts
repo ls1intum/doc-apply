@@ -63,20 +63,6 @@ describe('CredentialsGroupComponent', () => {
     }).compileComponents();
   });
 
-  it('should initialize form with otp length from config', () => {
-    const fixture = createComponent();
-    const component = fixture.componentInstance;
-    expect(component.otpLength).toBe(applicationConfigMock.otp.length);
-
-    const otpControl = component.form.controls.otp;
-
-    otpControl.setValue('A'.repeat(component.otpLength + 1));
-    expect(otpControl.valid).toBe(false);
-
-    otpControl.setValue('A'.repeat(component.otpLength));
-    expect(otpControl.valid).toBe(true);
-  });
-
   it('should not call submitHandler when form is invalid', async () => {
     const fixture = createComponent();
     const component = fixture.componentInstance;

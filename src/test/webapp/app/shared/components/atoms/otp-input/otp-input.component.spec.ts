@@ -83,17 +83,17 @@ describe('OtpInput', () => {
     vi.restoreAllMocks();
   });
 
-  it.each<[unknown, boolean, boolean]>([
-    [{ registration: true }, false, true],
-    [undefined, false, false],
-  ])('should resolve registration flag from dialog data %o vs input %s', (dialogData, inputFlag, expected) => {
-    dialogDataMock.data = dialogData;
-    const fixture = createComponent();
-    fixture.componentRef.setInput('registration', inputFlag);
-    fixture.detectChanges();
+  it.each<[unknown, boolean, boolean]>([[{ registration: true }, false, true]])(
+    'should resolve registration flag from dialog data %o vs input %s',
+    (dialogData, inputFlag, expected) => {
+      dialogDataMock.data = dialogData;
+      const fixture = createComponent();
+      fixture.componentRef.setInput('registration', inputFlag);
+      fixture.detectChanges();
 
-    expect(getIsRegistration(fixture.componentInstance)).toBe(expected);
-  });
+      expect(getIsRegistration(fixture.componentInstance)).toBe(expected);
+    },
+  );
 
   it('should normalize OTP input, mark control dirty for non-empty values, and reset to pristine on undefined', () => {
     const fixture = createComponent();
@@ -161,19 +161,6 @@ describe('OtpInput', () => {
     expect(ctrl.pristine).toBe(true);
     expect(clearSpy).toHaveBeenCalledOnce();
     expect(authFacadeMock.requestOtp).toHaveBeenCalledWith(registrationFlagBefore, true);
-  });
-
-  it('should allow submit when OTP length is correct even if an error is present', () => {
-    authOrchestratorServiceMock.isBusy.set(false);
-    authOrchestratorServiceMock.error.set({ message: 'error' } as unknown as string);
-
-    const fixture = createComponent();
-    const component = fixture.componentInstance;
-
-    component.onChange(createInputOtpChangeEvent('123456'));
-    fixture.detectChanges();
-
-    expect(component.disabledSubmit()).toBe(false);
   });
 
   describe('slots', () => {

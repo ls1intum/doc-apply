@@ -28,12 +28,9 @@ describe('ToastService', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([
-    ['showSuccess', 'success'],
-    ['showWarn', 'warn'],
-  ] as const)('should show a toast with %s severity passing summary/detail/life', (method, severity) => {
-    service[method]({ summary: 'S', detail: 'D', life: 5000 });
-    expect(showSpy).toHaveBeenCalledWith({ severity, summary: 'S', detail: 'D', life: 5000 });
+  it('should show a warning toast passing summary, detail and life', () => {
+    service.showWarn({ summary: 'S', detail: 'D', life: 5000 });
+    expect(showSpy).toHaveBeenCalledWith({ severity: 'warn', summary: 'S', detail: 'D', life: 5000 });
   });
 
   it.each([

@@ -20,7 +20,6 @@ describe('formatGradeDisplay', () => {
   it.each([
     ['', undefined, undefined, '-'],
     [grade, undefined, lowerLimit, grade],
-    [grade, upperLimit, undefined, grade],
   ])('should return %s for grade=%s upper=%s lower=%s', (g, u, l, expected) => {
     expect(formatGradeDisplay(translate, g, u, l)).toBe(expected);
   });

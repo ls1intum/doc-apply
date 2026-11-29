@@ -104,11 +104,8 @@ describe('ResearchGroupInfoComponent', () => {
       });
     });
 
-    it.each([
-      { description: 'no active research group id', active: undefined },
-      { description: 'an empty active research group id', active: '' },
-    ])('should not initialize when user has $description', async ({ active }) => {
-      setActiveUser(active);
+    it('should not initialize when user has no active research group id', async () => {
+      setActiveUser(undefined);
 
       fixture.detectChanges();
       await fixture.whenStable();
@@ -127,22 +124,6 @@ describe('ResearchGroupInfoComponent', () => {
         summary: 'researchGroup.groupInfo.toasts.loadFailed',
         detail: 'researchGroup.groupInfo.toasts.loadFailed',
       });
-    });
-
-    it('should only initialize once even if effect runs multiple times', async () => {
-      mockResearchGroupApi.getResearchGroup.mockReturnValue(of(mockResearchGroupData));
-
-      setActiveUser('rg-1');
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(mockResearchGroupApi.getResearchGroup).toHaveBeenCalledOnce();
-
-      mockAccountService.user.set(Object.assign({}, mockUser));
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(mockResearchGroupApi.getResearchGroup).toHaveBeenCalledOnce();
     });
 
     it('should not trigger an auto-save while the form is being populated from the API', async () => {

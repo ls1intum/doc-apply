@@ -34,7 +34,6 @@ class StaticResourcesWebConfigurerTest {
         staticResourcesWebConfiguration = spy(new StaticResourcesWebConfiguration(props));
     }
 
-    // ===== RESOURCE HANDLER REGISTRATION =====
     @Nested
     class ResourceHandlerRegistrationTests {
 
@@ -50,7 +49,6 @@ class StaticResourcesWebConfigurerTest {
         }
     }
 
-    // ===== CACHE CONTROL CONFIGURATION =====
     @Nested
     class CacheControlConfigurationTests {
 

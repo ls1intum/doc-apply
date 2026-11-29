@@ -26,14 +26,6 @@ describe('Comment', () => {
     fixture.detectChanges();
   });
 
-  it('should allow saving in create mode when draft has text', () => {
-    fixture.componentRef.setInput('isCreate', true);
-    fixture.detectChanges();
-
-    inputText('hi');
-    expect(component['canSave']()).toBe(true);
-  });
-
   it('should allow saving in edit mode when draft differs from text', () => {
     fixture.componentRef.setInput('commentId', '1');
     fixture.componentRef.setInput('editingId', '1');

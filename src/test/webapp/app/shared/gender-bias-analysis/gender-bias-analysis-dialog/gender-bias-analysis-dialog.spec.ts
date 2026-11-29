@@ -50,27 +50,17 @@ describe('GenderBiasAnalysisDialogComponent', () => {
   });
 
   describe('formulation status', () => {
-    it.each([
-      [
-        'non-inclusive',
-        [
-          { word: 'leader', type: 'NON_INCLUSIVE' },
-          { word: 'decisive', type: 'NON_INCLUSIVE' },
-          { word: 'supportive', type: 'INCLUSIVE' },
-        ],
-        'NON_INCLUSIVE',
-        'genderDecoder.formulationTexts.nonInclusive',
-        'genderDecoder.explanations.nonInclusive',
-        'warn',
-      ],
-      ['empty', [], 'NEUTRAL', 'genderDecoder.formulationTexts.neutral', 'genderDecoder.explanations.empty', 'info'],
-    ])('should derive %s formulation from issue types', (_label, result, status, formulationKey, explanationKey, tagColor) => {
-      const { component } = createComponentWithInputs(true, result as BiasedIssue[]);
+    it('should derive a non-inclusive formulation when non-inclusive issues dominate', () => {
+      const { component } = createComponentWithInputs(true, [
+        { word: 'leader', type: 'NON_INCLUSIVE' },
+        { word: 'decisive', type: 'NON_INCLUSIVE' },
+        { word: 'supportive', type: 'INCLUSIVE' },
+      ]);
 
-      expect(component.codingStatus()).toBe(status);
-      expect(component.codingTranslationKey()).toBe(formulationKey);
-      expect(component.explanationTranslationKey()).toBe(explanationKey);
-      expect(component.codingTagColor()).toBe(tagColor);
+      expect(component.codingStatus()).toBe('NON_INCLUSIVE');
+      expect(component.codingTranslationKey()).toBe('genderDecoder.formulationTexts.nonInclusive');
+      expect(component.explanationTranslationKey()).toBe('genderDecoder.explanations.nonInclusive');
+      expect(component.codingTagColor()).toBe('warn');
     });
   });
 

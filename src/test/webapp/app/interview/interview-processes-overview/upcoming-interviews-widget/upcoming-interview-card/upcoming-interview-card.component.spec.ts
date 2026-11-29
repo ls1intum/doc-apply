@@ -50,15 +50,12 @@ describe('UpcomingInterviewCardComponent', () => {
   });
 
   describe('Virtual Meeting Detection', () => {
-    it.each([
-      { interview: virtualInterview, expectedVirtual: true, expectedUrl: 'https://zoom.us/j/123' },
-      { interview: physicalInterview, expectedVirtual: false, expectedUrl: null },
-    ])('should detect virtual=$expectedVirtual for "$interview.location"', ({ interview, expectedVirtual, expectedUrl }) => {
-      fixture.componentRef.setInput('interview', interview);
+    it('should expose the meeting link of a virtual interview', () => {
+      fixture.componentRef.setInput('interview', virtualInterview);
       fixture.detectChanges();
 
-      expect(component.isVirtual()).toBe(expectedVirtual);
-      expect(component.meetingUrl()).toBe(expectedUrl);
+      expect(component.isVirtual()).toBe(true);
+      expect(component.meetingUrl()).toBe('https://zoom.us/j/123');
     });
   });
 

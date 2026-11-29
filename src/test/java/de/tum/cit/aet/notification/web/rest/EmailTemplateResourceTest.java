@@ -57,7 +57,6 @@ class EmailTemplateResourceTest {
         mvc = MockMvcBuilders.standaloneSetup(resource).build();
     }
 
-    // ===== GET TEMPLATES =====
     @Nested
     class GetTemplatesTests {
 
@@ -94,7 +93,6 @@ class EmailTemplateResourceTest {
         }
     }
 
-    // ===== CREATE TEMPLATE =====
     @Nested
     class CreateTemplateTests {
 
@@ -127,7 +125,6 @@ class EmailTemplateResourceTest {
         }
     }
 
-    // ===== DELETE TEMPLATE =====
     @Nested
     class DeleteTemplateTests {
 

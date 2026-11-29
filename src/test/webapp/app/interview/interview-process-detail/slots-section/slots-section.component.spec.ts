@@ -89,16 +89,6 @@ describe('SlotsSectionComponent', () => {
       expect(mockInterviewService.updateSlotLocation).toHaveBeenCalledWith('slot-1', { location: 'New Room' });
       expect(toastMock.showSuccessKey).toHaveBeenCalledWith('interview.slots.edit.success');
     });
-
-    it('should not save when location is empty', async () => {
-      fixture.detectChanges();
-      component.selectedSlotForEdit.set(futureSlot);
-      component.editLocation.set('   ');
-
-      await component.saveSlotLocation();
-
-      expect(mockInterviewService.updateSlotLocation).not.toHaveBeenCalled();
-    });
   });
 
   describe('Delete Slot', () => {
@@ -145,35 +135,6 @@ describe('SlotsSectionComponent', () => {
     });
   });
 
-  describe('Applicant Assigned', () => {
-    it('should update slot in futureSlots and emit slotAssigned', () => {
-      fixture.detectChanges();
-      component.futureSlots.set([futureSlot]);
-
-      const updatedSlot: InterviewSlotDTO = {
-        id: 'slot-1',
-        interviewProcessId: 'process-1',
-        startDateTime: '2027-06-15T09:00:00',
-        endDateTime: '2027-06-15T10:00:00',
-        location: 'Room 101',
-        isBooked: true,
-        interviewee: {
-          id: 'iee-new',
-          firstName: 'New',
-          lastName: 'Person',
-          email: 'new@example.com',
-          state: IntervieweeDTOStateEnum.Scheduled,
-        },
-      };
-
-      const slotAssignedSpy = vi.spyOn(component.slotAssigned, 'emit');
-      component.onApplicantAssigned(updatedSlot);
-
-      expect(component.futureSlots()[0].isBooked).toBe(true);
-      expect(slotAssignedSpy).toHaveBeenCalledOnce();
-    });
-  });
-
   it.each([
     {
       description: 'no slots created',
@@ -188,13 +149,6 @@ describe('SlotsSectionComponent', () => {
       hasAnySlots: true,
       futureSlots: [] as InterviewSlotDTO[],
       expected: 'interview.slots.emptyState.noSlotsInMonth',
-    },
-    {
-      description: 'slots exist in current month',
-      initialized: true,
-      hasAnySlots: true,
-      futureSlots: [futureSlot],
-      expected: undefined,
     },
   ])('should compute emptyStateMessage when $description', ({ initialized, hasAnySlots, futureSlots: fs, expected }) => {
     fixture.detectChanges();

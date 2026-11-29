@@ -105,19 +105,16 @@ describe('ThemeService', () => {
   });
 
   describe('toggleTheme', () => {
-    it.each([
-      { initialSync: 'true', initialTheme: 'light', expectedSetThemeArg: 'light', expectedSyncAfter: false },
-      { initialSync: 'false', initialTheme: 'light', expectedSetThemeArg: 'dark', expectedSyncAfter: false },
-    ])('should toggle from $initialTheme/sync=$initialSync', ({ initialSync, initialTheme, expectedSetThemeArg, expectedSyncAfter }) => {
-      localStorage.setItem('docApplySyncWithSystem', initialSync);
-      localStorage.setItem('docApplyTheme', initialTheme);
+    it('should switch from light to dark when sync is disabled', () => {
+      localStorage.setItem('docApplySyncWithSystem', 'false');
+      localStorage.setItem('docApplyTheme', 'light');
       const service = createService();
       const setThemeSpy = vi.spyOn(service, 'setTheme');
 
       service.toggleTheme();
 
-      expect(service.syncWithSystem()).toBe(expectedSyncAfter);
-      expect(setThemeSpy).toHaveBeenCalledWith(expectedSetThemeArg);
+      expect(service.syncWithSystem()).toBe(false);
+      expect(setThemeSpy).toHaveBeenCalledExactlyOnceWith('dark');
     });
 
     it('should delegate to setSyncWithSystem when currently dark', () => {

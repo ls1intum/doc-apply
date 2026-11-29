@@ -39,9 +39,11 @@ class AdminAiAnalyticsResourceTest extends AbstractResourceTest {
         databaseCleaner.clean();
     }
 
+    /**
+     * Two successful and one failed generation plus one extraction, so every trigger is counted.
+     */
     @Test
     void shouldReturnCountsForEveryTriggerAcrossBothFeaturesWhenAdmin() {
-        // Two successful and one failed generation, plus one extraction: every trigger is counted.
         saveEvent(AiUsageFeature.JOB_DESCRIPTION_GENERATION, true);
         saveEvent(AiUsageFeature.JOB_DESCRIPTION_GENERATION, true);
         saveEvent(AiUsageFeature.JOB_DESCRIPTION_GENERATION, false);

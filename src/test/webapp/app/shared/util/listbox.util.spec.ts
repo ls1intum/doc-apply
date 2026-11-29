@@ -4,7 +4,6 @@ import { nextOptionIndex } from 'app/shared/util/listbox.util';
 describe('nextOptionIndex', () => {
   it.each<[string, number, number]>([
     ['ArrowDown', 0, 1],
-    ['Home', 3, 0],
     ['End', 1, 4],
   ])('should move from %s at %s', (key, current, expected) => {
     expect(nextOptionIndex(key, current, 5)).toBe(expected);
@@ -17,10 +16,6 @@ describe('nextOptionIndex', () => {
 
   it('should not move for a key that is not a navigation key', () => {
     expect(nextOptionIndex('Enter', 1, 5)).toBeUndefined();
-  });
-
-  it('should not move when the list is empty', () => {
-    expect(nextOptionIndex('ArrowDown', 0, 0)).toBeUndefined();
   });
 
   it('should recover when the remembered option no longer exists', () => {

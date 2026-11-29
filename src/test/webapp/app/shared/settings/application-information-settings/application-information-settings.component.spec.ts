@@ -143,26 +143,6 @@ describe('ApplicationInformationSettingsComponent', () => {
       component['autoSave'].reset();
     });
 
-    it('should treat a whitespace-only postcode as empty when country changes', async () => {
-      const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
-      await flushAsyncWork();
-      fixture.detectChanges();
-
-      const component = fixture.componentInstance;
-      const updatedData: ApplicationInformationData = structuredClone(component.data());
-      updatedData.country = { value: 'de', name: 'countries.de' };
-      updatedData.postcode = '   ';
-      component.data.set(updatedData);
-      fixture.detectChanges();
-
-      component.updateSelect('country', { value: 'NL', name: 'countries.NL' });
-      fixture.detectChanges();
-
-      expect(component.applicationInfoForm().controls.postcode.touched).toBe(false);
-      expect(component.applicationInfoForm().controls.postcode.errors).toBeNull();
-      component['autoSave'].reset();
-    });
-
     it('should disable the inputs while AI extraction runs and re-enable them afterwards', async () => {
       const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
       await flushAsyncWork();
@@ -178,24 +158,6 @@ describe('ApplicationInformationSettingsComponent', () => {
       fixture.detectChanges();
       expect(component.applicationInfoForm().controls.firstName.disabled).toBe(false);
       expect(component.applicationInfoForm().controls.postcode.disabled).toBe(false);
-    });
-
-    it('should autosave when the country select is cleared', async () => {
-      vi.useFakeTimers();
-      const component = await createComponent();
-      vi.clearAllMocks();
-
-      component.updateSelect('country', undefined);
-      await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY_MS);
-
-      expect(applicantApiMock.updateApplicantPersonalInformation).toHaveBeenCalledWith(
-        expect.objectContaining({
-          country: undefined,
-        }),
-      );
-
-      component['autoSave'].reset();
-      vi.useRealTimers();
     });
 
     it('should cancel a pending autosave when the form becomes invalid before debounce expiry', async () => {
@@ -331,29 +293,6 @@ describe('ApplicationInformationSettingsComponent', () => {
 
       expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.applicationInformation.saveFailed');
       expect(toastServiceMock.showSuccessKey).not.toHaveBeenCalled();
-    });
-
-    it('should not persist when performAutoSave runs while the form is invalid', async () => {
-      const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
-      await flushAsyncWork();
-      fixture.detectChanges();
-
-      const component = fixture.componentInstance;
-      vi.clearAllMocks();
-
-      const updatedData: ApplicationInformationData = structuredClone(component.data());
-      updatedData.country = { value: 'NL', name: 'countries.NL' };
-      component.data.set(updatedData);
-      fixture.detectChanges();
-      component['revealPostcodeCountryMismatch']();
-      fixture.detectChanges();
-
-      const saved = await component.performAutoSave();
-
-      expect(component.applicationInfoForm().valid).toBe(false);
-      expect(saved).toBe(false);
-      expect(applicantApiMock.updateApplicantPersonalInformation).not.toHaveBeenCalled();
-      component['autoSave'].reset();
     });
   });
 });

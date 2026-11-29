@@ -30,13 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Architecture tests verifying proper DTO usage and entity encapsulation.
- * <p>
+ *
  * These tests ensure that:
- * <ul>
- * <li>REST controllers do not return @Entity types directly (should return DTOs instead)</li>
- * <li>REST controllers do not accept @Entity types in @RequestBody/@RequestPart parameters</li>
- * <li>DTO classes do not contain fields that reference @Entity types</li>
- * </ul>
+ * - REST controllers do not return @Entity types directly (should return DTOs instead)
+ * - REST controllers do not accept @Entity types in @RequestBody/@RequestPart parameters
+ * - DTO classes do not contain fields that reference @Entity types
  */
 class DTOArchitectureTest {
 
@@ -188,7 +186,7 @@ class DTOArchitectureTest {
 
     /**
      * Verifies that DTO classes do not contain fields that reference @Entity types.
-     * <p>
+     *
      * This prevents the "lazy wrapper" anti-pattern where DTOs simply wrap entity objects.
      * DTOs should only contain primitive types, date/time types, enums, and other DTOs.
      */

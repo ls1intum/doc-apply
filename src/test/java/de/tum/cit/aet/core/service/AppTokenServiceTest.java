@@ -99,14 +99,10 @@ class AppTokenServiceTest {
             }
 
             @Override
-            public void commit(TransactionStatus status) {
-                // no-op
-            }
+            public void commit(TransactionStatus status) {}
 
             @Override
-            public void rollback(TransactionStatus status) {
-                // no-op
-            }
+            public void rollback(TransactionStatus status) {}
         };
     }
 
@@ -122,6 +118,9 @@ class AppTokenServiceTest {
     @Nested
     class IssueFor {
 
+        /**
+         * The refresh token id must be persisted so the token can later be revoked.
+         */
         @Test
         void shouldMintAccessTokenWithExpectedClaims() {
             UUID id = UUID.randomUUID();
@@ -137,7 +136,6 @@ class AppTokenServiceTest {
             assertThat(access.getClaimAsString("azp")).isEqualTo("docapply-internal");
             assertThat(tokens.expiresIn()).isEqualTo(300);
             assertThat(tokens.refreshExpiresIn()).isEqualTo(2_592_000);
-            // The refresh token id must be persisted so it can later be revoked.
             verify(refreshTokenRepository).save(any(AppRefreshToken.class));
         }
     }
@@ -194,6 +192,9 @@ class AppTokenServiceTest {
             assertThatThrownBy(() -> service.refresh(issued.refreshToken())).isInstanceOf(UnauthorizedException.class);
         }
 
+        /**
+         * Another request claimed the token first, so the atomic update affects no rows.
+         */
         @Test
         void shouldRevokeAllWhenTheAtomicClaimIsLost() {
             UUID id = UUID.randomUUID();
@@ -206,13 +207,15 @@ class AppTokenServiceTest {
             record.setExpiresAt(Instant.now().plusSeconds(1000));
             record.setRevoked(false);
             when(refreshTokenRepository.findById(refreshJti)).thenReturn(Optional.of(record));
-            // Another request claimed the token first: the atomic UPDATE affects 0 rows.
             when(refreshTokenRepository.revokeIfActive(refreshJti)).thenReturn(0);
 
             assertThatThrownBy(() -> service.refresh(issued.refreshToken())).isInstanceOf(UnauthorizedException.class);
             verify(refreshTokenRepository).revokeAllForUser(id);
         }
 
+        /**
+         * The second use of the same token returns the cached successor, so it never reaches replay detection.
+         */
         @Test
         void shouldReturnTheSameSuccessorWhenTheSameTokenIsRefreshedTwiceWithinGrace() {
             UUID id = UUID.randomUUID();
@@ -232,7 +235,6 @@ class AppTokenServiceTest {
             AuthResponseDTO first = service.refresh(issued.refreshToken());
             AuthResponseDTO second = service.refresh(issued.refreshToken());
 
-            // The second use of the same token returns the cached successor, so it never reaches replay detection.
             assertThat(second).isSameAs(first);
             verify(refreshTokenRepository).revokeIfActive(refreshJti);
             verify(refreshTokenRepository, never()).revokeAllForUser(any());
@@ -242,11 +244,13 @@ class AppTokenServiceTest {
     @Nested
     class TokenTypeSeparation {
 
+        /**
+         * The access token carries typ=access, which the refresh path must reject.
+         */
         @Test
         void shouldRejectAccessTokenOnTheRefreshPath() {
             AuthResponseDTO issued = service.issueFor(user(UUID.randomUUID()));
 
-            // The access token has typ=access; the refresh path must reject it.
             assertThatThrownBy(() -> service.refresh(issued.accessToken())).isInstanceOf(UnauthorizedException.class);
         }
     }

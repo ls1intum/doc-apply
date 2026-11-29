@@ -166,15 +166,18 @@ class UserAdminResourceTest extends AbstractResourceTest {
             verifyNoInteractions(keycloakUserService);
         }
 
+        /**
+         * The user service stays unstubbed, because the real create path has to run for the rollback to mean anything.
+         * The payload asks for a group-bound role without a research group, which setPrimaryRole refuses after the user
+         * exists.
+         */
         @Test
         void shouldRollBackUserWhenRequestedRoleIsRejected() {
-            // Deliberately unstubbed: the real create path has to run for the rollback to mean anything.
             Map<String, Object> payload = new HashMap<>();
             payload.put("firstName", "Half");
             payload.put("lastName", "Created");
             payload.put("email", "half.created@example.com");
             payload.put("password", "supersecure1");
-            // A group-bound role with no research group, which setPrimaryRole refuses after the user exists.
             payload.put("primaryRole", "PROFESSOR");
 
             api

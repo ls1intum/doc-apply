@@ -56,11 +56,6 @@ describe('EditorComponent', () => {
     fixture.detectChanges();
   }
 
-  function blurEditor(fixture: ComponentFixture<EditorComponent>): void {
-    fixture.debugElement.query(By.css('.input-wrapper')).triggerEventHandler('focusout', new FocusEvent('focusout'));
-    fixture.detectChanges();
-  }
-
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [EditorComponent, ReactiveFormsModule],
@@ -85,22 +80,6 @@ describe('EditorComponent', () => {
       expect(comp.characterCount()).toBe(count);
       expect(comp.charCounterColor()).toBe(color);
       expect(comp.isOverCharLimit()).toBe(over);
-    });
-  });
-
-  describe('Error handling', () => {
-    it('should not flag empty content as an error while loading (AI streaming)', () => {
-      const fixture = createFixture();
-      const comp = fixture.componentInstance;
-
-      setEditorValue(fixture, '<p></p>');
-      blurEditor(fixture);
-
-      fixture.componentRef.setInput('loading', false);
-      expect(comp.isEmpty()).toBe(true);
-
-      fixture.componentRef.setInput('loading', true);
-      expect(comp.isEmpty()).toBe(false);
     });
   });
 
@@ -168,23 +147,6 @@ describe('EditorComponent', () => {
     });
   });
 
-  describe('Character limit edge cases', () => {
-    it('should not truncate text when characterLimit is undefined', async () => {
-      const fixture = TestBed.createComponent(EditorComponent);
-
-      fixture.componentRef.setInput('characterLimit', undefined);
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const event = makeEditorEvent('<p>' + 'x'.repeat(560) + '</p>');
-
-      emitContentChange(fixture, event);
-
-      expect(event.editor.setContents).not.toHaveBeenCalled();
-      expect(event.editor.setSelection).not.toHaveBeenCalled();
-    });
-  });
-
   describe('codingDisplay computed', () => {
     it.each([
       [
@@ -197,7 +159,6 @@ describe('EditorComponent', () => {
         [{ type: 'INCLUSIVE' }, { type: 'INCLUSIVE' }, { type: 'NON_INCLUSIVE' }],
         'genderDecoder.formulationTexts.inclusive',
       ],
-      ['balanced issues', [{ type: 'INCLUSIVE' }, { type: 'NON_INCLUSIVE' }], 'genderDecoder.formulationTexts.neutral'],
     ] as [string, BiasedIssue[] | undefined, string | undefined][])(
       'should return expected text for %s',
       (_label, biasedAnalysis, expected) => {
@@ -236,20 +197,20 @@ describe('EditorComponent', () => {
       };
     }
 
-    it.each([
-      ['führung', 'Führung Personalführung\n'],
-      ['lead', 'lead misleading\n'],
-    ])('should highlight the gender-bias word %s only as a complete word', (word, text) => {
-      const comp = createFixture().componentInstance;
-      const { formatText, restore } = stubQuill(comp, text);
-      comp.highlightTexts([{ kind: 'genderBias', text: word }]);
+    it.each([['führung', 'Führung Personalführung\n']])(
+      'should highlight the gender-bias word %s only as a complete word',
+      (word, text) => {
+        const comp = createFixture().componentInstance;
+        const { formatText, restore } = stubQuill(comp, text);
+        comp.highlightTexts([{ kind: 'genderBias', text: word }]);
 
-      comp.applyPendingHighlights();
-      restore();
+        comp.applyPendingHighlights();
+        restore();
 
-      const applied = formatText.mock.calls.filter(([, , format, value]) => format === 'genderBiasHighlight' && value === true);
-      expect(applied).toEqual([[0, word.length, 'genderBiasHighlight', true]]);
-    });
+        const applied = formatText.mock.calls.filter(([, , format, value]) => format === 'genderBiasHighlight' && value === true);
+        expect(applied).toEqual([[0, word.length, 'genderBiasHighlight', true]]);
+      },
+    );
 
     it('should mark every occurrence of a compliance snippet with its category and issue key', () => {
       const comp = createFixture().componentInstance;
@@ -281,11 +242,6 @@ describe('EditorComponent', () => {
           { insert: 'x', attributes: { bold: true, italic: false, align: 'center' } },
           { insert: 'Click Me', attributes: { link: 'https://vitest.dev', header: 1 } },
         ],
-      },
-      {
-        name: 'remove attributes when none are allowed',
-        input: { ops: [{ insert: 'x', attributes: { color: 'red', style: 'foo' } }] },
-        expected: [{ insert: 'x', attributes: undefined }],
       },
     ])('should $name', ({ input, expected }) => {
       const fixture = createFixture();

@@ -530,7 +530,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
         @Test
         void allUnauthorizedEndpointsReturn401() {
-            // accept
             Void accept = api
                 .withoutPostProcessors()
                 .postAndRead(
@@ -541,7 +540,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                 );
             assertThat(accept).isNull();
 
-            // reject
             Void reject = api
                 .withoutPostProcessors()
                 .postAndRead(
@@ -552,25 +550,21 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                 );
             assertThat(reject).isNull();
 
-            // mark as in review
             Void mark = api
                 .withoutPostProcessors()
                 .putAndRead("/api/evaluation/applications/" + sentApp.getApplicationId() + "/open", null, Void.class, 401);
             assertThat(mark).isNull();
 
-            // get overviews
             Void overviews = api
                 .withoutPostProcessors()
                 .getAndRead("/api/evaluation/applications", Map.of("offset", "0", "limit", "10"), Void.class, 401);
             assertThat(overviews).isNull();
 
-            // get details
             Void details = api
                 .withoutPostProcessors()
                 .getAndRead("/api/evaluation/application-details", Map.of("offset", "0", "limit", "10"), Void.class, 401);
             assertThat(details).isNull();
 
-            // get details window
             Void window = api
                 .withoutPostProcessors()
                 .getAndRead(
@@ -581,11 +575,9 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                 );
             assertThat(window).isNull();
 
-            // get job names
             Void jobNames = api.withoutPostProcessors().getAndRead("/api/evaluation/job-names", Map.of(), Void.class, 401);
             assertThat(jobNames).isNull();
 
-            // download documents
             Void documents = api
                 .withoutPostProcessors()
                 .getAndRead(
@@ -615,7 +607,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
         @Test
         void allForbiddenEndpointsReturn403() {
-            // accept
             Void accept = api
                 .with(JwtPostProcessors.jwtUser(professorUnauthorized.getUserId(), "ROLE_PROFESSOR"))
                 .postAndRead(
@@ -626,7 +617,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                 );
             assertThat(accept).isNull();
 
-            // reject
             Void reject = api
                 .with(JwtPostProcessors.jwtUser(professorUnauthorized.getUserId(), "ROLE_PROFESSOR"))
                 .postAndRead(
@@ -637,13 +627,11 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                 );
             assertThat(reject).isNull();
 
-            // mark as in review
             Void mark = api
                 .with(JwtPostProcessors.jwtUser(professorUnauthorized.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead("/api/evaluation/applications/" + sentApp.getApplicationId() + "/open", null, Void.class, 403);
             assertThat(mark).isNull();
 
-            // download documents
             Void documents = api
                 .with(JwtPostProcessors.jwtUser(professorUnauthorized.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead(

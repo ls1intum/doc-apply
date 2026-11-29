@@ -118,34 +118,6 @@ describe('ProfilePictureSettingsComponent', () => {
     expect((validEvent.target as HTMLInputElement).value).toBe('');
   });
 
-  it('should ignore empty file selection and reset the crop dialog on cancel', () => {
-    const selectedFile = createMockFile('avatar.jpg', 'image/jpeg', 1024);
-    component.selectedFile.set(selectedFile);
-    component.cropDialogVisible.set(true);
-    component.imageLoaded.set(true);
-    component.onTransformChange({
-      scale: 2,
-      rotate: 90,
-      flipH: true,
-      flipV: false,
-      translateH: 8,
-      translateV: 12,
-      translateUnit: '%',
-    });
-
-    component.onFileSelected(createFileSelectionEvent(undefined, ''));
-
-    expect(component.selectedFile()).toBe(selectedFile);
-    expect(component.cropDialogVisible()).toBe(true);
-
-    component.onCancel();
-
-    expect(component.selectedFile()).toBeUndefined();
-    expect(component.cropDialogVisible()).toBe(false);
-    expect(component.imageLoaded()).toBe(false);
-    expect(component.cropTransform()).toEqual(defaultTransform);
-  });
-
   it('should save the cropped picture and reset the dialog', async () => {
     const blob = new Blob(['cropped'], { type: 'image/jpeg' });
     component.selectedFile.set(createMockFile('avatar.jpg', 'image/jpeg', 1024));

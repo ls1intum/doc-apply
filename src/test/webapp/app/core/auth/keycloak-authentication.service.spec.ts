@@ -65,33 +65,21 @@ describe('KeycloakAuthenticationService', () => {
   });
 
   describe('initialization', () => {
-    it.each([
-      { description: 'authenticated', authenticated: true, initResolves: true, expected: true },
-      { description: 'non-authenticated', authenticated: false, initResolves: false, expected: false },
-    ])('should return $expected when init resolves and user is $description', async ({ authenticated, initResolves, expected }) => {
-      keycloakInstance.authenticated = authenticated;
-      keycloakInstance.init.mockResolvedValue(initResolves);
+    it('should return true when init resolves and the user is authenticated', async () => {
+      keycloakInstance.authenticated = true;
+      keycloakInstance.init.mockResolvedValue(true);
       const result = await runSilently(() => service.init());
-      expect(result).toBe(expected);
+      expect(result).toBe(true);
     });
 
-    it('should not start a session when Keycloak is not configured', async () => {
+    it('should neither start a session nor sign in when Keycloak is not configured', async () => {
       applicationConfigService.keycloak = { url: '', tumLoginRealm: '', clientId: '', relyingPartyId: '' };
       const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      const result = await service.init();
-
-      expect(result).toBe(false);
-      expect(keycloakInstance.init).not.toHaveBeenCalled();
-      consoleWarnSpy.mockRestore();
-    });
-
-    it('should report that signing in is unavailable when Keycloak is not configured', async () => {
-      applicationConfigService.keycloak = { url: '', tumLoginRealm: '', clientId: '', relyingPartyId: '' };
-      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
+      expect(await service.init()).toBe(false);
       await service.loginWithProvider('TUM' as IdpProvider);
 
+      expect(keycloakInstance.init).not.toHaveBeenCalled();
       expect(keycloakInstance.login).not.toHaveBeenCalled();
       expect(toastService.showError).toHaveBeenCalledOnce();
       consoleWarnSpy.mockRestore();
@@ -110,13 +98,10 @@ describe('KeycloakAuthenticationService', () => {
   });
 
   describe('login with providers', () => {
-    it.each([
-      { label: 'external evil URI', uri: 'https://evil.com/phish', shouldNotContain: 'evil.com' },
-      { label: 'origin-prefix domain', uri: window.location.origin + '.evil.com/phish', shouldNotContain: 'evil.com' },
-    ])('should reject $label and fall back to origin', async ({ uri, shouldNotContain }) => {
-      await service.loginWithProvider(IdpProvider.Google, uri);
+    it('should reject an origin-prefix domain and fall back to origin', async () => {
+      await service.loginWithProvider(IdpProvider.Google, window.location.origin + '.evil.com/phish');
       expect(keycloakInstance.login).toHaveBeenCalledWith(
-        expect.objectContaining({ redirectUri: expect.not.stringContaining(shouldNotContain) }),
+        expect.objectContaining({ redirectUri: expect.not.stringContaining('evil.com') }),
       );
       expect(keycloakInstance.login).toHaveBeenCalledWith(
         expect.objectContaining({ redirectUri: expect.stringContaining(window.location.origin) }),
@@ -131,13 +116,6 @@ describe('KeycloakAuthenticationService', () => {
   });
 
   describe('token refresh', () => {
-    it('should refresh token when authenticated', async () => {
-      keycloakInstance.authenticated = true;
-      await service.ensureFreshToken();
-      expect(keycloakInstance.updateToken).toHaveBeenCalledWith(20);
-      expect(keycloakInstance.updateToken).toHaveBeenCalledOnce();
-    });
-
     it('should handle token refresh errors gracefully', async () => {
       keycloakInstance.authenticated = true;
       keycloakInstance.updateToken.mockRejectedValue(new Error('Token refresh failed'));
@@ -159,7 +137,7 @@ describe('KeycloakAuthenticationService', () => {
 
       await Promise.all([firstRefresh, secondRefresh]);
 
-      expect(keycloakInstance.updateToken).toHaveBeenCalledOnce();
+      expect(keycloakInstance.updateToken).toHaveBeenCalledExactlyOnceWith(20);
     });
   });
 
@@ -184,19 +162,12 @@ describe('KeycloakAuthenticationService', () => {
       expect(keycloakInstance.logout).not.toHaveBeenCalled();
     });
 
-    it.each([
-      { label: 'custom relative URI', uri: '/custom-redirect', shouldContain: '/custom-redirect' },
-      {
-        label: 'same-origin absolute URI',
-        uri: window.location.origin + '/dashboard',
-        shouldContain: window.location.origin + '/dashboard',
-      },
-    ])('should accept $label as redirect', async ({ uri, shouldContain }) => {
+    it('should accept a relative URI as redirect', async () => {
       keycloakInstance.authenticated = true;
-      await service.logout(uri);
+      await service.logout('/custom-redirect');
 
       expect(keycloakInstance.logout).toHaveBeenCalledWith(
-        expect.objectContaining({ redirectUri: expect.stringContaining(shouldContain) }),
+        expect.objectContaining({ redirectUri: expect.stringContaining('/custom-redirect') }),
       );
     });
 

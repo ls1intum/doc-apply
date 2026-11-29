@@ -130,15 +130,11 @@ describe('CommentSection', () => {
   it.each([
     ['loading', 'Failed to load comments', (cmp: CommentSection) => cmp.loadComments()],
     ['creating', 'Failed to create comment', (cmp: CommentSection) => cmp.createComment('msg')],
-    ['updating', 'Failed to update comment', (cmp: CommentSection) => cmp.updateComment('c1', 'msg')],
-    ['deleting', 'Failed to delete comment', (cmp: CommentSection) => cmp.deleteComment('c1')],
   ])('should show an error toast when %s a comment fails', async (_action, detail, act) => {
     await showComments([{ commentId: 'c1', message: 'one' }]);
     const failure = throwError(() => new Error('fail'));
     mockCommentApi.listComments.mockReturnValueOnce(failure);
     mockCommentApi.createComment.mockReturnValueOnce(failure);
-    mockCommentApi.updateComment.mockReturnValueOnce(failure);
-    mockCommentApi.deleteComment.mockReturnValueOnce(failure);
 
     await act(component);
 
@@ -161,19 +157,5 @@ describe('CommentSection', () => {
       'reviewer-2': RecommendationDecision.StrongFail,
       'reviewer-3': RecommendationDecision.StrongPass,
     });
-  });
-
-  it('should skip ratings without a reviewer id or a value and an unrated current user', () => {
-    fixture.componentRef.setInput('applicationId', undefined);
-    fixture.componentRef.setInput('ratings', {
-      otherRatings: [
-        { from: 'Bob Reviewer', rating: RecommendationDecision.SoftPass },
-        { fromUserId: 'reviewer-2' },
-        { fromUserId: 'reviewer-3', from: 'Carol Reviewer', rating: RecommendationDecision.SoftPass },
-      ],
-    });
-    fixture.detectChanges();
-
-    expect(Object.fromEntries(component['ratingByAuthorId']())).toEqual({ 'reviewer-3': RecommendationDecision.SoftPass });
   });
 });

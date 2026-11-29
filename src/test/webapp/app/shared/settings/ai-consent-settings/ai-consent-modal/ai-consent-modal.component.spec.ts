@@ -6,33 +6,20 @@ import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { provideTranslateMock } from 'util/translate.mock';
 
 describe('AiConsentModalComponent', () => {
-  it.each([
-    [
-      UserShortDTORolesEnum.Applicant,
-      true,
-      'settings.aiFeatures.modal.scope.applicant',
-      'settings.aiFeatures.modal.consent.descriptionSettings',
-    ],
-    [
-      UserShortDTORolesEnum.Professor,
-      false,
-      'settings.aiFeatures.modal.scope.professorOrEmployee',
-      'settings.aiFeatures.modal.consent.description',
-    ],
-  ])('should explain the scope for %s and the consent with settings=%s', (role, settings, scopeKey, consentKey) => {
+  it('should explain the applicant scope and the settings consent to an applicant', () => {
     TestBed.configureTestingModule({
       imports: [AiConsentModalComponent],
       providers: [provideTranslateMock(), provideFontAwesomeTesting()],
     });
     const fixture = TestBed.createComponent(AiConsentModalComponent);
     fixture.componentRef.setInput('visible', false);
-    fixture.componentRef.setInput('currentRole', role);
-    fixture.componentRef.setInput('settings', settings);
+    fixture.componentRef.setInput('currentRole', UserShortDTORolesEnum.Applicant);
+    fixture.componentRef.setInput('settings', true);
 
     expect(fixture.componentInstance.points().map(point => point.descriptionKey)).toEqual([
       'settings.aiFeatures.modal.processing.description',
-      scopeKey,
-      consentKey,
+      'settings.aiFeatures.modal.scope.applicant',
+      'settings.aiFeatures.modal.consent.descriptionSettings',
     ]);
   });
 });

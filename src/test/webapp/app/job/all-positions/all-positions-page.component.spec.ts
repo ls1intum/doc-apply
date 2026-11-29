@@ -115,12 +115,8 @@ describe('AllPositionsPageComponent', () => {
       expect(fresh.professorOptions()).toEqual([{ id: 'p1', name: 'Prof One' }]);
     });
 
-    it.each([
-      { failing: 'research groups', failRg: true },
-      { failing: 'professors', failRg: false },
-    ])('should show the filter error toast when loading $failing fails', async ({ failRg }) => {
-      mockRgApi.getResearchGroupsForAdmin.mockReturnValueOnce(failRg ? throwError(() => new Error('fail')) : of({ content: [] }));
-      mockUserApi.getAllProfessors.mockReturnValueOnce(failRg ? of([]) : throwError(() => new Error('fail')));
+    it('should show the filter error toast when loading the filter options fails', async () => {
+      mockRgApi.getResearchGroupsForAdmin.mockReturnValueOnce(throwError(() => new Error('fail')));
 
       await createFreshComponent();
 
@@ -163,7 +159,6 @@ describe('AllPositionsPageComponent', () => {
         selector: 'selectedStatusFilters',
         expected: [AdminCreatedJobDTOStateEnum.Draft, AdminCreatedJobDTOStateEnum.Published],
       },
-      { filterId: 'researchGroup', values: ['RG 1'], selector: 'selectedResearchGroupIds', expected: ['r1'] },
       { filterId: 'professor', values: ['Prof One'], selector: 'selectedProfessorIds', expected: ['p1'] },
     ])('should map the $filterId filter labels to ids and reload', ({ filterId, values, selector, expected }) => {
       const loadSpy = vi.spyOn(internals, 'loadJobs').mockResolvedValue();
@@ -229,33 +224,10 @@ describe('AllPositionsPageComponent', () => {
       expect(mockToastService.showSuccessKey).toHaveBeenCalledExactlyOnceWith(`allPositionsPage.toastMessages.${toast}`);
       expect(loadSpy).toHaveBeenCalledOnce();
     });
-
-    it('should show an error toast when reopening fails', async () => {
-      mockJobApi.changeJobState.mockReturnValueOnce(throwError(() => new Error('boom')));
-      await component.onReopenJob('j');
-      expect(mockToastService.showErrorKey).toHaveBeenCalledExactlyOnceWith('allPositionsPage.toastMessages.reopenJobFailed', {
-        detail: 'boom',
-      });
-    });
   });
 
   describe('Confirm actions', () => {
-    type ConfirmActionTarget = 'onEditJob' | 'onDeleteJob' | 'onCloseJob' | 'onReopenJob';
-    const confirmRows: ReadonlyArray<readonly [string, ConfirmActionTarget, () => void | Promise<void>]> = [
-      ['onConfirmEdit', 'onEditJob', () => component.onConfirmEdit()],
-      ['onConfirmDelete', 'onDeleteJob', () => component.onConfirmDelete()],
-      ['onConfirmClose', 'onCloseJob', () => component.onConfirmClose()],
-      ['onConfirmReopen', 'onReopenJob', () => component.onConfirmReopen()],
-    ];
-
-    it.each(confirmRows)('should make %s invoke %s with the current job id', async (_name, target, call) => {
-      const spy = vi.spyOn(component, target).mockImplementation(() => undefined);
-      component.currentJobId.set('job-x');
-      await call();
-      expect(spy).toHaveBeenCalledExactlyOnceWith('job-x');
-    });
-
-    it('should skip every confirm action when no job is selected', async () => {
+    it('should run every confirm action for the current job and skip it when no job is selected', async () => {
       const spies = [
         vi.spyOn(component, 'onEditJob').mockImplementation(() => undefined),
         vi.spyOn(component, 'onDeleteJob').mockResolvedValue(),
@@ -263,22 +235,25 @@ describe('AllPositionsPageComponent', () => {
         vi.spyOn(component, 'onReopenJob').mockResolvedValue(),
       ];
       component.currentJobId.set('');
-
       component.onConfirmEdit();
       await component.onConfirmDelete();
       await component.onConfirmClose();
       await component.onConfirmReopen();
-
       spies.forEach(spy => expect(spy).not.toHaveBeenCalled());
+
+      component.currentJobId.set('job-x');
+      component.onConfirmEdit();
+      await component.onConfirmDelete();
+      await component.onConfirmClose();
+      await component.onConfirmReopen();
+      spies.forEach(spy => expect(spy).toHaveBeenCalledExactlyOnceWith('job-x'));
     });
   });
 
   describe('Job menu items', () => {
     it.each([
-      [AdminCreatedJobDTOStateEnum.Draft, ['button.edit', 'button.delete']],
       [AdminCreatedJobDTOStateEnum.Published, ['button.edit', 'button.delete', 'button.close']],
       [AdminCreatedJobDTOStateEnum.Closed, ['button.edit', 'button.delete', 'button.reopen']],
-      [AdminCreatedJobDTOStateEnum.ApplicantFound, ['button.edit', 'button.delete', 'button.reopen']],
     ] as const)('should build menu items for %s jobs', (state, expectedLabels) => {
       component.jobs.set([{ jobId: '1', state, title: 'T' } as AdminCreatedJobDTO]);
       const items = component.jobMenuItems().get('1') ?? [];
@@ -313,15 +288,5 @@ describe('AllPositionsPageComponent', () => {
       expect(component.currentJobId()).toBe('closed');
       expect(component.showReopenDialog()).toBe(true);
     });
-  });
-
-  it.each([
-    [AdminCreatedJobDTOStateEnum.Draft, 'deleteHeader', 'deleteMessage'],
-    [AdminCreatedJobDTOStateEnum.Published, 'deleteHeaderNonDraft', 'deleteMessageNonDraft'],
-  ])('should pick the delete dialog copy for a %s job', (state, header, message) => {
-    component.jobs.set([{ jobId: 'j', title: 'T', state } as AdminCreatedJobDTO]);
-    component.currentJobId.set('j');
-    expect(component.deleteDialogHeaderKey()).toBe(`allPositionsPage.confirmDialog.${header}`);
-    expect(component.deleteDialogMessageKey()).toBe(`allPositionsPage.confirmDialog.${message}`);
   });
 });

@@ -58,12 +58,10 @@ class AiFeatureToggleResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldEnableAiWhenAdmin() {
-            // First disable
             api
                 .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
                 .putAndRead(BASE_URL + "/toggle?enabled=false", null, AiFeatureStatusDTO.class, 200);
 
-            // Then enable
             AiFeatureStatusDTO result = api
                 .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
                 .putAndRead(BASE_URL + "/toggle?enabled=true", null, AiFeatureStatusDTO.class, 200);

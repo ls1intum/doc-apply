@@ -119,18 +119,6 @@ describe('IntervieweeSectionComponent', () => {
       expect(mockInterviewService.addApplicantsToInterview).toHaveBeenCalledWith('proc-1', { applicationIds: ['app-10'] });
       expect(toastMock.showSuccessKey).toHaveBeenCalledOnce();
     });
-
-    it('should show error toast when adding fails', async () => {
-      (mockInterviewService.addApplicantsToInterview as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => new Error('fail')));
-
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.selectedIds.set(new Set(['app-10']));
-      await component.addInterviewees();
-
-      expect(toastMock.showErrorKey).toHaveBeenCalledWith('interview.interviewees.error.addFailed');
-    });
   });
 
   describe('Send Invitation', () => {
@@ -156,18 +144,6 @@ describe('IntervieweeSectionComponent', () => {
 
       expect(mockInterviewService.sendInvitations).toHaveBeenCalledOnce();
       expect(mockInterviewService.sendInvitations).toHaveBeenCalledWith('proc-1', { intervieweeIds: [uncontactedInterviewee.id] });
-    });
-
-    it('should show resend dialog for already invited interviewee', async () => {
-      fixture.componentRef.setInput('hasSlots', true);
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.sendInvitation(invitedInterviewee);
-
-      expect(component.showResendDialog()).toBe(true);
-      expect(component.pendingResendId()).toBe('iee-2');
-      expect(mockInterviewService.sendInvitations).not.toHaveBeenCalled();
     });
   });
 

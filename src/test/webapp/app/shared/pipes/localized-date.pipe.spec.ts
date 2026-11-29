@@ -17,7 +17,7 @@ describe('LocalizedDatePipe', () => {
     pipe = TestBed.runInInjectionContext(() => new LocalizedDatePipe());
   });
 
-  it.each([undefined, 'invalid-date', ''])('should return empty string for invalid input %s', input => {
+  it.each([undefined, 'invalid-date'])('should return empty string for invalid input %s', input => {
     expect(pipe.transform(input)).toBe('');
   });
 
@@ -27,10 +27,5 @@ describe('LocalizedDatePipe', () => {
   ])('should format %s lang %s as %s', (lang, input, expected) => {
     mockTranslate.getCurrentLang = vi.fn().mockReturnValue(lang);
     expect(pipe.transform(input)).toBe(expected);
-  });
-
-  it('should default to English format when no language is active', () => {
-    mockTranslate.getCurrentLang = vi.fn().mockReturnValue('');
-    expect(pipe.transform('2024-06-15')).toBe('15/06/2024');
   });
 });

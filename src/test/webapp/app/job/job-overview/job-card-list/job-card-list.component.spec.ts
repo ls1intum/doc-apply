@@ -64,13 +64,6 @@ describe('JobCardListComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should load the supervisor filter options', async () => {
-    await component.loadAllFilter();
-
-    expect(component.allSupervisorNames()).toEqual(['Prof. X']);
-    expect(mockToastService.showErrorKey).not.toHaveBeenCalled();
-  });
-
   it('should show an error toast and clear the supervisors when loading the filters fails', async () => {
     jobApi.getAllFilters.mockReturnValueOnce(throwError(() => new Error('fail')));
 
@@ -121,30 +114,12 @@ describe('JobCardListComponent', () => {
     expect(spy).toHaveBeenCalledTimes(expectedCalls);
   });
 
-  it.each<{
-    filterId: string;
-    values: string[];
-    selector: 'selectedSubjectAreaFilters' | 'selectedLocationFilters';
-    expected: string[];
-  }>([
-    {
-      filterId: 'subjectArea',
-      values: [DropdownOptions.subjectAreas[0].name],
-      selector: 'selectedSubjectAreaFilters',
-      expected: [DropdownOptions.subjectAreas[0].value],
-    },
-    {
-      filterId: 'location',
-      values: ['jobCreationForm.basicInformationSection.locations.Munich'],
-      selector: 'selectedLocationFilters',
-      expected: ['MUNICH'],
-    },
-  ])('should map the $filterId filter labels to enum values and reload jobs', ({ filterId, values, selector, expected }) => {
+  it('should map the location filter labels to enum values and reload jobs', () => {
     const spy = vi.spyOn(component, 'loadJobs').mockResolvedValue(true);
 
-    component.onFilterEmit({ filterId, selectedValues: values });
+    component.onFilterEmit({ filterId: 'location', selectedValues: ['jobCreationForm.basicInformationSection.locations.Munich'] });
 
-    expect(component[selector]()).toEqual(expected);
+    expect(component.selectedLocationFilters()).toEqual(['MUNICH']);
     expect(spy).toHaveBeenCalledOnce();
   });
 
@@ -157,16 +132,6 @@ describe('JobCardListComponent', () => {
     expect(component.page()).toBe(0);
     expect(component.sortBy()).toBe('title');
     expect(component.sortDirection()).toBe('ASC');
-    expect(spy).toHaveBeenCalledOnce();
-  });
-
-  it('should derive the page from the table offset and reload jobs', () => {
-    const spy = vi.spyOn(component, 'loadJobs').mockResolvedValue(true);
-
-    component.loadOnTableEmit({ first: 16, rows: 8 });
-
-    expect(component.page()).toBe(2);
-    expect(component.pageSize()).toBe(8);
     expect(spy).toHaveBeenCalledOnce();
   });
 

@@ -37,17 +37,12 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class MvcTestClient {
 
-    // --- Framework wiring
-    // -----------------------------------------------------------
-
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
 
-    // --- Defaults
-    // --------------------------------------------------------------------------------
     private MediaType defaultAccept = MediaType.APPLICATION_JSON;
 
     /**
@@ -86,9 +81,6 @@ public class MvcTestClient {
         this.defaultPostProcessors.clear();
         return this;
     }
-
-    // --- request + assert 200 OK + JSON deserialization -----------------------
-    // Use these in tests by default.
 
     /**
      * Performs a GET and asserts 200 OK, then deserializes the body to the given
@@ -133,7 +125,6 @@ public class MvcTestClient {
                 builder.file(file);
             }
             params.forEach(builder::param);
-            // Apply default Accept header and RequestPostProcessors (e.g., JWT)
             builder = applyDefaults(builder);
             MvcResult result = mockMvc.perform(builder).andExpect(status().is(expectedStatus)).andReturn();
 
@@ -421,9 +412,6 @@ public class MvcTestClient {
     public <T> T deleteAndRead(String url, Object body, TypeReference<T> typeRef, int expectedStatus, MediaType... accepts) {
         return read(deleteOk(url, body, accepts), typeRef);
     }
-
-    // --- No-throws convenience (assert 200 OK inside)
-    // -------------------------------------------
 
     /**
      * Low-level GET that asserts 200 OK and returns the MvcResult.
@@ -787,7 +775,7 @@ public class MvcTestClient {
         }
     }
 
-    /*
+    /**
      * Low-level PUT that asserts 409 Conflict and returns the MvcResult.
      */
     private MvcResult putConflict(String url, Object body, MediaType... accepts) {
@@ -813,9 +801,6 @@ public class MvcTestClient {
             throw new AssertionError("DELETE " + url + " failed with 500", e);
         }
     }
-
-    // --- HTTP performers (low-level, throw checked Exception)
-    // -----------------------------------
 
     /**
      * Builds and performs a GET with query parameters, applying defaults and
@@ -859,9 +844,6 @@ public class MvcTestClient {
         return mockMvc.perform(requestBuilder);
     }
 
-    // --- Shortcuts that parse JSON bodies
-    // --------------------------------------------------------
-
     /**
      * Reads and deserializes the response body into a concrete class.
      */
@@ -884,9 +866,6 @@ public class MvcTestClient {
         }
     }
 
-    // --- Internal helpers
-    // ------------------------------------------------------------------------
-
     /**
      * Applies the default Accept header and all configured RequestPostProcessors.
      * This is where authentication processors are attached.
@@ -898,9 +877,6 @@ public class MvcTestClient {
         }
         return requestBuilder;
     }
-
-    // --- Misc helpers
-    // ----------------------------------------------------------------------------
 
     /**
      * Returns the response body as a string.

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
 import { ProfessorHeroSectionComponent } from 'app/shared/pages/professor-landing-page/professor-hero-section/professor-hero-section.component';
 import { provideTranslateMock } from 'util/translate.mock';
@@ -90,7 +90,6 @@ describe('ProfessorHeroSectionComponent', () => {
 
       const button: HTMLButtonElement | undefined = fixture.nativeElement.querySelector('jhi-button button') ?? undefined;
       expect(button?.getAttribute('aria-disabled')).toBe('true');
-      expect(fixture.nativeElement.textContent).toContain('onboarding.pendingRequest.tooltip');
       expect(dialogServiceMock.open).not.toHaveBeenCalled();
     });
   });

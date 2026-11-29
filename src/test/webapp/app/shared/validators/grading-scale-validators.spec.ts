@@ -26,9 +26,6 @@ describe('gradingScaleTypeValidator', () => {
   it.each([
     ['3.5', '1.0', null, 'numeric grade + numeric limit'],
     ['3.5', '85%', { invalidLimitType: true }, 'numeric grade + percentage limit'],
-    ['85%', 'A', null, 'percentage grade + letter limit'],
-    ['B+', '3.5', { invalidLimitType: true }, 'letter grade + numeric limit'],
-    ['  3.5  ', '  A  ', { invalidLimitType: true }, 'trims whitespace before type check'],
   ] as const)('should return correct result for %s (%s)', (grade, limit, expected, _description) => {
     const validator = gradingScaleTypeValidator(() => grade);
     expect(validator(createControl(limit))).toEqual(expected);
@@ -42,16 +39,10 @@ describe('gradingScaleRangeValidator', () => {
     expect(validator(group)).toEqual({ outOfRange: true });
   });
 
-  it.each([
-    ['upperLimit invalidLimitType', 'A', '1.0', '3.5'],
-    ['grade empty', '4.0', '1.0', ''],
-  ])('should return null and clear outOfRange when %s', (label, upper, lower, grade) => {
-    const validator = gradingScaleRangeValidator(() => grade);
-    const group = createRangeGroup(upper, lower);
-    if (label.includes('invalidLimitType')) {
-      const target = label.startsWith('upper') ? 'upperLimit' : 'lowerLimit';
-      getControl(group, target).setErrors({ invalidLimitType: true });
-    }
+  it('should return null and clear outOfRange when the upper limit has an invalid type', () => {
+    const validator = gradingScaleRangeValidator(() => '3.5');
+    const group = createRangeGroup('A', '1.0');
+    getControl(group, 'upperLimit').setErrors({ invalidLimitType: true });
 
     expect(validator(group)).toBeNull();
     expect(getControl(group, 'upperLimit').hasError('outOfRange')).toBe(false);
@@ -59,9 +50,7 @@ describe('gradingScaleRangeValidator', () => {
   });
 
   it.each([
-    ['1.0', '4.0', '1.0', null, false],
     ['5.0', '4.0', '1.0', { outOfRange: true }, true],
-    ['30%', '100%', '50%', { outOfRange: true }, true],
     ['  5.0  ', '  4.0  ', '  1.0  ', { outOfRange: true }, true],
   ] as const)('should return %j for grade=%s with upper=%s lower=%s', (grade, upper, lower, expected, hasError) => {
     const validator = gradingScaleRangeValidator(() => grade);

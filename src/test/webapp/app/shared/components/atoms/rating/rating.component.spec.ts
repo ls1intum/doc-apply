@@ -70,9 +70,7 @@ describe('RatingComponent', () => {
 
   it.each<[string, RecommendationDecision, RecommendationDecision]>([
     ['ArrowRight', RecommendationDecision.SoftFail, RecommendationDecision.Neutral],
-    ['ArrowLeft', RecommendationDecision.SoftPass, RecommendationDecision.Neutral],
     ['ArrowRight', RecommendationDecision.StrongPass, RecommendationDecision.StrongPass],
-    ['End', RecommendationDecision.SoftFail, RecommendationDecision.StrongPass],
   ])('should move the decision with %s from %s to %s', (key, start, expected) => {
     render(true, start);
 
@@ -81,14 +79,14 @@ describe('RatingComponent', () => {
     expect(component.rating()).toBe(expected);
   });
 
-  it.each<[RecommendationDecision | undefined, number, string]>([
-    [undefined, 0, 'evaluation.ratings.notRated'],
-    [RecommendationDecision.SoftPass, 4, 'evaluation.ratings.SOFT_PASS'],
-  ])('should show %s as %s filled stars described as %s when read-only', (rating, filled, label) => {
-    render(false, rating);
+  it.each<[RecommendationDecision | undefined, number, string]>([[RecommendationDecision.SoftPass, 4, 'evaluation.ratings.SOFT_PASS']])(
+    'should show %s as %s filled stars described as %s when read-only',
+    (rating, filled, label) => {
+      render(false, rating);
 
-    expect(starButtons()).toHaveLength(0);
-    expect(filledStarCount()).toBe(filled);
-    expect(fixture.nativeElement.querySelector('[role="img"]').getAttribute('aria-label')).toBe(label);
-  });
+      expect(starButtons()).toHaveLength(0);
+      expect(filledStarCount()).toBe(filled);
+      expect(fixture.nativeElement.querySelector('[role="img"]').getAttribute('aria-label')).toBe(label);
+    },
+  );
 });

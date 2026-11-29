@@ -35,7 +35,6 @@ describe('initializeApp', () => {
     translate = createTranslateServiceMock();
     toast = createToastServiceMock();
 
-    // SiteConfigService is dependency-free, so the real one is used rather than a mock.
     TestBed.configureTestingModule({
       providers: [
         providePublicConfigResourceApiMock(configApi),
@@ -47,16 +46,11 @@ describe('initializeApp', () => {
     });
   });
 
-  it('should apply the loaded config and initialise auth', async () => {
+  it('should apply the loaded config and activate a language before initialising auth', async () => {
     await TestBed.runInInjectionContext(() => initializeApp());
 
     expect(appConfigService.setAppConfig).toHaveBeenCalledOnce();
     expect(authFacade.initAuth).toHaveBeenCalledOnce();
-  });
-
-  it('should activate a language before anything can raise a toast', async () => {
-    await TestBed.runInInjectionContext(() => initializeApp());
-
     expect(translate.use).toHaveBeenCalledWith('en');
     expect(vi.mocked(translate.use).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(authFacade.initAuth).mock.invocationCallOrder[0]);
   });

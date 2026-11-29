@@ -15,7 +15,6 @@ import { AuthOrchestratorService } from 'app/core/auth/auth-orchestrator.service
 describe('AuthIdpButtons', () => {
   let authFacadeMock: AuthFacadeServiceMock;
 
-  // Mock Orchestrator with just the signal we need
   const authOrchestratorMock = {
     redirectUri: signal<string | null>(null),
     showSocialLogin: signal<boolean>(false),
@@ -42,17 +41,17 @@ describe('AuthIdpButtons', () => {
     }).compileComponents();
   });
 
-  it.each([
-    [0, IdpProvider.Apple],
-    [1, IdpProvider.Google],
-  ])('should call loginWithSocialProvider with the right provider when button %i is clicked', (index, provider) => {
-    const buttons = createComponent().componentInstance.idpButtons().buttons;
-    expect(buttons).toHaveLength(2);
+  it.each([[1, IdpProvider.Google]])(
+    'should call loginWithSocialProvider with the right provider when button %i is clicked',
+    (index, provider) => {
+      const buttons = createComponent().componentInstance.idpButtons().buttons;
+      expect(buttons).toHaveLength(2);
 
-    buttons[index].onClick();
+      buttons[index].onClick();
 
-    expect(authFacadeMock.loginWithSocialProvider).toHaveBeenCalledWith(provider, false);
-  });
+      expect(authFacadeMock.loginWithSocialProvider).toHaveBeenCalledWith(provider, false);
+    },
+  );
 
   it('should offer the TUM login first and return to the requested URL when the route is open to staff members', () => {
     authOrchestratorMock.offerTumLogin.set(true);

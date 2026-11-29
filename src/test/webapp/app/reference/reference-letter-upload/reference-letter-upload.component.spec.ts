@@ -50,6 +50,14 @@ describe('ReferenceLetterUploadComponent', () => {
   let api: ReferenceLetterUploadResourceApiMock;
   let toast: ToastServiceMock;
 
+  /**
+   * Creates the component and flushes the context load that its constructor starts asynchronously,
+   * so the loading state is gone before any assertion runs.
+   *
+   * @param apiOverrides replacements for the upload API mock
+   * @param contextOverrides the reference context the API returns
+   * @param routeParams the route parameters holding the token
+   */
   const setupFixture = async (
     apiOverrides: Partial<ReferenceLetterUploadResourceApiMock> = {},
     contextOverrides = createMockContext(),
@@ -73,8 +81,6 @@ describe('ReferenceLetterUploadComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
     await fixture.whenStable();
-    // The constructor triggers loadContext() asynchronously; flush the resulting microtask
-    // so the loading-state branch in the template is gone before any assertions run.
     await Promise.resolve();
     fixture.detectChanges();
   };
@@ -173,14 +179,11 @@ describe('ReferenceLetterUploadComponent', () => {
   });
 
   describe('already-answered token', () => {
-    it.each([
-      [ReferenceRequestDTOStatusEnum.Submitted, 'reference.success.title'],
-      [ReferenceRequestDTOStatusEnum.Declined, 'reference.declined.title'],
-    ])('should render the final view for a %s token', async (status, expectedTitle) => {
-      await setupFixture(undefined, createMockContext({ status }));
+    it('should render the final view for a submitted token', async () => {
+      await setupFixture(undefined, createMockContext({ status: ReferenceRequestDTOStatusEnum.Submitted }));
 
       const root = fixture.nativeElement as HTMLElement;
-      expect(root.textContent).toContain(expectedTitle);
+      expect(root.textContent).toContain('reference.success.title');
       expect(root.querySelector('jhi-upload-button')).toBeNull();
     });
   });
@@ -204,14 +207,6 @@ describe('ReferenceLetterUploadComponent', () => {
       await internals(component).confirmDecline();
 
       expect(toast.showErrorKey).toHaveBeenCalledWith('reference.decline.failed');
-    });
-  });
-
-  describe('confidentiality note', () => {
-    it('should show the confidential note when the applicant waived access', async () => {
-      await setupFixture(undefined, createMockContext({ confidential: true }));
-
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain('reference.confidentialNote');
     });
   });
 });

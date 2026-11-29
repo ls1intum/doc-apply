@@ -187,7 +187,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
             assertThat(result).isNotNull();
             assertThat(result.getContent()).isNotEmpty();
-            assertThat(result.getContent()).hasSize(2); // 2 research groups in setup
+            assertThat(result.getContent()).hasSize(2);
 
             List<ResearchGroupDTO> contentList = new ArrayList<>(result.getContent());
             assertThat(contentList.get(0).name()).isEqualTo("Machine Learning Lab");
@@ -508,7 +508,6 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldReturnOnlyDraftGroupsWhenAdminListsDrafts() {
-            // Create a draft research group
             ResearchGroup draftGroup = ResearchGroupTestData.savedAll(
                 researchGroupRepository,
                 "Draft Lab",
@@ -546,7 +545,6 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldActivateGroupWhenGroupIsDraft() {
-            // Create a draft research group
             ResearchGroup draftGroup = ResearchGroupTestData.savedAll(
                 researchGroupRepository,
                 "Draft Lab for Activation",
@@ -593,7 +591,6 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldDenyGroupWhenGroupIsDraft() {
-            // Create a draft research group
             ResearchGroup draftGroup = ResearchGroupTestData.savedAll(
                 researchGroupRepository,
                 "Draft Lab for Denial",
@@ -633,7 +630,6 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldWithdrawGroupToDraftWhenGroupIsActive() {
-            // Create a separate research group for withdrawal
             ResearchGroup activeGroup = ResearchGroupTestData.savedAll(
                 researchGroupRepository,
                 "Prof. Withdrawal",
@@ -861,6 +857,10 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             assertThat(created.getEmail()).isEqualTo("new.user@tum.de");
         }
 
+        /**
+         * The authorization check runs before the entity lookup, so an unknown group ID returns 403 (the user is not a
+         * member) rather than 404.
+         */
         @Test
         void shouldReturnForbiddenAndKeepUserWhenGroupDoesNotExist() {
             User userToAdd = UserTestData.createUserWithoutResearchGroup(userRepository, "add.fail@tum.de", "Add", "Fail", "fail123");
@@ -868,13 +868,10 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             UUID nonExistentGroupId = UUID.randomUUID();
             AddMembersToResearchGroupDTO dto = new AddMembersToResearchGroupDTO(List.of(kcUser), nonExistentGroupId, null);
 
-            // The authorization check now runs before the entity lookup, so a non-existent
-            // group ID results in 403 (user is not a member) rather than 404.
             api
                 .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
                 .postAndRead(API_BASE_PATH + "/members", dto, Void.class, 403);
 
-            // Verify the user was not modified by the rejected request
             User unchangedUser = userRepository.findById(userToAdd.getUserId()).orElseThrow();
             assertThat(userResearchGroupRoleRepository.findAllByUser(unchangedUser)).isEmpty();
             assertThat(unchangedUser.getEmail()).isEqualTo("add.fail@tum.de");

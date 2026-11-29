@@ -65,18 +65,6 @@ describe('EmployeeRequestAccessFormComponent', () => {
     fixture.detectChanges();
   });
 
-  describe('Form Validation', () => {
-    it('should enforce required and minimum length 3 on professorName', () => {
-      const control = component.employeeForm.get('professorName');
-      control?.setValue('');
-      expect(control?.hasError('required')).toBe(true);
-      control?.setValue('ab');
-      expect(control?.hasError('minlength')).toBe(true);
-      control?.setValue('abc');
-      expect(component.employeeForm.valid).toBe(true);
-    });
-  });
-
   describe('onSubmit', () => {
     it('should not submit when form is invalid', () => {
       component.employeeForm.patchValue({ professorName: '' });

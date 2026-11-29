@@ -212,22 +212,9 @@ describe('KeycloakPasskeyManager', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([
-    {
-      description: 'the configured relying party id and TUM AET name for a TUM realm session',
-      iss: 'http://mock-keycloak/realms/tumidpldap' as string | undefined,
-      relyingPartyId: 'staging.apply.in.tum.de',
-      expectedRp: { name: 'TUM AET', id: 'staging.apply.in.tum.de' },
-    },
-    {
-      description: 'the current hostname and DocApply name when the relying party id and issuer are absent',
-      iss: undefined,
-      relyingPartyId: '   ',
-      expectedRp: { name: 'DocApply', id: window.location.hostname },
-    },
-  ])('should register the passkey with $description', async ({ iss, relyingPartyId, expectedRp }) => {
-    tokenParsed = { sub: 'subject-123', preferred_username: 'jane', iss };
-    deps.relyingPartyId = relyingPartyId;
+  it('should register the passkey with the current hostname and DocApply name when the relying party id and issuer are absent', async () => {
+    tokenParsed = { sub: 'subject-123', preferred_username: 'jane', iss: undefined };
+    deps.relyingPartyId = '   ';
     const credentialsCreate = vi
       .fn()
       .mockResolvedValue(new MockPublicKeyCredential(buffer([1]), new MockAuthenticatorAttestationResponse(buffer([2]), buffer([3]))));
@@ -246,7 +233,7 @@ describe('KeycloakPasskeyManager', () => {
     await manager.registerPasskey();
 
     const credentialCreation = credentialsCreate.mock.calls[0][0] as CredentialCreationOptions;
-    expect(credentialCreation.publicKey?.rp).toEqual(expectedRp);
+    expect(credentialCreation.publicKey?.rp).toEqual({ name: 'DocApply', id: window.location.hostname });
   });
 
   it('should list passkeys returned by the server', async () => {

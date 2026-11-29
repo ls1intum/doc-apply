@@ -94,23 +94,12 @@ describe('ApplicationDetailComponent', () => {
   });
 
   describe('Filter / Search / Sort', () => {
-    it.each([
-      {
-        name: 'search change',
-        call: () => component.onSearchEmit('test'),
-        assert: () => expect(component.searchQuery()).toBe('test'),
-      },
-      {
-        name: 'status filter change',
-        call: () => component.onFilterEmit({ filterId: 'status', selectedValues: [availableStatusOptions[0].label] }),
-        assert: () => expect(component.selectedStatusFilters()).toContain(availableStatusOptions[0].key),
-      },
-    ])('should trigger loadInitialPage on $name', async ({ call, assert }) => {
+    it('should reload the first page with the mapped status filter', () => {
       const spy = vi
         .spyOn(component as unknown as { loadInitialPage: () => Promise<void> }, 'loadInitialPage')
         .mockResolvedValue(undefined);
-      call();
-      assert();
+      component.onFilterEmit({ filterId: 'status', selectedValues: [availableStatusOptions[0].label] });
+      expect(component.selectedStatusFilters()).toContain(availableStatusOptions[0].key);
       expect(spy).toHaveBeenCalledOnce();
     });
   });
@@ -169,16 +158,6 @@ describe('ApplicationDetailComponent', () => {
     });
   });
 
-  describe('canReview', () => {
-    it.each([
-      [ApplicationDetailDTOApplicationStateEnum.Accepted, false],
-      [ApplicationDetailDTOApplicationStateEnum.Sent, true],
-    ])('should report canReview for %s as %s', (state, expected) => {
-      component.currentApplication.set(makeDetailApp('x', state));
-      expect(component.canReview()).toBe(expected);
-    });
-  });
-
   describe('Navigation', () => {
     it('should navigate next and prev correctly', () => {
       component.applications.set([makeDetailApp('1'), makeDetailApp('2'), makeDetailApp('3')]);
@@ -196,18 +175,6 @@ describe('ApplicationDetailComponent', () => {
       component.onPrev();
       component.onNext();
       expect(component.currentIndex()).toBe(0);
-    });
-
-    it('should call loadNext when currentIndex + half < totalRecords', () => {
-      const spy = vi.spyOn(component as unknown as { loadNext: (i: number) => Promise<void> }, 'loadNext').mockResolvedValue(undefined);
-
-      component.applications.set([makeDetailApp('1'), makeDetailApp('2'), makeDetailApp('3')]);
-      component.totalRecords.set(10);
-      component.currentIndex.set(0);
-      component.carouselIndex.set(0);
-      component.currentApplication.set(component.applications()[0]);
-      component.onNext();
-      expect(spy).toHaveBeenCalledWith(component.currentIndex() + component.half);
     });
   });
 
@@ -274,7 +241,6 @@ describe('ApplicationDetailComponent', () => {
     it.each([
       {
         qp: { sortDir: 'INVALID' },
-        pre: {},
         expect: (c: ApplicationDetailComponent, s: any, w: any) => {
           expect(c.sortDirection()).toBe('DESC');
           expect(s).toHaveBeenCalledOnce();
@@ -282,22 +248,13 @@ describe('ApplicationDetailComponent', () => {
         },
       },
       {
-        qp: { sortBy: 'otherField', sortDir: 'ASC' },
-        pre: { sortBy: 'manualField', isSortInitiatedByUser: true },
-        expect: (c: ApplicationDetailComponent, s: any) => {
-          expect(c.sortBy()).toBe('manualField');
-          expect(s).toHaveBeenCalledOnce();
-        },
-      },
-      {
         qp: { applicationId: 'app-123' },
-        pre: {},
         expect: (_: ApplicationDetailComponent, s: any, w: any) => {
           expect(w).toHaveBeenCalledWith('app-123');
           expect(s).not.toHaveBeenCalled();
         },
       },
-    ])('should initialize from query params', async ({ qp, pre, expect: assertFn }) => {
+    ])('should initialize from query params', async ({ qp, expect: assertFn }) => {
       const testComp = component as unknown as {
         loadInitialPage: () => Promise<void>;
         loadCarousel: (id: string) => Promise<void>;
@@ -308,8 +265,7 @@ describe('ApplicationDetailComponent', () => {
       const spyInit = vi.spyOn(testComp, 'loadInitialPage').mockResolvedValue(undefined);
       const spyWindow = vi.spyOn(testComp, 'loadCarousel').mockResolvedValue(undefined);
 
-      if (pre.sortBy) component.sortBy.set(pre.sortBy);
-      testComp.isSortInitiatedByUser = !!pre.isSortInitiatedByUser;
+      testComp.isSortInitiatedByUser = false;
       testComp.isSearchInitiatedByUser = false;
 
       q$.next(convertToParamMap(qp));

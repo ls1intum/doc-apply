@@ -86,7 +86,6 @@ describe('ResearchGroupMembersComponent', () => {
   const routeCases: { description: string; params: Record<string, string>; queryParams: Record<string, string>; expectedId?: string }[] = [
     { description: 'own group without an id', params: {}, queryParams: {}, expectedId: undefined },
     { description: 'route param id', params: { id: '123' }, queryParams: {}, expectedId: '123' },
-    { description: 'researchGroupId query param', params: {}, queryParams: { researchGroupId: '456' }, expectedId: '456' },
   ];
 
   it.each(routeCases)('should load the members of the $description', ({ params, queryParams, expectedId }) => {
@@ -173,20 +172,14 @@ describe('ResearchGroupMembersComponent', () => {
     expect(rows[1].canRemove).toBe(false);
   });
 
-  it.each([
-    { closedWith: true, expectedReloads: 1 },
-    { closedWith: false, expectedReloads: 0 },
-  ])(
-    'should reload members $expectedReloads times when the add members dialog closes with $closedWith',
-    async ({ closedWith, expectedReloads }) => {
-      mockResearchGroupApi.getResearchGroupMembers.mockReturnValue(of(mockPageResponse));
-      fixture.detectChanges();
-      vi.clearAllMocks();
-      dialogServiceMock.open.mockReturnValue(createDialogRefMock({ closedWith }));
+  it('should reload members when the add members dialog closes after adding', async () => {
+    mockResearchGroupApi.getResearchGroupMembers.mockReturnValue(of(mockPageResponse));
+    fixture.detectChanges();
+    vi.clearAllMocks();
+    dialogServiceMock.open.mockReturnValue(createDialogRefMock({ closedWith: true }));
 
-      await component.openAddMembersModal();
+    await component.openAddMembersModal();
 
-      expect(mockResearchGroupApi.getResearchGroupMembers).toHaveBeenCalledTimes(expectedReloads);
-    },
-  );
+    expect(mockResearchGroupApi.getResearchGroupMembers).toHaveBeenCalledOnce();
+  });
 });

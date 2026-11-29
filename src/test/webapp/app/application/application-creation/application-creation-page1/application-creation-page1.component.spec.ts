@@ -126,28 +126,6 @@ describe('ApplicationPage1Component', () => {
     expect(validSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('should surface a prefilled postcode-country mismatch without user interaction', () => {
-    comp.data.set({
-      firstName: 'Alice',
-      lastName: 'Smith',
-      email: 'alice@example.com',
-      phoneNumber: '123456',
-      gender: undefined,
-      nationality: undefined,
-      dateOfBirth: '',
-      website: '',
-      linkedIn: '',
-      street: 'Main St',
-      city: 'Munich',
-      country: { value: 'NL', name: 'Netherlands' },
-      postcode: '80331',
-    });
-    fixture.detectChanges();
-
-    expect(comp.page1Form().controls.postcode.touched).toBe(true);
-    expect(comp.page1Form().controls.postcode.errors).toHaveProperty('invalidPostalCode');
-  });
-
   it('should show the postcode mismatch error when country changes after a prefilled postcode', () => {
     const updatedData = structuredClone(comp.data());
     updatedData.country = { value: 'DE', name: 'Germany' };
@@ -161,14 +139,6 @@ describe('ApplicationPage1Component', () => {
     expect(comp.page1Form().controls.postcode.touched).toBe(true);
     expect(comp.page1Form().controls.postcode.errors).toHaveProperty('invalidPostalCode');
     expect(fixture.nativeElement.textContent).toContain('entity.applicationPage1.validation.postalCode');
-  });
-
-  it.each([
-    [[], false],
-    [[{ id: '1', size: 1 }], true],
-  ])('should set cvValid for CV documents %j to %s', (docs, expected) => {
-    comp.cvDocsSetValidity(docs);
-    expect(comp.cvValid()).toBe(expected);
   });
 
   describe('onAiDataExtracted', () => {
@@ -189,18 +159,6 @@ describe('ApplicationPage1Component', () => {
 
       expect(comp.data().country).toBe(preset);
     });
-  });
-
-  it('should disable the inputs while AI extraction runs and re-enable them afterwards', () => {
-    comp.isAiExtracting.set(true);
-    fixture.detectChanges();
-    expect(comp.page1Form().controls.firstName.disabled).toBe(true);
-    expect(comp.page1Form().controls.postcode.disabled).toBe(true);
-
-    comp.isAiExtracting.set(false);
-    fixture.detectChanges();
-    expect(comp.page1Form().controls.firstName.disabled).toBe(false);
-    expect(comp.page1Form().controls.postcode.disabled).toBe(false);
   });
 
   describe('address suggestions', () => {

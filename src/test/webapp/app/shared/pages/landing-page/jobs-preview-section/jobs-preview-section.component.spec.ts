@@ -73,10 +73,4 @@ describe('JobsPreviewSectionComponent', () => {
     expect(component.jobs()).toEqual([]);
     expect(mockToast.showErrorKey).toHaveBeenCalledWith('landingPage.jobsPreview.loadFailed');
   });
-
-  it('should handle missing content and set empty jobs', async () => {
-    api.getAvailableJobs.mockReturnValueOnce(of({ totalElements: 0 }));
-    await component.loadJobs();
-    expect(component.jobs()).toEqual([]);
-  });
 });

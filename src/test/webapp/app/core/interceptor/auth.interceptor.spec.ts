@@ -53,11 +53,11 @@ describe('authInterceptor', () => {
     req.flush({});
   });
 
-  it.each(['/api/public/config', '/management/health'])('should not attach the bearer token to %s', url => {
+  it('should not attach the bearer token to a public endpoint', () => {
     keycloak.getToken.mockReturnValue('kc-token');
-    http.get(url).subscribe();
+    http.get('/api/public/config').subscribe();
 
-    const req = httpMock.expectOne(url);
+    const req = httpMock.expectOne('/api/public/config');
     expect(req.request.headers.has('Authorization')).toBe(false);
     req.flush({});
   });

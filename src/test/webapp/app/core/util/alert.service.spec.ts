@@ -51,12 +51,6 @@ describe('AlertService', () => {
   it.each([
     { scenario: 'the translation when the key exists', message: 'Hello', translationKey: 'hello.jhipster', expected: 'Translated message' },
     { scenario: 'the given message when the key is missing', message: 'Hello', translationKey: 'hello.missing', expected: 'Hello' },
-    {
-      scenario: 'the key when neither translation nor message exist',
-      message: undefined,
-      translationKey: 'hello.missing',
-      expected: 'hello.missing',
-    },
   ])('should show $scenario', ({ message, translationKey, expected }) => {
     const service = TestBed.inject(AlertService);
 

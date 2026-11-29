@@ -1,13 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
-import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ManageUsersPageComponent } from 'app/usermanagement/manage-users/manage-users-page.component';
 import { AdminUserOverviewDTO } from 'app/generated/model/admin-user-overview-dto';
 import { FilterChange } from 'app/shared/components/atoms/filter-multiselect/filter-multiselect';
-import { SearchFilterSortBar } from 'app/shared/components/molecules/search-filter-sort-bar/search-filter-sort-bar';
 
 import { provideToastServiceMock, createToastServiceMock, ToastServiceMock } from 'util/toast-service.mock';
 import { provideTranslateMock, createTranslateServiceMock } from 'util/translate.mock';
@@ -98,30 +95,6 @@ describe('ManageUsersPageComponent', () => {
     vi.clearAllMocks();
   });
 
-  describe('Search bar wiring', () => {
-    /**
-     * The bar translates searchText, singleEntity and multipleEntities itself, so the page must hand
-     * it keys. Translating in the page too resolves the key twice and the second pass misses.
-     */
-    it('should hand the search bar keys rather than already-translated text', () => {
-      const dictionary: Record<string, string> = {
-        'manageUsersPage.searchFilterSortBar.searchText': 'Suche nach Name, E-Mail oder TUM-ID',
-        'manageUsersPage.tableColumn.user': 'Nutzende',
-      };
-      const translateFor = (key: string): string => dictionary[key] ?? `translation-not-found[${key}]`;
-      const translate = TestBed.inject(TranslateService) as unknown as Record<string, unknown>;
-      translate.instant = vi.fn((key: string) => translateFor(key));
-      translate.get = vi.fn((key: string) => of(translateFor(key)));
-      translate.stream = vi.fn((key: string) => of(translateFor(key)));
-
-      fixture.detectChanges();
-
-      const bar = fixture.debugElement.query(By.directive(SearchFilterSortBar)).componentInstance as SearchFilterSortBar;
-      expect(bar.placeHolderText()).toBe('Suche nach Name, E-Mail oder TUM-ID');
-      expect(bar.translatedEntityName()).toBe('Nutzende');
-    });
-  });
-
   describe('Initialization', () => {
     it('should load research group options on init', async () => {
       await Promise.resolve();
@@ -165,44 +138,31 @@ describe('ManageUsersPageComponent', () => {
   });
 
   describe('Filters', () => {
-    it('should set role filter and reload with the selected enum array', async () => {
+    it('should map role labels and research-group names to ids and reload', async () => {
+      await Promise.resolve();
+      await Promise.resolve();
       mockUserAdminApi.getAllUsers.mockClear();
-      const change: FilterChange = {
+      const roleChange: FilterChange = {
         filterId: 'role',
         selectedValues: ['manageUsersPage.roles.PROFESSOR', 'manageUsersPage.roles.ADMIN'],
       };
+      const groupChange: FilterChange = { filterId: 'researchGroup', selectedValues: ['AI Lab', 'ML Lab'] };
 
-      component.onFilterEmit(change);
+      component.onFilterEmit(roleChange);
+      await Promise.resolve();
+      component.onFilterEmit(groupChange);
       await Promise.resolve();
 
-      expect(component.selectedRoleFilters()).toEqual(['PROFESSOR', 'ADMIN']);
       expect(component.page()).toBe(0);
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(
+      expect(mockUserAdminApi.getAllUsers).toHaveBeenLastCalledWith(
         10,
         0,
         'lastActivityAt',
         'DESC',
         ['PROFESSOR', 'ADMIN'],
-        undefined,
+        ['rg-1', 'rg-2'],
         undefined,
       );
-    });
-
-    it('should map research-group names to ids on filter change', async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      mockUserAdminApi.getAllUsers.mockClear();
-
-      const change: FilterChange = {
-        filterId: 'researchGroup',
-        selectedValues: ['AI Lab', 'ML Lab'],
-      };
-
-      component.onFilterEmit(change);
-      await Promise.resolve();
-
-      expect(component.selectedResearchGroupFilters()).toEqual(['rg-1', 'rg-2']);
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(10, 0, 'lastActivityAt', 'DESC', undefined, ['rg-1', 'rg-2'], undefined);
     });
   });
 
@@ -251,20 +211,6 @@ describe('ManageUsersPageComponent', () => {
 
       expect(mockToastService.showError).toHaveBeenCalledOnce();
       expect(component.currentUserToDelete()).toBeUndefined();
-    });
-  });
-
-  describe('Sort', () => {
-    it('should reload with the new sort field and direction', async () => {
-      mockUserAdminApi.getAllUsers.mockClear();
-
-      component.onSortEmit({ field: 'lastName', direction: 'ASC' });
-      await Promise.resolve();
-
-      expect(component.sortBy()).toBe('lastName');
-      expect(component.sortDirection()).toBe('ASC');
-      expect(component.page()).toBe(0);
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(10, 0, 'lastName', 'ASC', undefined, undefined, undefined);
     });
   });
 

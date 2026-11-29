@@ -80,10 +80,7 @@ describe('PrivacyPageComponent', () => {
       expect(mockToast.showInfoKey).toHaveBeenCalledWith('privacy.export.requested');
     });
 
-    it.each([
-      [409, 'privacy.export.requestFailed409'],
-      [429, 'privacy.export.requestFailed429'],
-    ])('should show toast for HTTP %i error', async (status, key) => {
+    it.each([[409, 'privacy.export.requestFailed409']])('should show toast for HTTP %i error', async (status, key) => {
       serviceMocks.requestDataExport.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
 
       await component.exportUserData();

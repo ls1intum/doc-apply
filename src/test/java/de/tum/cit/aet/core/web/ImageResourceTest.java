@@ -85,10 +85,13 @@ public class ImageResourceTest extends AbstractResourceTest {
     Image testImage;
     Image secondTestImage;
 
+    /**
+     * Clears the authentication a previous test may have left on the shared client.
+     */
     @BeforeEach
     void setup() {
         databaseCleaner.clean();
-        api.withoutPostProcessors(); // Clear any authentication from previous tests
+        api.withoutPostProcessors();
 
         setupFirstResearchGroup();
         setupSecondResearchGroup();
@@ -140,7 +143,7 @@ public class ImageResourceTest extends AbstractResourceTest {
         UserResearchGroupRole adminRole = new UserResearchGroupRole();
         adminRole.setUser(adminUser);
         adminRole.setRole(de.tum.cit.aet.usermanagement.constants.UserRole.ADMIN);
-        adminRole.setResearchGroup(null); // Admin role doesn't need a research group
+        adminRole.setResearchGroup(null);
         adminUser.getResearchGroupRoles().add(adminRole);
         adminUser = userRepository.save(adminUser);
     }
@@ -155,16 +158,13 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void getDefaultJobBannersReturnsAllDefaultImagesWhenNoFilterProvided() {
-            // Arrange
             Image defaultImage1 = imageRepository.save(ImageTestData.newDefaultJobBanner(adminUser, department));
             Image defaultImage2 = imageRepository.save(ImageTestData.newDefaultJobBanner(adminUser, department));
 
-            // Act
             List<ImageDTO> result = api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead(API_BASE_PATH + "/defaults/job-banners", Map.of(), new TypeReference<List<ImageDTO>>() {}, 200);
 
-            // Assert
             assertThat(result).isNotNull();
             assertThat(result).hasSize(2);
             assertThat(result).anyMatch(img -> img.imageId().equals(defaultImage1.getImageId()));
@@ -173,7 +173,6 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void getDefaultJobBannersFiltersByDepartmentWhenIdProvided() {
-            // Arrange - Create new research groups with different departments to test filtering
             ResearchGroup csResearchGroup = createTestResearchGroup("CS", "Computer Science");
             ResearchGroup eeResearchGroup = createTestResearchGroup("EE", "Electrical Engineering");
 
@@ -183,7 +182,6 @@ public class ImageResourceTest extends AbstractResourceTest {
             Image defaultImageCS = createDefaultJobBanner(csDepartment);
             createDefaultJobBanner(eeDepartment);
 
-            // Act - Filter by CS department
             List<ImageDTO> result = api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead(
@@ -193,7 +191,6 @@ public class ImageResourceTest extends AbstractResourceTest {
                     200
                 );
 
-            // Assert - Should only return default images from the same school (CS)
             assertThat(result).isNotNull();
             assertThat(result).hasSize(1);
             assertThat(result.get(0).imageId()).isEqualTo(defaultImageCS.getImageId());
@@ -205,16 +202,13 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void getMyUploadedImagesReturnsOnlyCurrentUserNonDefaultImages() {
-            // Arrange - Add profile picture and a default banner for professor
             Image profileImage = imageRepository.save(ImageTestData.newProfilePicture(professorUser));
             Image defaultImage = imageRepository.save(ImageTestData.newDefaultJobBanner(professorUser, department));
 
-            // Act
             List<ImageDTO> result = api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead(API_BASE_PATH + "/my-uploads", Map.of(), new TypeReference<List<ImageDTO>>() {}, 200);
 
-            // Assert
             assertThat(result).hasSize(2);
             assertThat(result).anyMatch(img -> img.imageId().equals(testImage.getImageId()));
             assertThat(result).anyMatch(img -> img.imageId().equals(profileImage.getImageId()));
@@ -228,12 +222,10 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void getResearchGroupJobBannersReturnsOnlyGroupImages() {
-            // Act
             List<ImageDTO> result = api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead(API_BASE_PATH + "/research-group/job-banners", Map.of(), new TypeReference<List<ImageDTO>>() {}, 200);
 
-            // Assert
             assertThat(result).isNotNull();
             assertThat(result).hasSize(1);
             assertThat(result.get(0).imageId()).isEqualTo(testImage.getImageId());
@@ -246,7 +238,6 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void getResearchGroupJobBannersByResearchGroupReturnsImagesForRequestedGroup() {
-            // Act
             List<ImageDTO> result = api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .getAndRead(
@@ -256,7 +247,6 @@ public class ImageResourceTest extends AbstractResourceTest {
                     200
                 );
 
-            // Assert
             assertThat(result).isNotNull();
             assertThat(result).hasSize(1);
             assertThat(result.get(0).imageId()).isEqualTo(secondTestImage.getImageId());
@@ -281,22 +271,18 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void uploadJobBannerSuccessfullyUploadsValidImage() throws Exception {
-            // Arrange
             MockMultipartFile validImageFile = createValidImageFile("test-banner.jpg");
 
-            // Act
             ImageDTO result = api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .multipartPostAndRead(API_BASE_PATH + "/upload/job-banner", List.of(validImageFile), new TypeReference<ImageDTO>() {}, 201);
 
-            // Assert
             assertThat(result).isNotNull();
             assertThat(result.imageId()).isNotNull();
             assertThat(result.imageType()).isEqualTo(ImageType.JOB_BANNER);
             assertThat(result.uploadedById()).isEqualTo(professorUser.getUserId());
             assertThat(result.researchGroupId()).isEqualTo(researchGroup.getResearchGroupId());
 
-            // Verify image was saved to database
             Image savedImage = imageRepository.findById(result.imageId()).orElse(null);
             assertThat(savedImage).isNotNull();
             assertThat(savedImage).isInstanceOf(ResearchGroupImage.class);
@@ -320,13 +306,11 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void uploadJobBannerRejectsImageWithExcessiveDimensions() throws Exception {
-            // Arrange - Create an image that exceeds max dimensions (4096x4096 default)
             BufferedImage largeImage = new BufferedImage(5000, 5000, BufferedImage.TYPE_INT_RGB);
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             ImageIO.write(largeImage, "jpg", baos);
             MockMultipartFile largeImageFile = new MockMultipartFile("file", "huge.jpg", "image/jpeg", baos.toByteArray());
 
-            // Act & Assert
             api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .multipartPostAndRead(API_BASE_PATH + "/upload/job-banner", List.of(largeImageFile), new TypeReference<ImageDTO>() {}, 400);
@@ -353,16 +337,13 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void uploadJobBannerForResearchGroupSuccessfullyUploadsAsAdmin() throws Exception {
-            // Arrange
             MockMultipartFile validImageFile = createValidImageFile("admin-job-banner.jpg");
             String url = API_BASE_PATH + "/upload/job-banner/by-research-group?researchGroupId=" + secondResearchGroup.getResearchGroupId();
 
-            // Act
             ImageDTO result = api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .multipartPostAndRead(url, List.of(validImageFile), new TypeReference<ImageDTO>() {}, 201);
 
-            // Assert
             assertThat(result).isNotNull();
             assertThat(result.imageId()).isNotNull();
             assertThat(result.imageType()).isEqualTo(ImageType.JOB_BANNER);
@@ -441,23 +422,19 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void uploadDefaultJobBannerSuccessfullyUploadsAsAdmin() throws Exception {
-            // Arrange
             MockMultipartFile validImageFile = createValidImageFile("default-banner.jpg");
             String url = API_BASE_PATH + "/upload/default-job-banner?departmentId=" + department.getDepartmentId();
 
-            // Act
             ImageDTO result = api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .multipartPostAndRead(url, List.of(validImageFile), new TypeReference<ImageDTO>() {}, 201);
 
-            // Assert
             assertThat(result).isNotNull();
             assertThat(result.imageId()).isNotNull();
             assertThat(result.imageType()).isEqualTo(ImageType.DEFAULT_JOB_BANNER);
             assertThat(result.uploadedById()).isEqualTo(adminUser.getUserId());
             assertThat(result.departmentId()).isEqualTo(department.getDepartmentId());
 
-            // Verify image was saved to database
             Image savedImage = imageRepository.findById(result.imageId()).orElse(null);
             assertThat(savedImage).isNotNull();
             assertThat(savedImage).isInstanceOf(DepartmentImage.class);
@@ -465,11 +442,9 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void uploadDefaultJobBannerRequiresAdminRole() throws Exception {
-            // Arrange
             MockMultipartFile validImageFile = createValidImageFile("default-banner.jpg");
             String url = API_BASE_PATH + "/upload/default-job-banner?departmentId=" + department.getDepartmentId();
 
-            // Act & Assert - Professor trying to upload default image
             api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .multipartPostAndRead(url, List.of(validImageFile), new TypeReference<ImageDTO>() {}, 403);
@@ -481,82 +456,65 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void deleteImageAllowsProfessorToDeleteJobBannerFromTheirResearchGroup() {
-            // Arrange - Create another user in the same research group
             User anotherProfessor = UserTestData.newUserAll(UUID.randomUUID(), "another@tum.de", "Another", "Professor");
             anotherProfessor = userRepository.save(anotherProfessor);
 
             Image jobBannerFromOther = imageRepository.save(ImageTestData.newJobBanner(anotherProfessor, researchGroup));
 
-            // Act - Original professor deletes image uploaded by another professor in same group
             api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .deleteAndRead(API_BASE_PATH + "/" + jobBannerFromOther.getImageId(), null, Void.class, 204);
 
-            // Assert
             assertThat(imageRepository.findById(jobBannerFromOther.getImageId())).isEmpty();
         }
 
         @Test
         void deleteImagePreventsNonAdminFromDeletingDefaultImage() {
-            // Arrange
             Image defaultImage = imageRepository.save(ImageTestData.newDefaultJobBanner(adminUser, department));
 
-            // Act & Assert
             api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .deleteAndRead(API_BASE_PATH + "/" + defaultImage.getImageId(), null, Void.class, 403);
 
-            // Verify image was not deleted
             assertThat(imageRepository.findById(defaultImage.getImageId())).isPresent();
         }
 
         @Test
         void deleteImageAllowsAdminToDeleteAnyImage() {
-            // Arrange
             Image defaultImage = imageRepository.save(ImageTestData.newDefaultJobBanner(adminUser, department));
 
-            // Act
             api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .deleteAndRead(API_BASE_PATH + "/" + defaultImage.getImageId(), null, Void.class, 204);
 
-            // Assert
             assertThat(imageRepository.findById(defaultImage.getImageId())).isEmpty();
         }
 
         @Test
         void deleteImagePreventsUserFromDeletingOthersProfilePicture() {
-            // Arrange
             Image otherUserImage = imageRepository.save(ImageTestData.newProfilePicture(secondProfessorUser));
 
-            // Act & Assert
             api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .deleteAndRead(API_BASE_PATH + "/" + otherUserImage.getImageId(), null, Void.class, 403);
 
-            // Verify image was not deleted
             assertThat(imageRepository.findById(otherUserImage.getImageId())).isPresent();
         }
 
         @Test
         void deleteImagePreventsUserFromDeletingJobBannerFromDifferentResearchGroup() {
-            // Act & Assert - Professor from first group tries to delete image from second group
             api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
                 .deleteAndRead(API_BASE_PATH + "/" + secondTestImage.getImageId(), null, Void.class, 403);
 
-            // Verify image was not deleted
             assertThat(imageRepository.findById(secondTestImage.getImageId())).isPresent();
         }
     }
-
-    // --- Helper methods ---
 
     /**
      * Creates a valid test image file as a MockMultipartFile
      */
     private MockMultipartFile createValidImageFile(String filename) throws Exception {
-        // Create a simple 100x100 image
         BufferedImage image = new BufferedImage(100, 100, BufferedImage.TYPE_INT_RGB);
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         ImageIO.write(image, "jpg", baos);
@@ -566,7 +524,6 @@ public class ImageResourceTest extends AbstractResourceTest {
     }
 
     private ResearchGroup createTestResearchGroup(String abbreviation, String departmentName) {
-        // Create a school if we're creating a new department
         School testSchool = SchoolTestData.saved(schoolRepository, "School for " + abbreviation, abbreviation);
         Department testDepartment = DepartmentTestData.saved(departmentRepository, departmentName, testSchool);
 

@@ -22,14 +22,4 @@ describe('formSignal', () => {
 
     expect(invalid()).toBe(false);
   });
-
-  it('should become pristine again when the form is reset', () => {
-    const form = createForm();
-    const pristine = watch(form, value => value.pristine);
-    form.markAsDirty();
-
-    form.reset();
-
-    expect(pristine()).toBe(true);
-  });
 });

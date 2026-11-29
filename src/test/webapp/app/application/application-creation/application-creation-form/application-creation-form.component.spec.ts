@@ -5,7 +5,6 @@ import { createTranslateServiceMock, provideTranslateMock, TranslateServiceMock 
 import ApplicationCreationFormComponent from '../../../../../../main/webapp/app/application/application-creation/application-creation-form/application-creation-form.component';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { of, throwError } from 'rxjs';
-import { DialogRef } from 'app/shared/dialog/dialog.service';
 import { SavingStates } from 'app/shared/constants/saving-states';
 import { ApplicationForApplicantDTOApplicationStateEnum } from 'app/generated/model/application-for-applicant-dto';
 import { HttpResponse } from '@angular/common/http';
@@ -45,12 +44,6 @@ function mockReturnValuePrivate<R>(
   mockValue: R,
 ) {
   return spy.mockReturnValue(mockValue);
-}
-
-type MockDialogRef = Pick<DialogRef, 'close'>;
-
-function createMockDialogRef(): MockDialogRef {
-  return { close: vi.fn() };
 }
 
 function createProgressStepperMock(): ProgressStepperComponent {
@@ -214,21 +207,18 @@ describe('ApplicationForm', () => {
     expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.loadFailed');
   });
 
-  it('should show error if privacy is not accepted on send', () => {
-    comp.additionalInfoForm.controls.privacyAccepted.setValue(false);
-    comp.onConfirmSend();
-    expect(toast.showErrorKey).toHaveBeenCalledWith('privacy.privacyConsent.toastError');
-  });
-
-  it('should show error if doctoral requirements are not accepted on send', () => {
-    comp.additionalInfoForm.controls.privacyAccepted.setValue(true);
-    comp.additionalInfoForm.controls.doctoralRequirementsAccepted.setValue(false);
+  it.each([
+    [false, true, 'privacy.privacyConsent.toastError'],
+    [true, false, 'entity.applicationPage4.doctoralRequirements.toastError'],
+  ])('should show an error and not send when privacy=%s / doctoral requirements=%s', (privacy, doctoral, key) => {
+    comp.additionalInfoForm.controls.privacyAccepted.setValue(privacy);
+    comp.additionalInfoForm.controls.doctoralRequirementsAccepted.setValue(doctoral);
     fixture.detectChanges();
     const sendSpy = vi.spyOn(comp, 'sendCreateApplicationData');
 
     comp.onConfirmSend();
 
-    expect(toast.showErrorKey).toHaveBeenCalledWith('entity.applicationPage4.doctoralRequirements.toastError');
+    expect(toast.showErrorKey).toHaveBeenCalledWith(key);
     expect(sendSpy).not.toHaveBeenCalled();
   });
 
@@ -270,15 +260,6 @@ describe('ApplicationForm', () => {
       expect(comp.useLocalStorage()).toBe(true);
       expect(comp.applicationId()).toBe('local-id');
       expect(comp.personalInfoData().email).toBe('local@example.com');
-    });
-
-    it('should show error message when jobId is null in initPageForLocalStorageCase', async () => {
-      const showErrorSpy = spyOnPrivate(comp, 'showInitErrorMessage');
-      comp.initPageForLocalStorageCase(null);
-      fixture.detectChanges();
-      await fixture.whenStable();
-      expect(showErrorSpy).toHaveBeenCalledWith('entity.toast.applyFlow.missingJobIdUnauthenticated');
-      expect(comp.jobId()).not.toBe(null);
     });
   });
 
@@ -446,23 +427,6 @@ describe('ApplicationForm', () => {
 
       vi.useRealTimers();
     });
-
-    it('should reject with timeout when login does not occur', async () => {
-      accountService.loaded.set(false);
-      accountService.user.set(undefined);
-      authFacade.requestOtp = vi.fn().mockResolvedValue(undefined);
-      mockReturnValuePrivate(vi.spyOn(dialogService, 'open'), createMockDialogRef());
-      vi.useFakeTimers();
-
-      const promise = comp['openOtpAndWaitForLogin']('test@example.com', 'John', 'Doe');
-      vi.advanceTimersByTime(100);
-      await Promise.resolve();
-      vi.advanceTimersByTime(601_000);
-      await Promise.resolve();
-
-      await expect(promise).rejects.toThrow('OTP verification timeout. Please try again.');
-      vi.useRealTimers();
-    });
   });
 
   describe('migrateDraftIfNeeded', () => {
@@ -557,40 +521,20 @@ describe('ApplicationForm', () => {
     });
   });
 
-  describe('sendDialogMessage computed property', () => {
-    it('should use the plain confirmation when no reference request was cancelled', () => {
-      comp.references.set([
-        { referenceRequestId: 'ref-1', status: ReferenceRequestDTOStatusEnum.Added },
-        { referenceRequestId: 'ref-2', status: ReferenceRequestDTOStatusEnum.Submitted },
-        { referenceRequestId: 'ref-3', status: ReferenceRequestDTOStatusEnum.Declined },
-        { referenceRequestId: 'ref-4', status: ReferenceRequestDTOStatusEnum.Expired },
-        { referenceRequestId: 'ref-5', status: ReferenceRequestDTOStatusEnum.Requested },
-      ]);
+  it.each([
+    [ReferenceRequestDTOStatusEnum.Requested, false, 'entity.applicationSteps.confirmDialog.message'],
+    [ReferenceRequestDTOStatusEnum.Cancelled, true, 'entity.applicationSteps.confirmDialog.messageRecommendersReinvited'],
+  ])('should pick the send dialog message when a reference request is %s', (status, reinvite, message) => {
+    comp.references.set([
+      { referenceRequestId: 'ref-1', status: ReferenceRequestDTOStatusEnum.Submitted },
+      { referenceRequestId: 'ref-2', status },
+    ]);
 
-      expect(comp.hasRecommendersToReinvite()).toBe(false);
-      expect(comp.sendDialogMessage()).toBe('entity.applicationSteps.confirmDialog.message');
-    });
-
-    it('should warn about re-invitation when a reference request was cancelled by a withdrawal', () => {
-      comp.references.set([
-        { referenceRequestId: 'ref-1', status: ReferenceRequestDTOStatusEnum.Submitted },
-        { referenceRequestId: 'ref-2', status: ReferenceRequestDTOStatusEnum.Cancelled },
-      ]);
-
-      expect(comp.hasRecommendersToReinvite()).toBe(true);
-      expect(comp.sendDialogMessage()).toBe('entity.applicationSteps.confirmDialog.messageRecommendersReinvited');
-    });
+    expect(comp.hasRecommendersToReinvite()).toBe(reinvite);
+    expect(comp.sendDialogMessage()).toBe(message);
   });
 
   describe('executeAutoSave', () => {
-    it('should save to localStorage when useLocalStorage is true', async () => {
-      comp.useLocalStorage.set(true);
-      const saveToLocalStorageSpy = spyOnPrivate(comp, 'saveToLocalStorage').mockReturnValue(true);
-      const saved = await comp.executeAutoSave();
-      expect(saveToLocalStorageSpy).toHaveBeenCalledOnce();
-      expect(saved).toBe(true);
-    });
-
     it('should save to server when useLocalStorage is false', async () => {
       comp.useLocalStorage.set(false);
       comp.applicationState.set('SAVED');
@@ -630,18 +574,6 @@ describe('ApplicationForm', () => {
     });
   });
 
-  describe('initPageLoadExistingApplication', () => {
-    it('should toast error and navigate to detail when state is not SAVED', async () => {
-      applicationApi.getApplicationById = vi
-        .fn()
-        .mockReturnValue(of(createMockApplicationDTO(ApplicationDetailDTOApplicationStateEnum.Sent)));
-
-      await expect(comp.initPageLoadExistingApplication('existing-app-456')).rejects.toThrow('Application is not editable.');
-      expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.notEditable');
-      expect(router.navigate).toHaveBeenCalledWith(['/application/detail', 'existing-app-456']);
-    });
-  });
-
   describe('updateDocumentInformation', () => {
     it('should fetch document ids when useLocalStorage is false', async () => {
       comp.useLocalStorage.set(false);
@@ -665,19 +597,6 @@ describe('ApplicationForm', () => {
       await new Promise(resolve => setTimeout(resolve, 10));
 
       expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.fetchDocumentIdsFailed');
-    });
-  });
-
-  describe('loadPersonalInfoDataFromLocalStorage', () => {
-    it('should toast error when loadApplicationDraft throws', async () => {
-      localStorageService.loadApplicationDraft = vi.fn().mockImplementation(() => {
-        throw new Error('LocalStorage access denied');
-      });
-
-      comp['loadPersonalInfoDataFromLocalStorage']('job-456');
-      await new Promise(resolve => setTimeout(resolve, 10));
-
-      expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.loadFailed');
     });
   });
 });

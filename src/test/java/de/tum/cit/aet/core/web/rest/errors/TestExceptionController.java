@@ -62,17 +62,11 @@ public class TestExceptionController {
     }
 
     @PostMapping("/validation-error")
-    public void triggerValidationError(@Valid @RequestBody ValidationTestDto dto) {
-        // method body can remain empty
-    }
+    public void triggerValidationError(@Valid @RequestBody ValidationTestDto dto) {}
 
     @GetMapping("/constraint-violation")
-    public void triggerConstraintViolation(@RequestParam @NotBlank(message = "must not be blank") String param) {
-        // nothing needed here
-    }
+    public void triggerConstraintViolation(@RequestParam @NotBlank(message = "must not be blank") String param) {}
 
     @GetMapping("/type-mismatch")
-    public void triggerTypeMismatch(@RequestParam Integer number) {
-        // Spring will trigger type conversion exception
-    }
+    public void triggerTypeMismatch(@RequestParam Integer number) {}
 }

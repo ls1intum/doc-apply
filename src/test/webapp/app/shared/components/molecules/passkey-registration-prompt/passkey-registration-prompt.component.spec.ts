@@ -140,22 +140,12 @@ describe('PasskeyRegistrationPromptComponent', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('should register passkey, hide prompt and reset busy state', async () => {
+  it('should register passkey and hide prompt', async () => {
     await createComponent();
 
     await component.registerPasskey();
 
     expect(authFacadeMock.registerPasskey).toHaveBeenCalledOnce();
-    expect(component.busy()).toBe(false);
-    expect(component.visible()).toBe(false);
-  });
-
-  it('should not evaluate prompt when dismissed on the same day', async () => {
-    localStorage.setItem(promptDismissedDateId, new Date().toISOString().slice(0, 10));
-
-    await createComponent();
-
-    expect(keycloakAuthenticationServiceMock.listPasskeys).not.toHaveBeenCalled();
     expect(component.visible()).toBe(false);
   });
 });

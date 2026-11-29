@@ -79,7 +79,6 @@ describe('ApplicationOverviewComponent', () => {
     fixture?.destroy();
   });
 
-  // ---------------- FILTERS ----------------
   describe('Filters', () => {
     it('should apply and clear job & status filters and map labels to keys (unknown kept as-is)', async () => {
       api.getApplicationsOverviews.mockClear();
@@ -107,7 +106,6 @@ describe('ApplicationOverviewComponent', () => {
     });
   });
 
-  // ---------------- SEARCH ----------------
   describe('Search', () => {
     it('should include search in URL only when non-empty', async () => {
       vi.mocked(router.navigate).mockClear();
@@ -128,7 +126,6 @@ describe('ApplicationOverviewComponent', () => {
     });
   });
 
-  // ---------------- SORTING & QUERY PARAMS ----------------
   describe('Sorting & Query Params', () => {
     it('should keep user-initiated sort over query params and react to valid/invalid query params otherwise', async () => {
       api.getApplicationsOverviews.mockClear();
@@ -164,7 +161,6 @@ describe('ApplicationOverviewComponent', () => {
     });
   });
 
-  // ---------------- NAVIGATION ----------------
   describe('Navigation', () => {
     it('should navigate to detail with current sort params and applicationId', async () => {
       vi.mocked(router.navigate).mockClear();

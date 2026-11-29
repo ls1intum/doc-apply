@@ -4,12 +4,16 @@ import { AiStreamingService } from 'app/service/ai-streaming.service';
 import { KeycloakAuthenticationService } from 'app/core/auth/keycloak-authentication.service';
 import { ReadableStream as NodeReadableStream } from 'stream/web';
 
-// Helper to create a mock ReadableStream from chunks
+/**
+ * Creates a readable stream that emits the given chunks as encoded bytes.
+ *
+ * @param chunks the text chunks to emit in order
+ * @returns the stream, built on Node's ReadableStream because the test environment lacks the browser one
+ */
 function createMockReadableStream(chunks: string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   let index = 0;
 
-  // Use Node's ReadableStream for test environment, cast to avoid TS union issues
   const StreamConstructor = NodeReadableStream as unknown as typeof ReadableStream;
 
   return new StreamConstructor<Uint8Array>({
@@ -24,7 +28,13 @@ function createMockReadableStream(chunks: string[]): ReadableStream<Uint8Array> 
   });
 }
 
-// Helper to create a mock fetch response
+/**
+ * Creates a fetch response whose body streams the given chunks.
+ *
+ * @param chunks the text chunks of the body
+ * @param status the HTTP status of the response
+ * @returns the response
+ */
 function createMockResponse(chunks: string[], status = 200): Response {
   return {
     ok: status >= 200 && status < 300,
@@ -51,7 +61,6 @@ describe('AiStreamingService', () => {
     service = TestBed.inject(AiStreamingService);
     signal = new AbortController().signal;
 
-    // Mock global fetch
     fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
   });
@@ -61,8 +70,8 @@ describe('AiStreamingService', () => {
   });
 
   describe('generateJobApplicationDraftStream', () => {
-    it('should handle multiple SSE lines in one chunk', async () => {
-      const chunks = ['data:part1\ndata:part2\n\n'];
+    it('should send the bearer token and accumulate only the data lines of one chunk', async () => {
+      const chunks = ['event:message\ndata:part1\nid:123\ndata:part2\nretry:5000\n\n'];
       fetchSpy.mockResolvedValue(createMockResponse(chunks));
 
       const onChunk = vi.fn();
@@ -72,6 +81,10 @@ describe('AiStreamingService', () => {
       expect(onChunk).toHaveBeenCalledTimes(2);
       expect(onChunk).toHaveBeenNthCalledWith(1, 'part1');
       expect(onChunk).toHaveBeenNthCalledWith(2, 'part1part2');
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer mock-token' }) }),
+      );
     });
 
     it('should buffer incomplete lines across chunk boundaries', async () => {
@@ -83,17 +96,6 @@ describe('AiStreamingService', () => {
 
       expect(result).toBe('{"jobDescription":"test"}');
       expect(onChunk).toHaveBeenCalledWith('{"jobDescription":"test"}');
-    });
-
-    it('should ignore empty lines and non-data SSE fields', async () => {
-      const chunks = ['event:message\nid:123\ndata:content\nretry:5000\n\n'];
-      fetchSpy.mockResolvedValue(createMockResponse(chunks));
-
-      const onChunk = vi.fn();
-      const result = await service.generateJobApplicationDraftStream('en', {} as never, onChunk, signal);
-
-      expect(result).toBe('content');
-      expect(onChunk).toHaveBeenCalledOnce();
     });
 
     it('should process remaining buffer content after stream ends', async () => {
@@ -111,22 +113,6 @@ describe('AiStreamingService', () => {
 
       await expect(service.generateJobApplicationDraftStream('en', {} as never, vi.fn(), signal)).rejects.toThrow(
         'HTTP error! status: 401',
-      );
-    });
-
-    it('should include Authorization header when token exists', async () => {
-      const chunks = ['data:test\n\n'];
-      fetchSpy.mockResolvedValue(createMockResponse(chunks));
-
-      await service.generateJobApplicationDraftStream('en', {} as never, vi.fn(), signal);
-
-      expect(fetchSpy).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: 'Bearer mock-token',
-          }),
-        }),
       );
     });
   });

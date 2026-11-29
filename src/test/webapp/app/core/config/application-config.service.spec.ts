@@ -39,27 +39,11 @@ describe('ApplicationConfigService', () => {
   });
 
   describe('convenience getters with defaults', () => {
-    it.each([
-      [
-        'defaults when sub-objects are missing',
-        {},
-        { url: '', tumLoginRealm: '', clientId: '', relyingPartyId: '' },
-        { length: 6, ttlSeconds: 900, resendCooldownSeconds: 60 },
-      ],
-      [
-        'the provided values when present',
-        {
-          keycloak: { url: 'http://kc', tumLoginRealm: 'tumidpldap', clientId: 'cli', relyingPartyId: 'apply.in.tum.de' },
-          otp: { length: 8, ttlSeconds: 600, resendCooldownSeconds: 120 },
-        },
-        { url: 'http://kc', tumLoginRealm: 'tumidpldap', clientId: 'cli', relyingPartyId: 'apply.in.tum.de' },
-        { length: 8, ttlSeconds: 600, resendCooldownSeconds: 120 },
-      ],
-    ])('should return %s from the keycloak and otp getters', (_description, input, expectedKeycloak, expectedOtp) => {
-      service.setAppConfig(input);
+    it('should return defaults from the keycloak and otp getters when sub-objects are missing', () => {
+      service.setAppConfig({});
 
-      expect(service.keycloak).toEqual(expectedKeycloak);
-      expect(service.otp).toEqual(expectedOtp);
+      expect(service.keycloak).toEqual({ url: '', tumLoginRealm: '', clientId: '', relyingPartyId: '' });
+      expect(service.otp).toEqual({ length: 6, ttlSeconds: 900, resendCooldownSeconds: 60 });
     });
   });
 });

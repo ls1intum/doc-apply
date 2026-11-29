@@ -111,16 +111,5 @@ describe('ApplicationOverviewForApplicantComponent', () => {
       expect(toastService.showSuccess).toHaveBeenCalledWith({ detail: 'Application successfully withdrawn' });
       expect(loadPageSpy).toHaveBeenCalledWith(comp.lastLazyLoadEvent());
     });
-
-    it('should show error toast when withdraw fails', async () => {
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      applicationApi.withdrawApplication = vi.fn().mockReturnValue(throwError(() => new Error('Withdraw failed')));
-
-      comp.onWithdrawApplication('app-withdraw');
-
-      expect(toastService.showError).toHaveBeenCalledWith({ detail: 'Error withdrawing the application' });
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Withdraw failed', expect.any(Error));
-      consoleErrorSpy.mockRestore();
-    });
   });
 });

@@ -49,7 +49,6 @@ class XlsxExportServiceTest {
             assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo("Position A");
             assertThat(sheet.getRow(1).getCell(2).getNumericCellValue()).isEqualTo(7d);
             assertThat(sheet.getRow(2).getCell(0).getStringCellValue()).isEqualTo("Position B");
-            // Header row should be frozen
             assertThat(sheet.getPaneInformation().getHorizontalSplitTopRow()).isEqualTo((short) 1);
         }
     }
@@ -66,10 +65,14 @@ class XlsxExportServiceTest {
         throw new IllegalStateException("Entry not found: " + entryName);
     }
 
+    /**
+     * Creates a zip service without the DocumentService it does not need here, and with deterministic zips disabled so
+     * the test does not depend on the application config.
+     *
+     * @return the zip service
+     */
     private static ZipExportService createZipService() {
-        // ZipExportService needs a DocumentService dependency we don't exercise here
         ZipExportService service = new ZipExportService(null);
-        // Disable deterministic ZIP to keep the test independent of any application config
         ReflectionTestUtils.setField(service, "deterministicZip", false);
         return service;
     }

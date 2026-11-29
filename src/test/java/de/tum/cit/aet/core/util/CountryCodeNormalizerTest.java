@@ -12,28 +12,21 @@ class CountryCodeNormalizerTest {
     @ParameterizedTest(name = "should normalize \"{0}\" to alpha-2 \"{1}\"")
     @CsvSource(
         {
-            // Lowercase alpha-2
             "us, us",
             "de, de",
-            // Uppercase alpha-2
             "US, us",
             "DE, de",
-            // Alpha-3 codes
             "USA, us",
             "DEU, de",
             "ita, it",
-            // English country names
             "'United States', us",
             "'united states of america', us",
             "Germany, de",
             "ITALY, it",
-            // German country names
             "Deutschland, de",
             "Italien, it",
-            // Common aliases
             "UK, gb",
             "'Great Britain', gb",
-            // Whitespace handling
             "'  us  ', us",
             "'\tGermany\n', de",
         }

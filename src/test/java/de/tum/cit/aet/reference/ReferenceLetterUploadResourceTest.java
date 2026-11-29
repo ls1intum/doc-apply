@@ -302,7 +302,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
             String token = "invalid-token";
             ReferenceRequest entry = savedRequestedEntry(token);
 
-            // Pass explicit outer class instance
             requestSetup.accept(ReferenceLetterUploadResourceTest.this, entry);
             referenceRequestRepository.save(entry);
 
@@ -317,7 +316,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
 
         private static Stream<Arguments> invalidRequestScenarios() {
             return Stream.of(
-                // Token & Status Checks
                 Arguments.of(
                     "token already submitted",
                     (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (_, entry) ->
@@ -333,7 +331,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
                     (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (_, entry) ->
                         entry.setStatus(ReferenceRequestStatus.CANCELLED)
                 ),
-                // Recommendation Type Mismatches
                 Arguments.of(
                     "invalid payload sent for EVALUATION_ONLY job",
                     (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (test, _) ->

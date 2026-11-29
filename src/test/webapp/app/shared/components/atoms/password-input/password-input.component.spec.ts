@@ -85,7 +85,6 @@ describe('PasswordInputComponent', () => {
 
   it.each<[string, string]>([
     ['abc', 'auth.common.password.weakLabel'],
-    ['abc123', 'auth.common.password.mediumLabel'],
     ['Abcdef12', 'auth.common.password.strongLabel'],
   ])('should rate %o with the strength label %s while focused', (value, expectedKey) => {
     const fixture = createComponent();

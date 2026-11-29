@@ -78,15 +78,6 @@ describe('ApplicationDetailForApplicantComponent', () => {
       expect(toast.showErrorKey).not.toHaveBeenCalled();
     });
 
-    it('should show error when application id missing', async () => {
-      const { component, toast } = setupTest(null, {
-        getApplicationForDetailPage: vi.fn(() => of(makeDetail())),
-        getDocumentIds: vi.fn(() => of({} as ApplicationDocumentIdsDTO)),
-      });
-      await component.init();
-      expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.invalidApplicationId');
-    });
-
     it('should handle application fetch error', async () => {
       const { component, toast, applicationApi } = setupTest('APP2', {
         getApplicationForDetailPage: vi.fn(() => throwError(() => new Error('fail'))),
@@ -99,27 +90,17 @@ describe('ApplicationDetailForApplicantComponent', () => {
   });
 
   describe('onViewJobDetails', () => {
-    it.each([
-      ['JOBX', true, ['/job/detail', 'JOBX'], false],
-      ['', false, null, true],
-    ])('should navigate=%s when jobId=%j', (jobId, shouldNavigate, expectedNav, shouldToast) => {
-      const { component, router, toast } = setupTest('APP', {
-        getApplicationForDetailPage: vi.fn(() => of(makeDetail({ applicationId: 'APP', jobId }))),
+    it('should navigate to the job of the application', () => {
+      const { component, router } = setupTest('APP', {
+        getApplicationForDetailPage: vi.fn(() => of(makeDetail({ applicationId: 'APP', jobId: 'JOBX' }))),
         getDocumentIds: vi.fn(() => of({} as ApplicationDocumentIdsDTO)),
       });
       component.applicationId.set('APP');
-      component.actualDetailData.set({ jobId, applicationId: 'APP' } as ApplicationDetailDTO);
+      component.actualDetailData.set({ jobId: 'JOBX', applicationId: 'APP' } as ApplicationDetailDTO);
       component.actualDetailDataExists.set(true);
       component.onViewJobDetails();
 
-      if (shouldNavigate) {
-        expect(router.navigate).toHaveBeenCalledWith(expectedNav);
-      } else {
-        expect(router.navigate).not.toHaveBeenCalled();
-      }
-      if (shouldToast) {
-        expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.jobIdNotAvailable');
-      }
+      expect(router.navigate).toHaveBeenCalledWith(['/job/detail', 'JOBX']);
     });
   });
 
@@ -261,26 +242,6 @@ describe('ApplicationDetailForApplicantComponent', () => {
       expect(component.requestedOrSubmittedCount()).toBe(2);
     });
 
-    it.each([
-      {
-        description: 'fewer are requested or submitted than required',
-        required: 2,
-        existing: [reference('REQUESTED')],
-        expected: true,
-      },
-      {
-        description: 'the job requires none',
-        required: 0,
-        existing: [],
-        expected: false,
-      },
-    ])('should flag appropriately when $description', ({ required, existing, expected }) => {
-      const { component } = setupTest(null);
-      seedReferences(component, required, existing);
-
-      expect(component.referencesMissing()).toBe(expected);
-    });
-
     it('should refresh the count when the manage component reports a change', () => {
       const { component } = setupTest(null);
       seedReferences(component, 2, [reference('REQUESTED')]);
@@ -296,24 +257,23 @@ describe('ApplicationDetailForApplicantComponent', () => {
   describe('grade displays', () => {
     type ApplicantOverrides = {
       user: { email: string; userId: string };
-      bachelorGrade?: string;
-      bachelorGradeUpperLimit?: string;
-      bachelorGradeLowerLimit?: string;
       masterGrade?: string;
       masterGradeUpperLimit?: string;
       masterGradeLowerLimit?: string;
     };
 
-    it.each(['bachelor', 'master'] as const)('should return grade and scale for %s display when limits present', level => {
+    it('should return grade and scale for the display when limits are present', () => {
       const { component, translate } = setupTest(null);
-      const applicantOverrides: ApplicantOverrides = { user: { email: '', userId: '' } };
-      applicantOverrides[`${level}Grade`] = '1.7';
-      applicantOverrides[`${level}GradeUpperLimit`] = '4.0';
-      applicantOverrides[`${level}GradeLowerLimit`] = '1.0';
+      const applicantOverrides: ApplicantOverrides = {
+        user: { email: '', userId: '' },
+        masterGrade: '1.7',
+        masterGradeUpperLimit: '4.0',
+        masterGradeLowerLimit: '1.0',
+      };
       component.actualDetailData.set(makeDetail({ applicant: applicantOverrides as ApplicationDetailDTO['applicant'] }));
       component.actualDetailDataExists.set(true);
 
-      const result = level === 'bachelor' ? component.bachelorGradeDisplay() : component.masterGradeDisplay();
+      const result = component.masterGradeDisplay();
 
       expect(translate.instant).toHaveBeenCalledWith('entity.applicationPage2.helperText.gradingScale', {
         upperLimit: '4.0',

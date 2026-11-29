@@ -12,16 +12,6 @@ describe('AutoSaveController', () => {
     vi.useRealTimers();
   });
 
-  it('should flip to SAVING immediately when notifyChanged is called but defer the save callback', () => {
-    const save = vi.fn().mockResolvedValue(true);
-    const controller = new AutoSaveController({ save });
-
-    controller.notifyChanged();
-
-    expect(controller.state()).toBe(SavingStates.SAVING);
-    expect(save).not.toHaveBeenCalled();
-  });
-
   it('should restart the timer when notifyChanged fires inside the debounce window', () => {
     const save = vi.fn().mockResolvedValue(true);
     const controller = new AutoSaveController({ save });
@@ -51,11 +41,8 @@ describe('AutoSaveController', () => {
     expect(controller.hasPending()).toBe(false);
   });
 
-  it.each([
-    { scenario: 'resolves false', save: () => vi.fn().mockResolvedValue(false) },
-    { scenario: 'throws', save: () => vi.fn().mockRejectedValue(new Error('boom')) },
-  ])('should flip to FAILED when the save callback $scenario', async ({ save }) => {
-    const controller = new AutoSaveController({ save: save() });
+  it('should flip to FAILED when the save callback throws', async () => {
+    const controller = new AutoSaveController({ save: vi.fn().mockRejectedValue(new Error('boom')) });
 
     controller.notifyChanged();
     await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY_MS);

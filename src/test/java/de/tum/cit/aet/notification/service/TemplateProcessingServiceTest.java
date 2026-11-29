@@ -23,16 +23,17 @@ class TemplateProcessingServiceTest {
 
     private TemplateProcessingService service;
 
+    /**
+     * An uninitialized SiteSettingService returns the default site name without touching the repository.
+     */
     @BeforeEach
     void init() {
         Configuration cfg = new Configuration(Configuration.VERSION_2_3_34);
         cfg.setClassLoaderForTemplateLoading(getClass().getClassLoader(), "/templates");
-        // Uninitialized SiteSettingService returns the default site name without touching the repository
         service = new TemplateProcessingService(cfg, new SiteSettingService(null));
         ReflectionTestUtils.setField(service, "url", "http://localhost:9000");
     }
 
-    // ===== RENDER SUBJECT =====
     @Nested
     class RenderSubjectTests {
 
@@ -46,7 +47,6 @@ class TemplateProcessingServiceTest {
         }
     }
 
-    // ===== RENDER TEMPLATE =====
     @Nested
     class RenderTemplateTests {
 

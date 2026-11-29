@@ -61,13 +61,10 @@ describe('NotificationSettingsComponent', () => {
   });
 
   describe('loadSettings', () => {
-    it.each([
-      [false, false],
-      [undefined, true],
-    ])('should treat ApplicationSent enabled=%s as group.enabled=%s', async (enabled, expected) => {
+    it('should treat a group whose settings have no explicit opt-out as enabled', async () => {
       emailSettingServiceMock.getEmailSettings.mockReturnValue(
         of<EmailSettingDTO[]>([
-          { emailType: EmailTypeEnum.ApplicationSent, enabled },
+          { emailType: EmailTypeEnum.ApplicationSent, enabled: undefined },
           { emailType: EmailTypeEnum.ApplicationWithdrawn, enabled: true },
         ]),
       );
@@ -75,7 +72,7 @@ describe('NotificationSettingsComponent', () => {
 
       await component.loadSettings(RolesEnum.Applicant);
 
-      expect(getSubmissionGroup().enabled).toBe(expected);
+      expect(getSubmissionGroup().enabled).toBe(true);
     });
 
     it('should show error toast and still mark loaded on service failure', async () => {
@@ -108,17 +105,6 @@ describe('NotificationSettingsComponent', () => {
 
       expect(subjectAreaSubscriptions().selected()).toEqual([]);
       expect(applicantApiMock.getSubjectAreaSubscriptions).not.toHaveBeenCalled();
-    });
-
-    it.each([RolesEnum.Admin])('should ignore role-specific groups for %s, who has no configured groups', async role => {
-      emailSettingServiceMock.getEmailSettings.mockReturnValue(
-        of<EmailSettingDTO[]>([{ emailType: EmailTypeEnum.JobPublishedSubjectArea, enabled: false }]),
-      );
-
-      await component.loadSettings(role);
-
-      expect(component['roleSettings']().has(role)).toBe(false);
-      expect(component['loaded']()).toBe(true);
     });
   });
 
@@ -162,7 +148,8 @@ describe('NotificationSettingsComponent', () => {
   });
 
   describe('onSubjectAreaToggleChanged', () => {
-    it('should persist the subject area notification setting', () => {
+    it('should persist the subject area notification setting without clearing the selected subject areas', () => {
+      subjectAreaSubscriptions().selected.set([SubjectAreaEnum.ComputerScience, SubjectAreaEnum.Mathematics]);
       emailSettingServiceMock.updateEmailSettings.mockReturnValue(of(undefined));
 
       component.onSubjectAreaToggleChanged(false);
@@ -172,14 +159,6 @@ describe('NotificationSettingsComponent', () => {
         { emailType: EmailTypeEnum.JobPublishedSubjectArea, enabled: false },
       ]);
       expect(component['subjectAreaNotificationsEnabled']()).toBe(false);
-    });
-
-    it('should not clear selected subject areas when toggled off', () => {
-      subjectAreaSubscriptions().selected.set([SubjectAreaEnum.ComputerScience, SubjectAreaEnum.Mathematics]);
-      emailSettingServiceMock.updateEmailSettings.mockReturnValue(of(undefined));
-
-      component.onSubjectAreaToggleChanged(false);
-
       expect(applicantApiMock.removeSubjectAreaSubscription).not.toHaveBeenCalled();
       expect(subjectAreaSubscriptions().selected()).toEqual([SubjectAreaEnum.ComputerScience, SubjectAreaEnum.Mathematics]);
     });

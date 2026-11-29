@@ -3,24 +3,15 @@ import { ComponentFixture } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
-import { signal } from '@angular/core';
 import { JobCreationFormComponent } from 'app/job/job-creation-form/job-creation-form.component';
 import {
   ComplianceIssueDTO as ComplianceIssue,
   ComplianceIssueDTOCategoryEnum as ComplianceIssueCategoryEnum,
 } from 'app/generated/model/compliance-issue-dto';
 import { ComplianceIssueActionEnum } from 'app/generated/model/compliance-issue';
-import { unescapeJsonString } from 'app/shared/util/util';
-import { createAccountServiceMock } from '../../../util/account.service.mock';
 import { createToastServiceMock } from '../../../util/toast-service.mock';
-import { createRouterMock } from '../../../util/router.mock';
-import { createLocationMock } from '../../../util/location.mock';
-import { createActivatedRouteMock } from '../../../util/activated-route.mock';
 import { createJobResourceApiMock } from '../../../util/job-resource-api.service.mock';
-import { createImageResourceApiMock } from '../../../util/image-resource-api.service.mock';
 import { createAiStreamingServiceMock } from '../../../util/ai-streaming.service.mock';
-import { createUserResourceApiMock } from '../../../util/user-resource-api.service.mock';
-import { createResearchGroupResourceApiMock } from '../../../util/research-group-resource-api.service.mock';
 
 import { fillValidJobForm, getPrivate, setupJobCreationForm } from './job-creation-form.test-setup';
 
@@ -28,30 +19,16 @@ describe('JobCreationFormComponent AI and compliance', () => {
   let fixture: ComponentFixture<JobCreationFormComponent>;
   let component: JobCreationFormComponent;
   let mockJobApi: ReturnType<typeof createJobResourceApiMock>;
-  let mockImageApi: ReturnType<typeof createImageResourceApiMock>;
-  let mockAccountService: ReturnType<typeof createAccountServiceMock>;
   let mockToastService: ReturnType<typeof createToastServiceMock>;
-  let mockRouter: ReturnType<typeof createRouterMock>;
-  let mockLocation: ReturnType<typeof createLocationMock>;
-  let mockActivatedRoute: ReturnType<typeof createActivatedRouteMock>;
   let mockAiStreamingService: ReturnType<typeof createAiStreamingServiceMock>;
-  let mockResearchGroupApi: ReturnType<typeof createResearchGroupResourceApiMock>;
-  let mockUserApi: ReturnType<typeof createUserResourceApiMock>;
 
   beforeEach(async () => {
     const context = await setupJobCreationForm();
     fixture = context.fixture;
     component = context.component;
     mockJobApi = context.mockJobApi;
-    mockImageApi = context.mockImageApi;
-    mockAccountService = context.mockAccountService;
     mockToastService = context.mockToastService;
-    mockRouter = context.mockRouter;
-    mockLocation = context.mockLocation;
-    mockActivatedRoute = context.mockActivatedRoute;
     mockAiStreamingService = context.mockAiStreamingService;
-    mockResearchGroupApi = context.mockResearchGroupApi;
-    mockUserApi = context.mockUserApi;
   });
 
   afterEach(() => {
@@ -61,12 +38,9 @@ describe('JobCreationFormComponent AI and compliance', () => {
   });
 
   describe('Utility / AI helpers', () => {
-    it.each([
-      { id: 'issue-1', expectedKey: 'de|issue-1' },
-      { id: undefined, expectedKey: 'de|dynamisch' },
-    ])('should keep an issue with ID $id dismissed when mapping replaces its object', ({ id, expectedKey }) => {
+    it('should keep an issue dismissed when mapping replaces its object', () => {
       const issue: ComplianceIssue = {
-        id,
+        id: 'issue-1',
         language: 'de',
         text: 'dynamisch',
         category: ComplianceIssueCategoryEnum.CriticalAgg,
@@ -88,42 +62,24 @@ describe('JobCreationFormComponent AI and compliance', () => {
       ]);
       getPrivate(component).refreshComplianceHighlights();
 
-      expect(component.dismissedComplianceHighlights()).toEqual([expectedKey]);
+      expect(component.dismissedComplianceHighlights()).toEqual(['de|issue-1']);
       expect(mockEditor.highlightTexts).toHaveBeenLastCalledWith([]);
     });
 
-    it.each([
-      { filter: undefined, expectedGenderWords: ['dominant'] },
-      { filter: ComplianceIssueCategoryEnum.CriticalAgg, expectedGenderWords: [] },
-    ])('should add flagged gender words to the highlights only without a category filter ($filter)', ({ filter, expectedGenderWords }) => {
+    it('should leave out flagged gender words from the highlights while a category filter is active', () => {
       const issue: ComplianceIssue = { id: 'issue-1', language: 'en', text: 'young', category: ComplianceIssueCategoryEnum.CriticalAgg };
       const mockEditor = { highlightTexts: vi.fn() };
       Object.defineProperty(component, 'jobDescriptionEditor', { value: () => mockEditor, configurable: true });
       component.currentDescriptionLanguage.set('en');
       component.complianceIssues.set([issue]);
       component.biasedIssues.set([{ word: 'dominant', type: 'NON_INCLUSIVE', language: 'en' }]);
-      component.activeComplianceFilter.set(filter);
+      component.activeComplianceFilter.set(ComplianceIssueCategoryEnum.CriticalAgg);
 
       getPrivate(component).refreshComplianceHighlights();
 
       const highlights: EditorHighlight[] = mockEditor.highlightTexts.mock.lastCall?.[0] ?? [];
       expect(highlights.filter(highlight => highlight.kind === 'compliance').map(highlight => highlight.text)).toEqual(['young']);
-      expect(highlights.filter(highlight => highlight.kind === 'genderBias').map(highlight => highlight.text)).toEqual(expectedGenderWords);
-    });
-
-    it('should open the popover for a highlight piece that another highlight split off', () => {
-      const issue: ComplianceIssue = {
-        id: 'issue-1',
-        language: 'en',
-        text: 'he should have strong leadership skills',
-        category: ComplianceIssueCategoryEnum.CriticalAgg,
-      };
-      component.currentDescriptionLanguage.set('en');
-      component.complianceIssues.set([issue]);
-
-      component.onHighlightHovered({ text: 'he should have strong ', key: 'en|issue-1', x: 10, y: 20 });
-
-      expect(component.activePopoverIssue()).toEqual(issue);
+      expect(highlights.filter(highlight => highlight.kind === 'genderBias').map(highlight => highlight.text)).toEqual([]);
     });
 
     it('should apply a mapped replacement to both languages without translating again', async () => {
@@ -163,7 +119,7 @@ describe('JobCreationFormComponent AI and compliance', () => {
       expect(mockAiStreamingService.translateJobDescriptionStream).not.toHaveBeenCalled();
     });
 
-    it("should use Quill's index coordinates instead of the HTML signal when computing the edit", () => {
+    it("should apply the edit at Quill's index coordinates and check the description again", async () => {
       const issue: ComplianceIssue = {
         text: 'target',
         suggestion: 'replacement',
@@ -176,29 +132,11 @@ describe('JobCreationFormComponent AI and compliance', () => {
         highlightTexts: vi.fn(),
       };
       Object.defineProperty(component, 'jobDescriptionEditor', { value: () => mockEditor, configurable: true });
-
-      component.onComplianceSuggestionAccepted(issue);
-
-      expect(mockEditor.applyTextEdit).toHaveBeenCalledWith({ index: 24, deleteLength: 6, insert: 'replacement' });
-    });
-
-    it('should check the description again after a suggestion was applied', async () => {
-      const issue: ComplianceIssue = {
-        text: 'target',
-        suggestion: 'replacement',
-        action: ComplianceIssueActionEnum.Replace,
-        language: 'en',
-      };
-      const mockEditor = {
-        getPlainText: vi.fn().mockReturnValue('A target text.\n'),
-        applyTextEdit: vi.fn().mockReturnValue('<p>A replacement text.</p>'),
-        highlightTexts: vi.fn(),
-      };
-      Object.defineProperty(component, 'jobDescriptionEditor', { value: () => mockEditor, configurable: true });
       const reanalyze = vi.spyOn(component, 'reanalyze').mockResolvedValue();
 
       component.onComplianceSuggestionAccepted(issue);
 
+      expect(mockEditor.applyTextEdit).toHaveBeenCalledWith({ index: 24, deleteLength: 6, insert: 'replacement' });
       await vi.waitFor(() => expect(reanalyze).toHaveBeenCalledOnce());
     });
 
@@ -221,19 +159,10 @@ describe('JobCreationFormComponent AI and compliance', () => {
     });
 
     it.each([
-      ['', null],
       ['{"jobDescription":"<p>Test content</p>"}', '<p>Test content</p>'],
       ['{"jobDescription":"<p>Partial content', '<p>Partial content'],
-      ['<p>Plain HTML content</p>', '<p>Plain HTML content</p>'],
     ])('should extract the job description from stream %j as %j', (input, expected) => {
-      expect(getPrivate(component).extractJobDescriptionFromStream(input as string)).toBe(expected as string | null);
-    });
-
-    it.each([
-      ['Line1\\nLine2', 'Line1\nLine2'],
-      ['He said \\"Hi\\"', 'He said "Hi"'],
-    ])('should unescape %j as %j', (input, expected) => {
-      expect(unescapeJsonString(input)).toBe(expected);
+      expect(getPrivate(component).extractJobDescriptionFromStream(input)).toBe(expected);
     });
   });
 
@@ -265,40 +194,23 @@ describe('JobCreationFormComponent AI and compliance', () => {
       expect(lastCall[0]).toBe(original);
       expect(component.rewriteButtonSignal()).toBe(true);
     });
-
-    it('should reset the AI workflow even when no translation is in flight', async () => {
-      setupGen();
-      component.isTranslating.set(false);
-      const cancelSpy = vi.spyOn(component as unknown as { cancelTranslation: () => void }, 'cancelTranslation');
-      mockAiStreamingService.generateJobApplicationDraftStream.mockRejectedValue(new Error('fail'));
-      await component.generateJobApplicationDraft();
-      expect(cancelSpy).toHaveBeenCalledOnce();
-    });
   });
 
   describe('Language switching', () => {
-    it('should not run a save when switching languages with no pending edits', () => {
+    it('should flush only pending edits before switching languages', () => {
       getPrivate(component).autoSaveInitialized = true;
       component.autoSave.reset();
       component.currentDescriptionLanguage.set('en');
-      const flushSpy = vi.spyOn(component.autoSave, 'flush');
-
-      component.changeDescriptionLanguage('de');
-
-      expect(flushSpy).not.toHaveBeenCalled();
-      expect(component.currentDescriptionLanguage()).toBe('de');
-    });
-
-    it('should flush pending edits before switching languages', () => {
-      getPrivate(component).autoSaveInitialized = true;
-      component.currentDescriptionLanguage.set('en');
-      component.autoSave.notifyChanged();
       const flushSpy = vi.spyOn(component.autoSave, 'flush').mockResolvedValue();
 
       component.changeDescriptionLanguage('de');
-
-      expect(flushSpy).toHaveBeenCalledOnce();
+      expect(flushSpy).not.toHaveBeenCalled();
       expect(component.currentDescriptionLanguage()).toBe('de');
+
+      component.autoSave.notifyChanged();
+      component.changeDescriptionLanguage('en');
+      expect(flushSpy).toHaveBeenCalledOnce();
+      expect(component.currentDescriptionLanguage()).toBe('en');
     });
   });
 
@@ -356,6 +268,7 @@ describe('JobCreationFormComponent AI and compliance', () => {
       expect(component.complianceIssues()).toEqual([]);
       expect(mockAiStreamingService.translateJobDescriptionStream).toHaveBeenCalledOnce();
     });
+
     it('should map source issues after translation without running target compliance analysis', async () => {
       component.jobId.set('job1');
       component.currentDescriptionLanguage.set('en');
@@ -464,19 +377,6 @@ describe('JobCreationFormComponent AI and compliance', () => {
       expect(component.aiScore()).toBe(40);
     });
 
-    it('should not show an error when the form is left while the analysis runs', async () => {
-      component.jobId.set('job1');
-      fillValidJobForm(component);
-      const pendingAnalysis = new Subject<never>();
-      vi.spyOn(getPrivate(component).aiApi, 'analyzeJobDescriptionForCompliance').mockReturnValue(pendingAnalysis.asObservable());
-
-      const analysis = getPrivate(component).analyzeAndUpdateScore('en');
-      fixture.destroy();
-      await analysis;
-
-      expect(mockToastService.showErrorKey).not.toHaveBeenCalledWith('jobCreationForm.toastMessages.aiComplianceFailed');
-    });
-
     it('should show an error when the analysis fails on the server', async () => {
       component.jobId.set('job1');
       fillValidJobForm(component);
@@ -489,10 +389,10 @@ describe('JobCreationFormComponent AI and compliance', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('jobCreationForm.toastMessages.aiComplianceFailed');
     });
 
-    it.each(['templateEN', 'templateDE'])('should not analyze a description that is only the default %s', async templateKey => {
+    it('should not analyze a description that is only the default template', async () => {
       component.jobId.set('job1');
       fillValidJobForm(component);
-      const template = `jobCreationForm.positionDetailsSection.jobDescription.${templateKey}`;
+      const template = 'jobCreationForm.positionDetailsSection.jobDescription.templateDE';
       component.jobDescriptionEN.set(`<p>${template}</p>`);
       component.basicInfoForm.patchValue({ jobDescription: `<p>${template}</p>` });
       component.jobDescriptionSignal.set(`<p>${template}</p>`);

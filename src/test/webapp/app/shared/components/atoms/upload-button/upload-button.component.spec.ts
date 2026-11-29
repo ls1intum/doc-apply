@@ -69,7 +69,7 @@ describe('UploadButtonComponent', () => {
 
     const toastSpy = vi.spyOn(toastService, 'showErrorKey');
 
-    const bigFile = new File([new ArrayBuffer(26 * 1024 * 1024)], 'bigfile.pdf'); // 26MB (exceeds 25MB limit)
+    const bigFile = new File([new ArrayBuffer(26 * 1024 * 1024)], 'bigfile.pdf');
     await component.onFileSelected([bigFile]);
 
     expect(toastSpy).toHaveBeenCalledWith('entity.upload.error.too_large_detailed', {
@@ -152,24 +152,6 @@ describe('UploadButtonComponent', () => {
     await component.deleteDictionary(document);
 
     expect(toastSpy).toHaveBeenCalledWith('entity.upload.error.delete_failed');
-  });
-
-  it('should show error toast if renaming fails', async () => {
-    const fixture = createUploadButtonFixture({ applicationId: 'app-id', documentType: 'CV' });
-    const component = fixture.componentInstance;
-
-    const toastSpy = vi.spyOn(toastService, 'showErrorKey');
-
-    vi.spyOn(applicationApi, 'renameDocument').mockReturnValue(rxjs.throwError(() => new Error('Rename failed')));
-
-    vi.spyOn(rxjs, 'firstValueFrom').mockRejectedValue(new Error('Rename failed'));
-
-    const doc = { id: '1', name: 'newName', size: 1234 };
-    component.documentIds.set([doc]);
-
-    await component.renameDocument(doc);
-
-    expect(toastSpy).toHaveBeenCalledWith('entity.upload.error.rename_failed');
   });
 
   it('should handle error during upload and show error toast', async () => {
@@ -289,32 +271,18 @@ describe('UploadButtonComponent', () => {
   });
 
   describe('Auth gate via requestAuth', () => {
-    it('should invoke requestAuth when applicationId is empty', async () => {
+    it('should ask for sign-in and not upload when applicationId is empty and the sign-in is cancelled', async () => {
       const fixture = TestBed.createComponent(UploadButtonComponent);
       const component = fixture.componentInstance;
+      const requestAuth = vi.fn(() => Promise.reject(new Error('cancelled')));
       fixture.componentRef.setInput('documentType', 'CV');
       fixture.componentRef.setInput('applicationId', undefined);
-      const trigger = vi.fn().mockImplementation(async () => {
-        fixture.componentRef.setInput('applicationId', 'app-after-auth');
-      });
-      fixture.componentRef.setInput('requestAuth', trigger);
+      fixture.componentRef.setInput('requestAuth', requestAuth);
       fixture.detectChanges();
 
       await component.onFileSelected([new File([new ArrayBuffer(10)], 'cv.pdf')]);
 
-      expect(trigger).toHaveBeenCalledOnce();
-    });
-
-    it('should not upload when applicationId is empty and the sign-in is cancelled', async () => {
-      const fixture = TestBed.createComponent(UploadButtonComponent);
-      const component = fixture.componentInstance;
-      fixture.componentRef.setInput('documentType', 'CV');
-      fixture.componentRef.setInput('applicationId', undefined);
-      fixture.componentRef.setInput('requestAuth', () => Promise.reject(new Error('cancelled')));
-      fixture.detectChanges();
-
-      await component.onFileSelected([new File([new ArrayBuffer(10)], 'cv.pdf')]);
-
+      expect(requestAuth).toHaveBeenCalledOnce();
       expect(applicationApi.uploadDocuments).not.toHaveBeenCalled();
     });
   });

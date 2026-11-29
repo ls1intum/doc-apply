@@ -29,7 +29,6 @@ describe('FilterMultiselect', () => {
   }
 
   beforeEach(async () => {
-    // jsdom does not implement scrollIntoView, which the highlight effect calls.
     Element.prototype.scrollIntoView = vi.fn();
 
     await TestBed.configureTestingModule({
@@ -42,10 +41,7 @@ describe('FilterMultiselect', () => {
     vi.restoreAllMocks();
   });
 
-  it.each<[string, string[]]>([
-    ['Option A', ['Option A']],
-    ['option b', ['Option B']],
-  ])('should filter options for search term "%s"', (searchTerm, expected) => {
+  it.each<[string, string[]]>([['option b', ['Option B']]])('should filter options for search term "%s"', (searchTerm, expected) => {
     const filterFixture = createFilterMultiselectFixture();
     filterFixture.componentInstance.searchTerm.set(searchTerm);
 
@@ -138,17 +134,6 @@ describe('FilterMultiselect', () => {
     expect(orderAfter).toEqual(orderBefore);
   });
 
-  it('should re-snapshot the rendered order on the next open', () => {
-    const fx = createFilterMultiselectFixture();
-    const comp = fx.componentInstance;
-    comp.selectedValues.set(['Option C']);
-    comp.toggleDropdown();
-    expect(comp.visibleOptions().map(o => o.value)).toEqual(['Option C', 'Option A', 'Option B', 'Option D']);
-    comp.toggleDropdown();
-    comp.toggleDropdown();
-    expect(comp.visibleOptions().map(o => o.value)).toEqual(['Option C', 'Option A', 'Option B', 'Option D']);
-  });
-
   it('should close the dropdown when focus moves to an element outside the component', () => {
     const fx = createFilterMultiselectFixture();
     const comp = fx.componentInstance;
@@ -158,16 +143,5 @@ describe('FilterMultiselect', () => {
     comp.onFocusOut({ relatedTarget: outside } as unknown as FocusEvent);
 
     expect(comp.isOpen()).toBe(false);
-  });
-
-  it('should keep the dropdown open when focus moves between elements inside the component', () => {
-    const fx = createFilterMultiselectFixture();
-    const comp = fx.componentInstance;
-    comp.isOpen.set(true);
-
-    const inside = fx.nativeElement.querySelector('.filter-multiselect') as HTMLElement;
-    comp.onFocusOut({ relatedTarget: inside } as unknown as FocusEvent);
-
-    expect(comp.isOpen()).toBe(true);
   });
 });

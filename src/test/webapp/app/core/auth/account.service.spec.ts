@@ -76,15 +76,10 @@ describe('AccountService', () => {
     expect(loadSpy).toHaveBeenCalledOnce();
   });
 
-  it('should send the trimmed password', async () => {
-    api.updatePassword.mockReturnValue(of(void 0));
-    await service.updatePassword('  secret  ');
-    expect(api.updatePassword).toHaveBeenCalledWith({ newPassword: 'secret' });
-  });
-
-  it('should not send a password that is blank after trimming', async () => {
+  it('should send the trimmed password and skip a password that is blank after trimming', async () => {
     api.updatePassword.mockReturnValue(of(void 0));
     await service.updatePassword('   ');
-    expect(api.updatePassword).not.toHaveBeenCalled();
+    await service.updatePassword('  secret  ');
+    expect(api.updatePassword).toHaveBeenCalledExactlyOnceWith({ newPassword: 'secret' });
   });
 });

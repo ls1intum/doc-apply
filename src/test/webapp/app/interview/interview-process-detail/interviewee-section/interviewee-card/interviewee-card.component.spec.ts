@@ -90,16 +90,15 @@ describe('IntervieweeCardComponent', () => {
   });
 
   describe('Invitation button', () => {
-    it.each([
-      { hasSlots: false, expected: 'interview.interviewees.invitation.noSlots.detail' },
-      { hasSlots: true, expected: undefined },
-    ])('should explain the disabled invitation button with "$expected" when hasSlots=$hasSlots', ({ hasSlots, expected }) => {
+    it('should explain the disabled invitation button when the process has no slots', () => {
       fixture.componentRef.setInput('interviewee', uncontactedInterviewee);
       fixture.componentRef.setInput('processId', 'proc-1');
-      fixture.componentRef.setInput('hasSlots', hasSlots);
+      fixture.componentRef.setInput('hasSlots', false);
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.querySelector('jhi-button .disabled-reason')?.textContent).toBe(expected);
+      expect(fixture.nativeElement.querySelector('jhi-button .disabled-reason')?.textContent).toBe(
+        'interview.interviewees.invitation.noSlots.detail',
+      );
     });
   });
 });

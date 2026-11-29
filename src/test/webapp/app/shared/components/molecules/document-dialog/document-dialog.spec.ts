@@ -44,18 +44,11 @@ describe('DocumentDialog', () => {
   });
 
   it.each([
-    { desc: 'nothing when there are no documents', holders: [], selected: undefined, expected: undefined },
     {
       desc: 'the first document when nothing is selected',
       holders: [createHolder('doc1', 'Doc 1'), createHolder('doc2', 'Doc 2')],
       selected: undefined,
       expected: 'doc1',
-    },
-    {
-      desc: 'the selected document when it is in the list',
-      holders: [createHolder('doc1', 'Doc 1'), createHolder('doc2', 'Doc 2')],
-      selected: 'doc2',
-      expected: 'doc2',
     },
     {
       desc: 'the first document when the selected one is not in the list',

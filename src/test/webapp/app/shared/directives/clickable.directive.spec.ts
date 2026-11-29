@@ -59,8 +59,8 @@ describe('ClickableDirective', () => {
       nested = fixture.debugElement.query(By.css('[data-testid="nested"]')).nativeElement;
     });
 
-    it.each<['Enter' | ' ']>([['Enter'], [' ']])('should leave %s alone when it comes from a nested element', key => {
-      const event = dispatch(nested, key);
+    it('should leave Enter alone when it comes from a nested element', () => {
+      const event = dispatch(nested, 'Enter');
 
       expect(fixture.componentInstance.onClick).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);

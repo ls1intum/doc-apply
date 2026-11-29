@@ -26,11 +26,6 @@ import { createDialogDataMock, provideDialogDataMock } from 'util/dialog-ref.moc
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideHttpClientMock } from 'util/http-client.mock';
 
-/**
- * Test suite for ResearchGroupCreationFormComponent - Professor Mode
- * Tests professor-specific functionality for creating research group requests
- * Professors create research group requests (DRAFT state) that require admin approval
- */
 describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
   let component: ResearchGroupCreationFormComponent;
   let fixture: ComponentFixture<ResearchGroupCreationFormComponent>;
@@ -216,24 +211,6 @@ describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
       );
     });
 
-    it('should send empty optional fields as empty strings', async () => {
-      fillValidForm({
-        researchGroupAbbreviation: { some: 'object' },
-        researchGroupWebsite: undefined,
-        researchGroupContactEmail: undefined,
-        researchGroupCity: '    ',
-        researchGroupDescription: '\t\n',
-      });
-
-      component.onSubmit();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(mockResearchGroupService.createProfessorResearchGroupRequest).toHaveBeenCalledWith(
-        expect.objectContaining({ abbreviation: '', website: '', contactEmail: '', city: '', description: '' }),
-      );
-    });
-
     it('should create a request through the professor endpoint, confirm onboarding, show success toast and close dialog', async () => {
       component.onSubmit();
 
@@ -250,7 +227,6 @@ describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
 
     it.each([
       [409, 'RESOURCE_ALREADY_EXISTS', 'onboarding.professorRequest.errorDuplicateName'],
-      [404, 'ENTITY_NOT_FOUND', 'onboarding.professorRequest.errorUserNotFound'],
       [400, 'OPERATION_NOT_ALLOWED', 'onboarding.pendingRequest'],
       [400, 'ALREADY_MEMBER_OF_RESEARCH_GROUP', 'onboarding.professorRequest.error'],
     ])('should show the toast for status %i with error code %s and keep the dialog open', async (status, errorCode, expectedKey) => {

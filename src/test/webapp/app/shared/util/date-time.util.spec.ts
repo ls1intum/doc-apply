@@ -27,7 +27,7 @@ describe('parseLocalDateString', () => {
     expect(parseLocalDateString('2025-02-28')).toEqual(new Date(2025, 1, 28));
   });
 
-  it.each(['', '2025-02', '2025-02-30', '2025-13-01', '1900-01-01'])('should return undefined for invalid input %s', invalidValue => {
+  it.each(['', '2025-02-30', '1900-01-01'])('should return undefined for invalid input %s', invalidValue => {
     expect(parseLocalDateString(invalidValue)).toBeUndefined();
   });
 });

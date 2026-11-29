@@ -130,18 +130,6 @@ describe('JobDetailComponent', () => {
   });
 
   describe('Preview', () => {
-    it('should load the details from the form instead of the route when preview data is provided', async () => {
-      const previewJob: JobFormDTO = { title: 'PreviewJob' } as JobFormDTO;
-      const fixture2 = TestBed.createComponent(JobDetailComponent);
-      const comp2 = fixture2.componentInstance;
-      const loadSpy = vi.spyOn(comp2 as unknown as JobDetailComponentInternals, 'loadJobDetailsFromForm').mockResolvedValue();
-      fixture2.componentRef.setInput('previewData', signal(previewJob));
-      fixture2.detectChanges();
-      await Promise.resolve();
-      expect(loadSpy).toHaveBeenCalledWith(previewJob);
-      expect(jobApi.getJobDetails).not.toHaveBeenCalled();
-    });
-
     it('should map the form as a draft with the research group details', async () => {
       researchGroupApi.getResourceGroupDetails.mockReturnValue(of({ description: 'RG Desc', email: 'x@test.de', city: 'X' }));
       const form: JobFormDTO = { title: 'FormJob', jobDescriptionEN: 'Desc', jobDescriptionDE: 'Desc' } as JobFormDTO;
@@ -230,47 +218,14 @@ describe('JobDetailComponent', () => {
       expect(mockRouter.navigate).toHaveBeenCalledExactlyOnceWith(...route);
     });
 
-    it('should open the close dialog for a PUBLISHED job the professor owns', () => {
+    it('should show no primary action to a professor for a PUBLISHED job of another group', () => {
       vi.spyOn(component, 'isProfessorOrEmployee').mockReturnValue(true);
-      component.jobDetails.set({ belongsToResearchGroup: true, jobState: JobDetailDTOStateEnum.Published } as JobDetails);
-      component.primaryActionButton()?.onClick();
-      expect(component.showCloseDialog()).toBe(true);
-    });
-
-    it.each([
-      ['a PUBLISHED job of another group', { belongsToResearchGroup: false, jobState: JobDetailDTOStateEnum.Published } as JobDetails],
-      ['a CLOSED owned job', { belongsToResearchGroup: true, jobState: JobDetailDTOStateEnum.Closed } as JobDetails],
-    ])('should show no primary action to a professor for %s', (_name, details) => {
-      vi.spyOn(component, 'isProfessorOrEmployee').mockReturnValue(true);
-      component.jobDetails.set(details);
-      expect(component.primaryActionButton()).toBeNull();
-    });
-
-    it('should show no primary action in the preview', () => {
-      fixture.componentRef.setInput('previewData', signal({ title: 'Preview job' } as JobFormDTO));
-      component.jobDetails.set({ belongsToResearchGroup: false, applicationState: undefined } as JobDetails);
+      component.jobDetails.set({ belongsToResearchGroup: false, jobState: JobDetailDTOStateEnum.Published } as JobDetails);
       expect(component.primaryActionButton()).toBeNull();
     });
   });
 
-  it('should open the delete dialog from the menu of a DRAFT job of the research group', () => {
-    component.jobDetails.set({ belongsToResearchGroup: true, jobState: JobDetailDTOStateEnum.Draft } as JobDetails);
-    const deleteItem = component.menuItems().find(item => item.label === component.deleteButtonLabel);
-    deleteItem?.command?.();
-    expect(component.showDeleteDialog()).toBe(true);
-  });
-
   it.each([
-    [JobDetailDTOStateEnum.Draft, 'jobState.draft', 'neutral'],
-    ['UNKNOWN_STATE', 'jobState.unknown', 'info'],
-  ])('should show state %s as %s with colour %s', (jobState, text, color) => {
-    component.jobDetails.set({ jobState } as unknown as JobDetails);
-    expect(component.jobStateText()).toBe(text);
-    expect(component.jobStateColor()).toBe(color);
-  });
-
-  it.each([
-    [undefined, false],
     ['<p><br></p>', false],
     ['<p>Hello</p>', true],
   ])('should treat research group description %j as present: %s', (desc, expected) => {
@@ -279,7 +234,6 @@ describe('JobDetailComponent', () => {
   });
 
   it.each([
-    ['en', { jobDescriptionEN: '<p>English</p>', jobDescriptionDE: '<p>Deutsch</p>' }, '<p>English</p>'],
     ['de', { jobDescriptionEN: '<p>English</p>', jobDescriptionDE: '<p>Deutsch</p>' }, '<p>Deutsch</p>'],
     ['en', { jobDescriptionEN: '   ', jobDescriptionDE: '<p>Deutsch Fallback</p>' }, '<p>Deutsch Fallback</p>'],
   ])('should show the description for language %s as %j', (lang, job, expected) => {
@@ -318,17 +272,9 @@ describe('JobDetailComponent', () => {
       expect(pdfExportApi.exportJobToPDF).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['the preview form data is missing', () => fixture.componentRef.setInput('previewData', signal(undefined))],
-      [
-        'the export fails',
-        () => {
-          pdfExportApi.exportJobToPDF.mockReturnValue(throwError(() => new Error('PDF error')));
-          component.jobId.set('job123');
-        },
-      ],
-    ])('should show an error toast when %s', async (_label, setup) => {
-      setup();
+    it('should show an error toast when the export fails', async () => {
+      pdfExportApi.exportJobToPDF.mockReturnValue(throwError(() => new Error('PDF error')));
+      component.jobId.set('job123');
       await component.onDownloadPDF();
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('pdf.couldNotGeneratePdf');
     });

@@ -41,10 +41,12 @@ class SiteSettingResourceTest extends AbstractResourceTest {
     private final UUID adminUserId = UUID.randomUUID();
     private final UUID regularUserId = UUID.randomUUID();
 
+    /**
+     * Resets the site name, because it is cached in memory and would otherwise leak from one test into the next.
+     */
     @BeforeEach
     void setup() {
         databaseCleaner.clean();
-        // The site name is cached in memory; reset it so tests don't leak state into each other
         siteSettingService.updateSiteName(SiteSettingService.DEFAULT_SITE_NAME);
     }
 

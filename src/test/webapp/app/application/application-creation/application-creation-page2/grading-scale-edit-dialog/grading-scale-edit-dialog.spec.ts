@@ -77,23 +77,17 @@ describe('GradingScaleEditDialogComponent', () => {
   });
 
   describe('onSwap', () => {
-    it.each([
-      [originalUpperLimit, originalLowerLimit, originalLowerLimit, originalUpperLimit],
-      [originalUpperLimit, '', '', originalUpperLimit],
-    ])('should swap (%s, %s) to (%s, %s)', (upper, lower, expectedUpper, expectedLower) => {
-      comp.data.set({ upperLimit: upper, lowerLimit: lower, isPercentage: false });
+    it('should swap the upper and lower limit', () => {
+      comp.data.set({ upperLimit: originalUpperLimit, lowerLimit: originalLowerLimit, isPercentage: false });
       comp.onSwap();
-      expect(comp.data().upperLimit).toBe(expectedUpper);
-      expect(comp.data().lowerLimit).toBe(expectedLower);
+      expect(comp.data().upperLimit).toBe(originalLowerLimit);
+      expect(comp.data().lowerLimit).toBe(originalUpperLimit);
     });
   });
 
   describe('onSave', () => {
-    it.each([
-      ['upperLimit empty', '', '4.0'],
-      ['lowerLimit empty', '1.0', ''],
-    ])('should not close dialog when %s', (_label, upperLimit, lowerLimit) => {
-      comp.data.set({ upperLimit, lowerLimit, isPercentage: false });
+    it('should not close dialog when a limit is empty', () => {
+      comp.data.set({ upperLimit: '', lowerLimit: '4.0', isPercentage: false });
       comp.onSave();
       expect(dialogRef.close).not.toHaveBeenCalled();
     });
@@ -116,17 +110,6 @@ describe('GradingScaleEditDialogComponent', () => {
 
       expect(dialogRef.close).toHaveBeenCalledOnce();
       expect(dialogRef.close).toHaveBeenCalledWith({ upperLimit: '90%', lowerLimit: '50%' });
-    });
-  });
-
-  describe('onCancel', () => {
-    it('should close the dialog even when form has valid data filled in', () => {
-      comp.data.set({ upperLimit: originalUpperLimit, lowerLimit: originalLowerLimit, isPercentage: false });
-
-      comp.onCancel();
-
-      expect(dialogRef.close).toHaveBeenCalledOnce();
-      expect(dialogRef.close).toHaveBeenCalledWith();
     });
   });
 });

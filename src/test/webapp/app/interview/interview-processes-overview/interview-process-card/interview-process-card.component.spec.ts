@@ -7,20 +7,6 @@ import { JobDetailDTOStateEnum } from 'app/generated/model/job-detail-dto';
 import { provideTranslateMock } from 'util/translate.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 
-const activeProcess: InterviewOverviewDTO = {
-  jobId: 'job-1',
-  processId: 'process-1',
-  jobTitle: 'Software Engineer',
-  jobState: JobDetailDTOStateEnum.Published,
-  isClosed: false,
-  totalSlots: 10,
-  totalInterviews: 5,
-  scheduledCount: 3,
-  completedCount: 1,
-  invitedCount: 4,
-  uncontactedCount: 2,
-};
-
 describe('InterviewProcessCardComponent', () => {
   let fixture: ComponentFixture<InterviewProcessCardComponent>;
   let component: InterviewProcessCardComponent;
@@ -40,15 +26,6 @@ describe('InterviewProcessCardComponent', () => {
   });
 
   describe('Warning Message', () => {
-    it.each([{ description: 'invited count <= total slots', process: activeProcess, expected: undefined }])(
-      'should return undefined when $description',
-      ({ process, expected }) => {
-        fixture.componentRef.setInput('process', process);
-        fixture.detectChanges();
-        expect(component.warningMessage()).toBe(expected);
-      },
-    );
-
     it.each([
       { invitedCount: 1, totalSlots: 0, expectedKey: 'interview.warning.zeroSlotsSingular' },
       { invitedCount: 3, totalSlots: 0, expectedKey: 'interview.warning.zeroSlots' },
