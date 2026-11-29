@@ -19,13 +19,13 @@ import { JobCardDTO } from '../../../generated/model/job-card-dto';
 import { JobResourceApi } from '../../../generated/api/job-resource-api';
 import * as DropdownOptions from '../.././dropdown-options';
 
-export const JOBS_PER_PAGE_STORAGE_KEY = 'jobsPerPage';
+const JOBS_PER_PAGE_STORAGE_KEY = 'jobsPerPage';
 
 /**
  * The cards wrap into rows of at most six, so the page sizes are multiples of six and leave no
  * half-empty row behind. Table page sizes do not have this constraint and keep the shared ones.
  */
-export const JOBS_PER_PAGE_OPTIONS: number[] = [6, 12, 18, 24];
+const JOBS_PER_PAGE_OPTIONS: number[] = [6, 12, 18, 24];
 
 @Component({
   selector: 'jhi-job-card-list',

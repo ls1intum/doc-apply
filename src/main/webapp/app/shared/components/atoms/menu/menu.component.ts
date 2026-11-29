@@ -28,7 +28,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective } from '@tumaet/ui-angular';
 import { TranslateDirective } from 'app/shared/language';
 
-export type MenuItemSeverity = 'primary' | 'success' | 'danger';
+type MenuItemSeverity = 'primary' | 'success' | 'danger';
 
 export interface JhiMenuItem {
   label: string;

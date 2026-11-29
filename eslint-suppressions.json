@@ -656,11 +656,6 @@
       "count": 2
     }
   },
-  "src/main/webapp/app/shared/filter/filter.model.ts": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
   "src/main/webapp/app/shared/icons/icons.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 11

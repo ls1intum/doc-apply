@@ -2,7 +2,7 @@ import { Component, input } from '@angular/core';
 
 import { Button, ButtonComponent } from '../../atoms/button/button.component';
 
-export type ButtonGroupDirection = 'vertical' | 'horizontal';
+type ButtonGroupDirection = 'vertical' | 'horizontal';
 
 /**
  * Defines the data structure for a group of buttons.
