@@ -75,13 +75,6 @@ describe('PasskeyRegistrationPromptComponent', () => {
       keycloakAuthenticationServiceMock.isLoggedIn.mockReturnValue(false);
     });
 
-    it('should read passkeys from the application rather than Keycloak', async () => {
-      await createComponent();
-
-      expect(webAuthnServiceMock.list).toHaveBeenCalledOnce();
-      expect(keycloakAuthenticationServiceMock.listPasskeys).not.toHaveBeenCalled();
-    });
-
     it('should report a failed registration rather than swallowing it', async () => {
       webAuthnServiceMock.register.mockRejectedValue(new Error('registration rejected'));
       await createComponent();

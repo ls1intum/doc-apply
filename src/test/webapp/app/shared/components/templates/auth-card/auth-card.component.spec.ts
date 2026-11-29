@@ -19,7 +19,6 @@ import { provideFontAwesomeTesting } from '../../../../../util/fontawesome.testi
 
 describe('AuthCardComponent', () => {
   let fixture: ComponentFixture<AuthCardComponent>;
-  let component: AuthCardComponent;
 
   let authOrchestrator: AuthOrchestratorServiceMock;
   let applicationConfigService: ApplicationConfigServiceMock;
@@ -45,35 +44,18 @@ describe('AuthCardComponent', () => {
     });
 
     fixture = TestBed.createComponent(AuthCardComponent);
-    component = fixture.componentInstance;
 
     fixture.detectChanges();
   });
 
-  it('should call authOrchestrator.close on onClose', () => {
-    component.onClose();
-    expect(authOrchestrator.close).toHaveBeenCalledOnce();
-  });
-
-  it('should display login component when mode is "login"', () => {
-    authOrchestrator.mode.set('login');
+  it.each([
+    ['login', 'jhi-login', 'jhi-registration'],
+    ['register', 'jhi-registration', 'jhi-login'],
+  ] as const)('should show only the %s form for that mode', (mode, shown, hidden) => {
+    authOrchestrator.mode.set(mode);
     fixture.detectChanges();
 
-    const loginElement = fixture.nativeElement.querySelector('jhi-login');
-    const registrationElement = fixture.nativeElement.querySelector('jhi-registration');
-
-    expect(loginElement).toBeTruthy();
-    expect(registrationElement).toBeFalsy();
-  });
-
-  it('should display registration component when mode is "register"', () => {
-    authOrchestrator.mode.set('register');
-    fixture.detectChanges();
-
-    const loginElement = fixture.nativeElement.querySelector('jhi-login');
-    const registrationElement = fixture.nativeElement.querySelector('jhi-registration');
-
-    expect(loginElement).toBeFalsy();
-    expect(registrationElement).toBeTruthy();
+    expect(fixture.nativeElement.querySelector(shown)).not.toBeNull();
+    expect(fixture.nativeElement.querySelector(hidden)).toBeNull();
   });
 });

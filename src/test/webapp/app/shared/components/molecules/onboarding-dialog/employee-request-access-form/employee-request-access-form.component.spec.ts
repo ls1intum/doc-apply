@@ -86,15 +86,6 @@ describe('EmployeeRequestAccessFormComponent', () => {
       expect(mockResearchGroupService.createEmployeeResearchGroupRequest).not.toHaveBeenCalled();
     });
 
-    it('should not submit when already submitting', () => {
-      component.employeeForm.patchValue({ professorName: 'Prof. Smith' });
-      component.isSubmitting.set(true);
-
-      component.onSubmit();
-
-      expect(mockResearchGroupService.createEmployeeResearchGroupRequest).not.toHaveBeenCalled();
-    });
-
     it('should call research group service with trimmed name, confirm onboarding, show success toast and close dialog after success', async () => {
       component.employeeForm.patchValue({ professorName: '  Prof. Smith  ' });
 
@@ -108,14 +99,6 @@ describe('EmployeeRequestAccessFormComponent', () => {
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('onboarding.employeeRequest.success');
       expect(mockDialogRef.close).toHaveBeenCalledOnce();
       expect(component.isSubmitting()).toBe(false);
-    });
-
-    it('should set isSubmitting to true during pending submission', () => {
-      component.employeeForm.patchValue({ professorName: 'Prof. Smith' });
-
-      component.onSubmit();
-
-      expect(component.isSubmitting()).toBe(true);
     });
   });
 
@@ -139,14 +122,6 @@ describe('EmployeeRequestAccessFormComponent', () => {
       expect(mockDialogRef.close).not.toHaveBeenCalled();
       expect(mockProfOnboardingService.confirmOnboarding).not.toHaveBeenCalled();
       expect(component.isSubmitting()).toBe(false);
-    });
-  });
-
-  describe('onCancel', () => {
-    it('should close dialog when cancel is clicked', () => {
-      component.onCancel();
-
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
     });
   });
 

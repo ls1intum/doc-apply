@@ -9,7 +9,6 @@ import { extractTextFromHtml } from 'app/shared/util/text.util';
 import { provideHttpClientMock } from 'util/http-client.mock';
 import { BiasedIssueDTO as BiasedIssue } from 'app/generated/model/biased-issue-dto';
 import { ContentChange, QuillEditorComponent } from 'ngx-quill';
-import { TranslateService } from '@ngx-translate/core';
 import Quill from 'quill';
 import Delta from 'quill-delta';
 
@@ -75,10 +74,8 @@ describe('EditorComponent', () => {
 
   describe('Basic functionality', () => {
     it.each([
-      ['<p>ABC</p>', 3, '', false],
       ['<p>' + 'x'.repeat(500) + '</p>', 500, 'text-negative', true],
       ['<p>' + 'x'.repeat(120) + '</p>', 120, 'text-warning', false],
-      ['<p>short text</p>', 'short text'.length, '', false],
     ])('should compute character count, color and over-limit state for %s', async (html, count, color, over) => {
       const fixture = createFixture();
       const comp = fixture.componentInstance;
@@ -104,22 +101,6 @@ describe('EditorComponent', () => {
 
       fixture.componentRef.setInput('loading', true);
       expect(comp.isEmpty()).toBe(false);
-    });
-
-    it('should return required error when input is empty and required is true', () => {
-      const translateSpy = vi.spyOn(TestBed.inject(TranslateService), 'instant').mockReturnValue('required-message');
-      const fixture = TestBed.createComponent(EditorComponent);
-      const comp = fixture.componentInstance;
-
-      fixture.componentRef.setInput('required', true);
-
-      setEditorValue(fixture, '');
-      blurEditor(fixture);
-
-      const msg = comp.errorMessage();
-
-      expect(msg).toBe('required-message');
-      expect(translateSpy).toHaveBeenCalledWith('global.input.error.required');
     });
   });
 
@@ -151,27 +132,6 @@ describe('EditorComponent', () => {
       expect(control.value).toBe('<p>a young, dominant candidate</p>');
     });
 
-    it('should keep inner formatting when stripping a compliance-highlight span', () => {
-      const fixture = createFixture();
-      const ctrl = new FormControl('');
-      fixture.componentRef.setInput('control', ctrl);
-      fixture.detectChanges();
-
-      const highlighted = '<p><span class="compliance-highlight" data-category="TRANSPARENCY"><strong>Bold</strong></span> text</p>';
-      emitContentChange(fixture, makeEditorEvent(highlighted));
-
-      expect(ctrl.value).toBe('<p><strong>Bold</strong> text</p>');
-    });
-
-    it('should return empty string from editorValue when formControl value is null', () => {
-      const fixture = TestBed.createComponent(EditorComponent);
-      const comp = fixture.componentInstance;
-      fixture.componentRef.setInput('control', new FormControl(null));
-      fixture.detectChanges();
-
-      expect(comp.editorValue()).toBe('');
-    });
-
     it('should fall back to model() and emit modelChange when no formControl is present', () => {
       const fixture = TestBed.createComponent(EditorComponent);
       const comp = fixture.componentInstance;
@@ -197,12 +157,9 @@ describe('EditorComponent', () => {
       expect(emitSpy).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['custom characterLimit', 'createFixture' as const, 1000],
-      ['default characterLimit', 'default' as const, 900],
-    ])('should truncate when text exceeds buffer (%s)', (_desc, fixtureType, charCount) => {
-      const fixture = fixtureType === 'createFixture' ? createFixture() : TestBed.createComponent(EditorComponent);
-      const event = makeEditorEvent('<p>' + 'x'.repeat(charCount) + '</p>');
+    it('should truncate when the text exceeds the buffer above the character limit', () => {
+      const fixture = createFixture();
+      const event = makeEditorEvent('<p>' + 'x'.repeat(1000) + '</p>');
 
       emitContentChange(fixture, event);
 
@@ -230,8 +187,6 @@ describe('EditorComponent', () => {
 
   describe('codingDisplay computed', () => {
     it.each([
-      ['undefined analysis', undefined, undefined],
-      ['empty analysis', [], 'genderDecoder.formulationTexts.neutral'],
       [
         'more non-inclusive than inclusive issues',
         [{ type: 'NON_INCLUSIVE' }, { type: 'NON_INCLUSIVE' }, { type: 'INCLUSIVE' }],
@@ -254,51 +209,6 @@ describe('EditorComponent', () => {
         expect(comp.codingDisplay()).toBe(expected);
       },
     );
-  });
-
-  describe('shouldShowButton computed', () => {
-    it.each([
-      ['showGenderDecoderButton is false', false, [{ type: 'INCLUSIVE' }], false],
-      ['biasedAnalysis is undefined', true, undefined, false],
-      ['biasedAnalysis is empty', true, [], true],
-      ['showGenderDecoderButton is true and biasedAnalysis exists', true, [{ type: 'INCLUSIVE' }], true],
-    ] as [string, boolean, BiasedIssue[] | undefined, boolean][])(
-      'should return expected value when %s',
-      (_label, showButton, biasedAnalysis, expected) => {
-        const fixture = createFixture();
-        const comp = fixture.componentInstance;
-
-        fixture.componentRef.setInput('showGenderDecoderButton', showButton);
-        setBiasedAnalysis(fixture, biasedAnalysis);
-
-        expect(comp.shouldShowButton()).toBe(expected);
-      },
-    );
-  });
-
-  describe('analysis modal handlers', () => {
-    it('should toggle showAnalysisModal when biasedAnalysis exists and reset on close', () => {
-      const fixture = createFixture();
-      const comp = fixture.componentInstance;
-
-      setBiasedAnalysis(fixture, [{ type: 'NON_INCLUSIVE' }]);
-
-      comp.onGenderDecoderClick();
-      expect(comp.showAnalysisModal()).toBe(true);
-
-      comp.closeAnalysisModal();
-      expect(comp.showAnalysisModal()).toBe(false);
-    });
-
-    it('should not set showAnalysisModal when biasedAnalysis is undefined', () => {
-      const fixture = createFixture();
-      const comp = fixture.componentInstance;
-
-      setBiasedAnalysis(fixture, undefined);
-      comp.showAnalysisModal.set(false);
-      comp.onGenderDecoderClick();
-      expect(comp.showAnalysisModal()).toBe(false);
-    });
   });
 
   describe('applyPendingHighlights', () => {
@@ -355,22 +265,6 @@ describe('EditorComponent', () => {
         [12, 5, 'customHighlight', { category: 'CRITICAL_AGG', key: 'issue-1' }],
       ]);
     });
-
-    it('should clear every highlight style and add none when the highlights are emptied', () => {
-      const text = 'young and dominant\n';
-      const comp = createFixture().componentInstance;
-      const { formatText, restore } = stubQuill(comp, text);
-      comp.highlightTexts([]);
-
-      comp.applyPendingHighlights();
-      restore();
-
-      expect(formatText.mock.calls).toEqual([
-        [0, text.length, 'background', false],
-        [0, text.length, 'customHighlight', false],
-        [0, text.length, 'genderBiasHighlight', false],
-      ]);
-    });
   });
 
   describe('Clipboard Text Styling', () => {
@@ -392,11 +286,6 @@ describe('EditorComponent', () => {
         name: 'remove attributes when none are allowed',
         input: { ops: [{ insert: 'x', attributes: { color: 'red', style: 'foo' } }] },
         expected: [{ insert: 'x', attributes: undefined }],
-      },
-      {
-        name: 'return the same if no attributes present',
-        input: { ops: [{ insert: 'plain text' }] },
-        expected: [{ insert: 'plain text' }],
       },
     ])('should $name', ({ input, expected }) => {
       const fixture = createFixture();

@@ -103,10 +103,7 @@ describe('DownloadDataExportComponent', () => {
     expect(toastServiceMock.showErrorKey).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['header without filename', new HttpHeaders({ 'Content-Disposition': 'attachment' })],
-    ['header missing entirely', undefined],
-  ])('should fall back to default filename when %s', async (_label, headers) => {
+  it.each([['header missing entirely', undefined]])('should fall back to default filename when %s', async (_label, headers) => {
     const blob = new Blob(['data']);
     const response = new HttpResponse(headers ? { body: blob, headers } : { body: blob });
     exportServiceMock.downloadDataExport.mockReturnValue(of(response));

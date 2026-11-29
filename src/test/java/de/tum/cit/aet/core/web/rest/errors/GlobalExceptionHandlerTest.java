@@ -120,31 +120,23 @@ class GlobalExceptionHandlerTest {
     @Nested
     class RequestFormatErrorHandlingTests {
 
-        @Test
-        void returnsMethodNotAllowed() throws Exception {
+        @ParameterizedTest(name = "POST {0} with {1} should return {3}")
+        @CsvSource(
+            delimiter = '|',
+            quoteCharacter = '`',
+            value = {
+                "/test/not-found        | application/json | {}         | 405",
+                "/test/validation-error | text/plain       | name=abc   | 415",
+                "/test/validation-error | application/json | { name: }  | 400",
+            }
+        )
+        void shouldMapMalformedRequestToInvalidParameter(String path, String contentType, String content, int expectedStatus)
+            throws Exception {
             mockMvc
-                .perform(post("/test/not-found")) // only GET allowed
-                .andExpect(status().isMethodNotAllowed())
+                .perform(post(path).contentType(contentType).content(content))
+                .andExpect(status().is(expectedStatus))
                 .andExpect(jsonPath("$.errorCode").value("INVALID_PARAMETER"))
-                .andExpect(jsonPath("$.status").value(405));
-        }
-
-        @Test
-        void returnsUnsupportedMediaType() throws Exception {
-            mockMvc
-                .perform(post("/test/validation-error").contentType("text/plain").content("name=abc"))
-                .andExpect(status().isUnsupportedMediaType())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_PARAMETER"))
-                .andExpect(jsonPath("$.status").value(415));
-        }
-
-        @Test
-        void returnsBadRequestForUnreadableJson() throws Exception {
-            mockMvc
-                .perform(post("/test/validation-error").contentType("application/json").content("{ name: }")) // malformed JSON
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_PARAMETER"))
-                .andExpect(jsonPath("$.status").value(400));
+                .andExpect(jsonPath("$.status").value(expectedStatus));
         }
 
         @Test

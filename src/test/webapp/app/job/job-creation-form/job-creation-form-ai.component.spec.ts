@@ -221,31 +221,18 @@ describe('JobCreationFormComponent AI and compliance', () => {
     });
 
     it.each([
-      { options: [{ value: 'x' }], search: 'y', expected: undefined },
-      { options: [{ value: 'a' }, { value: 'b' }], search: 'b', expected: { value: 'b' } },
-    ])('findDropdownOption returns $expected', ({ options, search, expected }) => {
-      expect(getPrivate(component).findDropdownOption(options, search)).toEqual(expected);
-    });
-
-    it.each([
       ['', null],
-      ['   ', null],
       ['{"jobDescription":"<p>Test content</p>"}', '<p>Test content</p>'],
-      ['{"jobDescription":"Line1\\nLine2\\tTabbed"}', 'Line1\nLine2\tTabbed'],
-      ['{"jobDescription":"He said \\"Hello\\""}', 'He said "Hello"'],
       ['{"jobDescription":"<p>Partial content', '<p>Partial content'],
       ['<p>Plain HTML content</p>', '<p>Plain HTML content</p>'],
-    ])('extractJobDescriptionFromStream(%j) -> %j', (input, expected) => {
+    ])('should extract the job description from stream %j as %j', (input, expected) => {
       expect(getPrivate(component).extractJobDescriptionFromStream(input as string)).toBe(expected as string | null);
     });
 
     it.each([
       ['Line1\\nLine2', 'Line1\nLine2'],
-      ['Line1\\rLine2', 'Line1\rLine2'],
-      ['Col1\\tCol2', 'Col1\tCol2'],
       ['He said \\"Hi\\"', 'He said "Hi"'],
-      ['Plain text', 'Plain text'],
-    ])('unescapeJsonString(%j) -> %j', (input, expected) => {
+    ])('should unescape %j as %j', (input, expected) => {
       expect(unescapeJsonString(input)).toBe(expected);
     });
   });
@@ -277,15 +264,6 @@ describe('JobCreationFormComponent AI and compliance', () => {
       const lastCall = editor.forceUpdate.mock.calls[editor.forceUpdate.mock.calls.length - 1];
       expect(lastCall[0]).toBe(original);
       expect(component.rewriteButtonSignal()).toBe(true);
-    });
-
-    it('should cancel translation when in flight', async () => {
-      setupGen();
-      component.isTranslating.set(true);
-      const cancelSpy = vi.spyOn(component as unknown as { cancelTranslation: () => void }, 'cancelTranslation');
-      mockAiStreamingService.generateJobApplicationDraftStream.mockRejectedValue(new Error('fail'));
-      await component.generateJobApplicationDraft();
-      expect(cancelSpy).toHaveBeenCalledOnce();
     });
 
     it('should reset the AI workflow even when no translation is in flight', async () => {

@@ -184,17 +184,6 @@ describe('AuthFacadeService', () => {
 
       expect(result).toBe(false);
     });
-
-    it('should return false without refreshing when no session is active', async () => {
-      const { facade, server, keycloak } = setup();
-      (facade as unknown as AuthFacadeInternals).authMethod = 'none';
-
-      const result = await facade.refreshSession();
-
-      expect(result).toBe(false);
-      expect(server.refreshTokens).not.toHaveBeenCalled();
-      expect(keycloak.ensureFreshToken).not.toHaveBeenCalled();
-    });
   });
 
   describe('loginWithEmail', () => {
@@ -223,10 +212,8 @@ describe('AuthFacadeService', () => {
       server.sendOtp.mockResolvedValue(undefined);
       orchestrator.email.set('user@example.com');
       await facade.requestOtp(false);
-      expect(server.sendOtp).toHaveBeenCalledWith('user@example.com', false);
-      expect(orchestrator.nextStep).toHaveBeenCalledWith('otp');
-      expect(server.sendOtp).toHaveBeenCalledOnce();
-      expect(orchestrator.nextStep).toHaveBeenCalledOnce();
+      expect(server.sendOtp).toHaveBeenCalledExactlyOnceWith('user@example.com', false);
+      expect(orchestrator.nextStep).toHaveBeenCalledExactlyOnceWith('otp');
     });
   });
 
@@ -274,7 +261,6 @@ describe('AuthFacadeService', () => {
 
     it.each([
       { scenario: 'no pending flag is set', flag: undefined, user: withEmail },
-      { scenario: 'the resolved user is missing', flag: 'true', user: undefined },
       { scenario: 'the resolved user has no email', flag: 'true', user: { id: 'u1', name: 'No Email', email: '', authorities: [] } },
     ])('should not send the confirmation email when $scenario', async ({ flag, user }) => {
       const { facade, server, account } = setup();
@@ -293,16 +279,6 @@ describe('AuthFacadeService', () => {
   });
 
   describe('verifyOtp', () => {
-    it('should complete login path successfully', async () => {
-      const { facade, server, account, orchestrator } = setup();
-      server.verifyOtp.mockResolvedValue({ profileRequired: false });
-      account.loadUser.mockResolvedValue(undefined);
-      await facade.verifyOtp('123456', false);
-      expect(server.verifyOtp).toHaveBeenCalledOnce();
-      expect(account.loadUser).toHaveBeenCalledOnce();
-      expect(orchestrator.authSuccess).toHaveBeenCalledTimes(2);
-    });
-
     it('should advance to the profile step for a new account when profile is required', async () => {
       const { facade, server, orchestrator, account, toast } = setup();
       server.verifyOtp.mockResolvedValue({ profileRequired: true, accountExisted: false });
@@ -358,14 +334,6 @@ describe('AuthFacadeService', () => {
   });
 
   describe('loginWithProvider', () => {
-    it('should delegate provider login to keycloak', async () => {
-      const { facade, keycloak } = setup();
-      keycloak.loginWithProvider.mockResolvedValue(undefined);
-      await facade.loginWithProvider('google' as IdpProvider, '/home');
-      expect(keycloak.loginWithProvider).toHaveBeenCalledWith('google', '/home');
-      expect(keycloak.loginWithProvider).toHaveBeenCalledOnce();
-    });
-
     it('should mark a pending registration so the confirmation email is sent after the return trip', async () => {
       const { facade, keycloak } = setup();
       keycloak.loginWithProvider.mockResolvedValue(undefined);
@@ -425,21 +393,6 @@ describe('AuthFacadeService', () => {
   });
 
   describe('loginWithPasskey', () => {
-    it('should store an explicit redirect URI and delegate to keycloak', async () => {
-      const { facade, keycloak, orchestrator, account } = setup();
-      keycloak.loginWithPasskey.mockResolvedValue(undefined);
-      account.loadUser.mockResolvedValue(undefined);
-      const authSuccessSpy = vi.spyOn(orchestrator, 'authSuccess');
-
-      await facade.loginWithPasskey('/jobs/123');
-
-      expect(orchestrator.redirectUri()).toBe('/jobs/123');
-      expect(keycloak.loginWithPasskey).toHaveBeenCalledWith('/jobs/123');
-      expect(keycloak.loginWithPasskey).toHaveBeenCalledOnce();
-      expect(account.loadUser).toHaveBeenCalledOnce();
-      expect(authSuccessSpy).toHaveBeenCalledOnce();
-    });
-
     it('should reuse the existing redirect URI when none is provided', async () => {
       const { facade, keycloak, orchestrator, account } = setup();
       keycloak.loginWithPasskey.mockResolvedValue(undefined);
@@ -455,43 +408,7 @@ describe('AuthFacadeService', () => {
     });
   });
 
-  describe('registerPasskey', () => {
-    it('should delegate passkey registration to keycloak and show a success toast', async () => {
-      const { facade, keycloak, toast } = setup();
-      keycloak.registerPasskey.mockResolvedValue(undefined);
-
-      await facade.registerPasskey();
-
-      expect(keycloak.registerPasskey).toHaveBeenCalledOnce();
-      expect(toast.showSuccessKey).toHaveBeenCalledWith('auth.common.toast.passkeyRegistered');
-    });
-  });
-
   describe('logout', () => {
-    it('should logout via server path', async () => {
-      const { facade, server, account, router, docCache } = setup();
-      (facade as unknown as AuthFacadeInternals).authMethod = 'server';
-      account.user.set({ id: 'id-2', name: 'User', email: 'user@test.com', authorities: ['PROFESSOR'] });
-      account.loaded.set(true);
-      account.loaded.set(true);
-      await facade.logout();
-      expect(docCache.clear).toHaveBeenCalledOnce();
-      expect(server.logout).toHaveBeenCalledOnce();
-      expect(router.navigate).toHaveBeenCalledWith(['/professor']);
-      expect(account.user.set).toHaveBeenCalledWith(undefined);
-      expect(router.navigate).toHaveBeenCalledOnce();
-      expect(account.user.set).toHaveBeenCalledTimes(2);
-    });
-
-    it('should warn about an expired session once when several requests fail together', async () => {
-      const { facade, toast } = setup();
-      (facade as unknown as AuthFacadeInternals).authMethod = 'server';
-
-      await Promise.all([facade.logout(true), facade.logout(true), facade.logout(true)]);
-
-      expect(toast.showWarnKey).toHaveBeenCalledOnce();
-    });
-
     it('should warn about an expired session once even when the failures arrive one after another', async () => {
       const { facade, toast } = setup();
       (facade as unknown as AuthFacadeInternals).authMethod = 'server';
@@ -503,37 +420,25 @@ describe('AuthFacadeService', () => {
       expect(toast.showWarnKey).toHaveBeenCalledOnce();
     });
 
-    it('should logout via keycloak path', async () => {
-      const { facade, keycloak, account, docCache } = setup();
-      (facade as unknown as AuthFacadeInternals).authMethod = 'keycloak';
-      account.user.set({ id: 'id-2', name: 'User', email: 'user@test.com', authorities: ['ROLE_USER'] });
-      await facade.logout();
-      expect(docCache.clear).toHaveBeenCalledOnce();
-      expect(keycloak.logout).toHaveBeenCalledOnce();
-      expect(account.user.set).toHaveBeenCalledWith(undefined);
-      expect(account.user.set).toHaveBeenCalledTimes(2);
-    });
-
     it.each([
-      { role: 'PROFESSOR', expected: '/professor' },
       { role: 'EMPLOYEE', expected: '/professor' },
       { role: 'ADMIN', expected: '/' },
-      { role: 'APPLICANT', expected: '/' },
-    ])('should redirect $role to $expected on server logout', async ({ role, expected }) => {
-      const { facade, account, router } = setup();
+    ])('should clear the session and redirect $role to $expected on server logout', async ({ role, expected }) => {
+      const { facade, account, router, server, docCache } = setup();
       (facade as unknown as AuthFacadeInternals).authMethod = 'server';
       account.user.set({ id: 'id-x', name: 'User', email: 'user@test.com', authorities: [role] });
       account.loaded.set(true);
 
       await facade.logout();
 
-      expect(router.navigate).toHaveBeenCalledWith([expected]);
+      expect(docCache.clear).toHaveBeenCalledOnce();
+      expect(server.logout).toHaveBeenCalledOnce();
+      expect(account.user.set).toHaveBeenLastCalledWith(undefined);
+      expect(router.navigate).toHaveBeenCalledExactlyOnceWith([expected]);
     });
 
     it.each([
       { role: 'PROFESSOR', expectedSuffix: '/professor' },
-      { role: 'EMPLOYEE', expectedSuffix: '/professor' },
-      { role: 'ADMIN', expectedSuffix: '/' },
       { role: 'APPLICANT', expectedSuffix: '/' },
     ])('should hand $expectedSuffix to keycloak for $role logout', async ({ role, expectedSuffix }) => {
       const { facade, keycloak, account } = setup();

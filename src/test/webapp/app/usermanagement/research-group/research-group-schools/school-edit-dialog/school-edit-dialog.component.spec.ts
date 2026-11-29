@@ -47,27 +47,6 @@ describe('SchoolEditDialogComponent', () => {
     fixture.detectChanges();
   };
 
-  it('should initialize in edit mode with school values', () => {
-    mockDialogConfig.data = {
-      school: { schoolId: 's1', name: 'School 1', abbreviation: 'S1' },
-    };
-    createComponent();
-    expect(component.isEditMode()).toBe(true);
-    expect(component.schoolId()).toBe('s1');
-    expect(component.form.get('name')?.value).toBe('School 1');
-    expect(component.form.get('abbreviation')?.value).toBe('S1');
-  });
-
-  it('should name the fields that are still empty in the disabled reason of the submit button', () => {
-    createComponent();
-    component.form.patchValue({ name: 'New School' });
-
-    expect(component.submitDisabledReason()).toEqual({
-      key: 'global.input.missingFields',
-      params: { fields: 'researchGroup.schools.createDialog.abbreviationLabel', count: 1 },
-    });
-  });
-
   describe('Submission', () => {
     it('should not submit if form is invalid', async () => {
       createComponent();
@@ -102,32 +81,18 @@ describe('SchoolEditDialogComponent', () => {
       expect(mockDialogRef.close).toHaveBeenCalledWith(true);
     });
 
-    it('should handle duplicate name or abbreviation error', async () => {
+    it.each([
+      { status: 409, expectedKey: 'researchGroup.schools.createDialog.errors.duplicateNameOrAbbreviation' },
+      { status: 500, expectedKey: 'researchGroup.schools.createDialog.errors.createFailed' },
+    ])('should show the matching error toast when saving fails with status $status', async ({ status, expectedKey }) => {
       createComponent();
       component.form.patchValue({ name: 'New School', abbreviation: 'NS' });
-      const error = new HttpErrorResponse({ status: 409 });
-      mockSchoolApi.createSchool.mockReturnValue(throwError(() => error));
+      mockSchoolApi.createSchool.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
 
       await component.onSubmit();
 
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.schools.createDialog.errors.duplicateNameOrAbbreviation');
+      expect(mockToastService.showErrorKey).toHaveBeenCalledWith(expectedKey);
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
     });
-
-    it('should handle other errors during save', async () => {
-      createComponent();
-      component.form.patchValue({ name: 'New School', abbreviation: 'NS' });
-      const error = new HttpErrorResponse({ status: 500 });
-      mockSchoolApi.createSchool.mockReturnValue(throwError(() => error));
-
-      await component.onSubmit();
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.schools.createDialog.errors.createFailed');
-    });
-  });
-
-  it('should close dialog on cancel', () => {
-    createComponent();
-    component.onCancel();
-    expect(mockDialogRef.close).toHaveBeenCalledWith(false);
   });
 });

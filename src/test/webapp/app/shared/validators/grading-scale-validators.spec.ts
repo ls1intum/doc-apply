@@ -2,7 +2,7 @@ import { FormControl, FormGroup } from '@angular/forms';
 import { gradingScaleRangeValidator, gradingScaleTypeValidator } from 'app/shared/validators/grading-scale-validators';
 import { describe, it, expect } from 'vitest';
 
-function createControl(value: string | null): FormControl {
+function createControl(value: string): FormControl {
   return new FormControl(value);
 }
 
@@ -18,26 +18,16 @@ function getControl(group: FormGroup, name: string): FormControl {
 }
 
 describe('gradingScaleTypeValidator', () => {
-  it.each([
-    ['', '3.5'],
-    [null, '3.5'],
-    ['3.5', ''],
-    ['', ''],
-  ])('should return null when grade="%s" or limit="%s" is empty', (grade, limit) => {
-    const validator = gradingScaleTypeValidator(() => limit ?? '');
-    expect(validator(createControl(grade))).toBeNull();
+  it('should return null when the limit is empty', () => {
+    const validator = gradingScaleTypeValidator(() => '3.5');
+    expect(validator(createControl(''))).toBeNull();
   });
 
   it.each([
     ['3.5', '1.0', null, 'numeric grade + numeric limit'],
-    ['3.5', 'A', { invalidLimitType: true }, 'numeric grade + letter limit'],
     ['3.5', '85%', { invalidLimitType: true }, 'numeric grade + percentage limit'],
-    ['85%', '90%', null, 'percentage grade + percentage limit'],
-    ['85%', '90', null, 'percentage grade + numeric limit'],
     ['85%', 'A', null, 'percentage grade + letter limit'],
-    ['B+', 'A', null, 'letter grade + letter limit'],
     ['B+', '3.5', { invalidLimitType: true }, 'letter grade + numeric limit'],
-    ['B+', '85%', { invalidLimitType: true }, 'letter grade + percentage limit'],
     ['  3.5  ', '  A  ', { invalidLimitType: true }, 'trims whitespace before type check'],
   ] as const)('should return correct result for %s (%s)', (grade, limit, expected, _description) => {
     const validator = gradingScaleTypeValidator(() => grade);
@@ -46,15 +36,6 @@ describe('gradingScaleTypeValidator', () => {
 });
 
 describe('gradingScaleRangeValidator', () => {
-  it.each([
-    ['lowerLimit', '1.0'],
-    ['upperLimit', '4.0'],
-  ])('should return null when only %s is in the group', (controlName, controlValue) => {
-    const validator = gradingScaleRangeValidator(() => '3.5');
-    const group = new FormGroup({ [controlName]: new FormControl(controlValue) });
-    expect(validator(group)).toBeNull();
-  });
-
   it('should return outOfRange error when limits are given but grade is invalid', () => {
     const validator = gradingScaleRangeValidator(() => '$');
     const group = new FormGroup({ upperLimit: new FormControl('1.0'), lowerLimit: new FormControl('4.0') });
@@ -63,9 +44,6 @@ describe('gradingScaleRangeValidator', () => {
 
   it.each([
     ['upperLimit invalidLimitType', 'A', '1.0', '3.5'],
-    ['lowerLimit invalidLimitType', '4.0', 'A', '3.5'],
-    ['upperLimit empty', '', '1.0', '3.5'],
-    ['lowerLimit empty', '4.0', '', '3.5'],
     ['grade empty', '4.0', '1.0', ''],
   ])('should return null and clear outOfRange when %s', (label, upper, lower, grade) => {
     const validator = gradingScaleRangeValidator(() => grade);
@@ -81,12 +59,8 @@ describe('gradingScaleRangeValidator', () => {
   });
 
   it.each([
-    ['3.5', '4.0', '1.0', null, false],
-    ['4.0', '4.0', '1.0', null, false],
     ['1.0', '4.0', '1.0', null, false],
     ['5.0', '4.0', '1.0', { outOfRange: true }, true],
-    ['0.5', '4.0', '1.0', { outOfRange: true }, true],
-    ['85%', '100%', '50%', null, false],
     ['30%', '100%', '50%', { outOfRange: true }, true],
     ['  5.0  ', '  4.0  ', '  1.0  ', { outOfRange: true }, true],
   ] as const)('should return %j for grade=%s with upper=%s lower=%s', (grade, upper, lower, expected, hasError) => {

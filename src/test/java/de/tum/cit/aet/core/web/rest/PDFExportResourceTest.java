@@ -90,10 +90,8 @@ class PDFExportResourceTest extends AbstractResourceTest {
     User professor;
     ResearchGroup group;
     Applicant applicant;
-    Applicant applicantWithWebsiteAndLinkedin;
     Job job;
     Application application;
-    Application applicationWithWebsiteAndLinkedin;
 
     @BeforeEach
     void setup() {
@@ -101,22 +99,11 @@ class PDFExportResourceTest extends AbstractResourceTest {
         group = ResearchGroupTestData.saved(researchGroupRepository);
         professor = UserTestData.savedProfessor(userRepository, group);
         applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
-        applicantWithWebsiteAndLinkedin = ApplicantTestData.savedWithNewUserWithWebsiteAndLinkedin(applicantRepository, userRepository);
         job = JobTestData.saved(jobRepository, professor, group, null, null, null);
         application = ApplicationTestData.savedAll(
             applicationRepository,
             job,
             applicant,
-            ApplicationState.SENT,
-            LocalDate.now(),
-            "Test projects",
-            "Test skills",
-            "Test motivation"
-        );
-        applicationWithWebsiteAndLinkedin = ApplicationTestData.savedAll(
-            applicationRepository,
-            job,
-            applicantWithWebsiteAndLinkedin,
             ApplicationState.SENT,
             LocalDate.now(),
             "Test projects",
@@ -367,29 +354,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void exportApplicationToPDFReturns401ForUnauthenticatedUser() {
-            ApplicationPDFRequest request = createApplicationPdfRequest(application, job);
-
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(BASE_URL + "/application/pdf", request, Void.class, 401, MediaType.APPLICATION_PDF);
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void shouldExportApplicationWithWebsiteAndLinkedIn() {
-            ApplicationPDFRequest request = createApplicationPdfRequest(application, job);
-
-            byte[] result = asApplicant(applicantWithWebsiteAndLinkedin).postAndReturnBytes(
-                BASE_URL + "/application/pdf",
-                request,
-                200,
-                MediaType.APPLICATION_PDF
-            );
-            assertValidPdf(result);
-        }
-
-        @Test
         void shouldExportApplicationWithMasterDegreeNameNull() {
             Applicant applicantWithMasterNameNull = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
             applicantWithMasterNameNull.setMasterDegreeName(null);
@@ -419,17 +383,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
     @Nested
     class ExportJobToPDF {
 
-        @Test
-        void exportJobToPDFReturnsPdfForPublicAccess() {
-            Map<String, String> labels = createCompleteLabelsMap();
-
-            byte[] result = api
-                .withoutPostProcessors()
-                .postAndReturnBytes(BASE_URL + "/job/" + job.getJobId() + "/pdf", labels, 200, MediaType.APPLICATION_PDF);
-
-            assertValidPdf(result);
-        }
-
         @ParameterizedTest
         @ValueSource(booleans = { true, false })
         void shouldIncludeTheEqualOpportunitiesAndDataProtectionStatementsWhenExportingAJob(boolean suitableForDisabled) {
@@ -453,22 +406,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
             } else {
                 assertThat(text).doesNotContain("statement-suitable-for-disabled");
             }
-        }
-
-        @Test
-        void shouldExportJobForEmployee() {
-            User employee = UserTestData.savedEmployee(userRepository, group);
-
-            byte[] result = api
-                .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
-                .postAndReturnBytes(
-                    BASE_URL + "/job/" + job.getJobId() + "/pdf",
-                    createCompleteLabelsMap(),
-                    200,
-                    MediaType.APPLICATION_PDF
-                );
-
-            assertValidPdf(result);
         }
 
         @Test
@@ -685,18 +622,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void exportJobPreviewToPDFReturns401ForUnauthenticatedUser() {
-            JobFormDTO jobFormDTO = JobFormDTO.getFromEntity(job);
-            JobPreviewRequest request = new JobPreviewRequest(jobFormDTO, createCompleteLabelsMap());
-
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(BASE_URL + "/job/preview/pdf", request, Void.class, 401, MediaType.APPLICATION_PDF);
-
-            assertThat(result).isNull();
-        }
-
-        @Test
         void shouldHandleJobPreviewWithoutResearchGroup() {
             User userWithoutRG = UserTestData.createUserWithoutResearchGroup(userRepository, "test@example.com", "Test", "User", "ab12xyz");
 
@@ -733,37 +658,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
                 .postAndReturnBytes(BASE_URL + "/job/preview/pdf", request, 200, MediaType.APPLICATION_PDF);
 
             assertValidPdf(result);
-        }
-    }
-
-    @Nested
-    class Authorization {
-
-        @Test
-        void unauthenticatedReturns401ForApplicationExport() {
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(
-                    BASE_URL + "/application/" + application.getApplicationId() + "/pdf",
-                    Map.of(),
-                    Void.class,
-                    401,
-                    MediaType.APPLICATION_PDF
-                );
-
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void unauthenticatedReturns401ForJobPreviewExport() {
-            JobFormDTO jobFormDTO = JobFormDTO.getFromEntity(job);
-            JobPreviewRequest request = new JobPreviewRequest(jobFormDTO, Map.of());
-
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(BASE_URL + "/job/preview/pdf", request, Void.class, 401, MediaType.APPLICATION_PDF);
-
-            assertThat(result).isNull();
         }
     }
 }

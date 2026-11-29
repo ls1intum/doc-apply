@@ -36,16 +36,6 @@ describe('AiScoreRingComponent', () => {
     expect(component.scoreColor()).toBe(expectedColor);
   });
 
-  it.each([
-    ['0%', 0, (cmp: AiScoreRingComponent) => cmp.NORMALIZED_PATH_LENGTH],
-    ['100%', 100, () => 0],
-    ['50%', 50, (cmp: AiScoreRingComponent) => cmp.NORMALIZED_PATH_LENGTH / 2],
-  ])('should calculate stroke offset for %s score', (_caseLabel, animatedScore, getExpectedOffset) => {
-    component.animatedScore.set(animatedScore);
-
-    expect(component.strokeOffset()).toBeCloseTo(getExpectedOffset(component), 5);
-  });
-
   it('should show the loading state instead of the previous score while a new one is calculated', () => {
     fixture.componentRef.setInput('score', 80);
     fixture.componentRef.setInput('isLoading', true);

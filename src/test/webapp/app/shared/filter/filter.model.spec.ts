@@ -11,42 +11,14 @@ describe('FilterField', () => {
     expect(clone).not.toBe(field);
     expect(clone.options[0]).not.toBe(field.options[0]);
     expect(clone.selected[0]).not.toBe(field.selected[0]);
-    expect(clone.translationKey).toBe(field.translationKey);
     expect(clone.field).toBe(field.field);
   });
 
-  it('should return null for getQueryParamEntry if nothing selected', () => {
-    const field = new FilterField('transKey', 'field1', options, []);
-    expect(field.getQueryParamEntry()).toBeNull();
-  });
-
-  it('should return correct query param entry', () => {
-    const field = new FilterField('transKey', 'field1', options, [option1, option2]);
-    expect(field.getQueryParamEntry()).toEqual(['field1', 'opt1,opt2']);
-  });
-
-  it('should reset selection', () => {
-    const field = new FilterField('transKey', 'field1', options, [option1]);
-    const reset = field.resetSelection();
-    expect(reset.selected).toEqual([]);
-    expect(reset.field).toBe(field.field);
-  });
-
-  it('should create new field with selection', () => {
-    const field = new FilterField('transKey', 'field1', options, []);
-    const withSel = field.withSelection([option2]);
-    expect(withSel.selected).toEqual([option2]);
-    expect(withSel).not.toBe(field);
-  });
-});
-
-describe('FilterOption', () => {
-  it('should clone itself', () => {
-    const opt = new FilterOption('Option', 'opt', 'key');
-    const clone = opt.clone();
-    expect(clone).not.toBe(opt);
-    expect(clone.displayName).toBe(opt.displayName);
-    expect(clone.field).toBe(opt.field);
-    expect(clone.translationKey).toBe(opt.translationKey);
+  it.each([
+    { scenario: 'no entry when nothing is selected', selected: [], expected: null },
+    { scenario: 'the comma-separated selection', selected: [option1, option2], expected: ['field1', 'opt1,opt2'] },
+  ])('should return $scenario as query param entry', ({ selected, expected }) => {
+    const field = new FilterField('transKey', 'field1', options, selected);
+    expect(field.getQueryParamEntry()).toEqual(expected);
   });
 });

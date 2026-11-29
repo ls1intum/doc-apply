@@ -19,6 +19,8 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -60,25 +62,24 @@ class EmailServiceTest {
         baseEmail = Email.builder().to(user("to@test.local")).emailType(EmailType.APPLICATION_SENT).researchGroup(new ResearchGroup());
     }
 
-    @Test
-    void send_resolvesContentFromTemplateService_whenNoCustomBodyOrSubject() {
+    @ParameterizedTest(name = "should render {0} with notification settings link = {1}")
+    @CsvSource({ "APPLICATION_SENT, true", "RESEARCH_GROUP_APPROVED, false" })
+    void shouldRenderResolvedTemplateWhenNoCustomBodyOrSubjectIsSet(EmailType emailType, boolean userConfigurable) {
         ReflectionTestUtils.setField(emailService, "emailEnabled", false);
-        EmailContent content = new EmailContent("Hello", "<p>body</p>");
-        when(
-            emailTemplateService.resolveContent(any(ResearchGroup.class), eq(EmailType.APPLICATION_SENT), eq(Language.ENGLISH))
-        ).thenReturn(content);
-        when(templateProcessingService.renderSubject(eq("Hello"), any())).thenReturn("rendered-subject");
-        when(templateProcessingService.renderTemplate(eq(Language.ENGLISH), eq("<p>body</p>"), any(), any(), eq(true))).thenReturn(
-            "rendered-body"
+        when(emailTemplateService.resolveContent(any(ResearchGroup.class), eq(emailType), eq(Language.ENGLISH))).thenReturn(
+            new EmailContent("Hello", "<p>body</p>")
         );
+        when(templateProcessingService.renderSubject(eq("Hello"), any())).thenReturn("rendered-subject");
+        when(
+            templateProcessingService.renderTemplate(eq(Language.ENGLISH), eq("<p>body</p>"), any(), any(), eq(userConfigurable))
+        ).thenReturn("rendered-body");
         lenient().when(emailSettingService.canNotify(any(), any())).thenReturn(true);
 
-        Email email = baseEmail.content(new Object()).build();
+        Email email = baseEmail.emailType(emailType).content(new Object()).build();
         ReflectionTestUtils.invokeMethod(emailService, "send", email);
 
-        verify(emailTemplateService).resolveContent(any(ResearchGroup.class), eq(EmailType.APPLICATION_SENT), eq(Language.ENGLISH));
         verify(templateProcessingService).renderSubject(eq("Hello"), any());
-        verify(templateProcessingService).renderTemplate(eq(Language.ENGLISH), eq("<p>body</p>"), any(), any(), eq(true));
+        verify(templateProcessingService).renderTemplate(eq(Language.ENGLISH), eq("<p>body</p>"), any(), any(), eq(userConfigurable));
     }
 
     @Test
@@ -108,22 +109,6 @@ class EmailServiceTest {
         Email email = baseEmail.content(new Object()).build();
 
         assertThatNoException().isThrownBy(() -> ReflectionTestUtils.invokeMethod(emailService, "send", email));
-    }
-
-    @Test
-    void shouldOmitNotificationSettingsLinkWhenEmailTypeIsMandatory() {
-        ReflectionTestUtils.setField(emailService, "emailEnabled", false);
-        when(emailTemplateService.resolveContent(any(), eq(EmailType.RESEARCH_GROUP_APPROVED), any())).thenReturn(
-            new EmailContent("s", "b")
-        );
-        when(templateProcessingService.renderSubject(eq("s"), any())).thenReturn("s");
-        when(templateProcessingService.renderTemplate(eq(Language.ENGLISH), eq("b"), any(), any(), eq(false))).thenReturn("b");
-        lenient().when(emailSettingService.canNotify(any(), any())).thenReturn(true);
-
-        Email email = baseEmail.emailType(EmailType.RESEARCH_GROUP_APPROVED).content(new Object()).build();
-        ReflectionTestUtils.invokeMethod(emailService, "send", email);
-
-        verify(templateProcessingService).renderTemplate(eq(Language.ENGLISH), eq("b"), any(), any(), eq(false));
     }
 
     private static User user(String email) {

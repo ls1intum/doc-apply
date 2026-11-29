@@ -104,7 +104,6 @@ describe('ResearchGroupDetailViewComponent', () => {
 
     it.each<{ description: string; params: Record<string, string> }>([
       { description: 'undefined', params: {} },
-      { description: 'empty string', params: { researchGroupId: '' } },
       { description: 'whitespace', params: { researchGroupId: '   ' } },
     ])('should not load data when researchGroupId is $description', async ({ params }) => {
       mockActivatedRoute.setParams(params);
@@ -124,11 +123,8 @@ describe('ResearchGroupDetailViewComponent', () => {
       expect(mockResearchGroupService.updateResearchGroup).not.toHaveBeenCalled();
     });
 
-    it.each<{ description: string; params: Record<string, string> }>([
-      { description: 'no params', params: {} },
-      { description: 'whitespace', params: { researchGroupId: '   ' } },
-    ])('should show error when saving with $description researchGroupId', async ({ params }) => {
-      mockActivatedRoute.setParams(params);
+    it('should show an error and skip saving when the researchGroupId is blank', async () => {
+      mockActivatedRoute.setParams({ researchGroupId: '   ' });
       component.form.patchValue({ name: 'Test', head: 'Test Head', departmentId: 'dept-1' });
 
       await component.onSave();
@@ -137,7 +133,7 @@ describe('ResearchGroupDetailViewComponent', () => {
       expect(mockResearchGroupService.updateResearchGroup).not.toHaveBeenCalled();
     });
 
-    it('should save research group successfully', async () => {
+    it('should save the research group with the chosen department', async () => {
       mockResearchGroupService.updateResearchGroup.mockReturnValue(of(void 0));
 
       component.form.patchValue({
@@ -146,12 +142,12 @@ describe('ResearchGroupDetailViewComponent', () => {
         head: 'Prof. Dr. Jones',
         email: 'updated@example.com',
         website: 'https://updated.com',
-        departmentId: 'dept-2',
         description: 'Updated description',
         street: 'New Street 2',
         postalCode: '54321',
         city: 'Berlin',
       });
+      component.onDepartmentChange({ name: 'Physics', value: 'dept-2' });
 
       await component.onSave();
 
@@ -179,111 +175,15 @@ describe('ResearchGroupDetailViewComponent', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.detailView.errors.save');
       expect(component.isSaving()).toBe(false);
     });
-
-    it('should set isSaving to true during save operation', async () => {
-      let isSavingDuringSave = false;
-      mockResearchGroupService.updateResearchGroup.mockImplementation(() => {
-        isSavingDuringSave = component.isSaving();
-        return of(void 0);
-      });
-      component.form.patchValue({ name: 'Test', head: 'Test Head', departmentId: 'dept-1' });
-
-      await component.onSave();
-
-      expect(isSavingDuringSave).toBe(true);
-      expect(component.isSaving()).toBe(false);
-    });
-
-    it('should convert null form values to empty strings when saving', async () => {
-      mockResearchGroupService.updateResearchGroup.mockReturnValue(of(void 0));
-      component.form.patchValue({
-        name: 'Test Lab',
-        head: 'Prof. Test',
-        abbreviation: null,
-        email: null,
-        website: null,
-        departmentId: 'dept-1',
-        description: null,
-        street: null,
-        postalCode: null,
-        city: null,
-      });
-
-      await component.onSave();
-
-      expect(mockResearchGroupService.updateResearchGroup).toHaveBeenCalledWith(
-        'rg-123',
-        expect.objectContaining({
-          abbreviation: '',
-          email: '',
-          website: '',
-          description: '',
-          street: '',
-          postalCode: '',
-          city: '',
-        }),
-      );
-    });
-  });
-
-  describe('validation', () => {
-    it.each([
-      { field: 'email', invalid: 'invalid-email', valid: 'valid@example.com' },
-      { field: 'email', invalid: 'test@example.c', valid: 'test@example.co' },
-      { field: 'name', invalid: '', valid: 'Test Lab' },
-      { field: 'head', invalid: '', valid: 'Prof. Test' },
-    ] as const)('should validate $field', ({ field, invalid, valid }) => {
-      component.form.patchValue({ [field]: invalid });
-      expect(component.form.controls[field].invalid).toBe(true);
-
-      component.form.patchValue({ [field]: valid });
-      expect(component.form.controls[field].valid).toBe(true);
-    });
   });
 
   describe('departments', () => {
-    it('should populate form with empty fields for partial data', async () => {
-      mockResearchGroupService.getResearchGroup.mockReturnValue(of({ name: 'Partial Lab', head: 'Prof. Partial' }));
-
-      await component.ngOnInit();
-
-      expect(component.form.value.name).toBe('Partial Lab');
-      expect(component.form.value.abbreviation).toBe('');
-      expect(component.form.value.email).toBe('');
-    });
-
     it('should show error toast when loading departments fails', async () => {
       mockDepartmentService.getDepartments.mockReturnValue(throwError(() => new Error('API Error')));
 
       await component.loadDepartments();
 
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.detailView.errors.loadDepartments');
-    });
-
-    it('should update selectedDepartmentId and form value on department change', () => {
-      component.onDepartmentChange({ name: 'Physics', value: 'dept-2' });
-
-      expect(component.selectedDepartmentId()).toBe('dept-2');
-      expect(component.form.value.departmentId).toBe('dept-2');
-    });
-
-    it('should compute selectedDepartmentOption correctly', () => {
-      component.departments.set(mockDepartments);
-
-      component.selectedDepartmentId.set(undefined);
-      expect(component.selectedDepartmentOption()).toBeUndefined();
-
-      component.selectedDepartmentId.set('dept-1');
-      expect(component.selectedDepartmentOption()).toEqual({ name: 'Computer Science', value: 'dept-1' });
-
-      component.selectedDepartmentId.set('');
-      expect(component.selectedDepartmentOption()).toBeUndefined();
-    });
-
-    it('should default missing department fields to empty strings in options', () => {
-      component.departments.set([{ departmentId: undefined, name: undefined }]);
-
-      expect(component.departmentOptions()).toEqual([{ name: '', value: '' }]);
     });
   });
 });

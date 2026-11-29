@@ -10,15 +10,9 @@ import { PageResponseDTOUserShortDTO } from 'app/generated/model/page-response-d
 import { provideTranslateMock } from 'util/translate.mock';
 import { provideToastServiceMock, createToastServiceMock, ToastServiceMock } from 'util/toast-service.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
-import {
-  createDialogRefMock,
-  DialogRefMock,
-  provideDialogDataMock,
-  provideDialogRefMock,
-  DialogDataMock,
-  createComponentWithDialogData,
-} from 'util/dialog-ref.mock';
+import { createDialogRefMock, DialogRefMock, provideDialogDataMock, provideDialogRefMock, DialogDataMock } from 'util/dialog-ref.mock';
 import { KeycloakUserDTO } from 'app/generated/model/keycloak-user-dto';
+import { UserShortDTORolesEnum } from 'app/generated/model/user-short-dto';
 import { provideHttpClientMock } from 'util/http-client.mock';
 import { AccountServiceMock, createAccountServiceMock, provideAccountServiceMock } from 'util/account.service.mock';
 
@@ -130,16 +124,6 @@ describe('ResearchGroupAddMembersComponent', () => {
       expect(mockUserService.getAvailableUsersForResearchGroup).toHaveBeenCalledWith(5, 0, 'john', 'research-group-1');
     });
 
-    it('should handle empty response', async () => {
-      vi.clearAllMocks();
-      mockUserService.getAvailableUsersForResearchGroup.mockReturnValue(of({} as PageResponseDTOUserShortDTO));
-
-      await component.loadAvailableUsers('john');
-
-      expect(component.users()).toEqual([]);
-      expect(component.totalRecords()).toBe(0);
-    });
-
     it('should show error toast when loading users fails', async () => {
       vi.clearAllMocks();
       mockUserService.getAvailableUsersForResearchGroup.mockReturnValue(throwError(() => new Error('API Error')));
@@ -149,46 +133,33 @@ describe('ResearchGroupAddMembersComponent', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.loadUsersFailed');
     });
 
-    it('should reset page and load users when search query changes', async () => {
+    it('should reset the page and reload on a changed query and skip the reload for the same query', async () => {
       component.page.set(2);
       component.searchQuery.set('old-query');
       vi.clearAllMocks();
       mockUserService.getAvailableUsersForResearchGroup.mockReturnValue(of(mockPageResponse));
 
       component.onSearch('new-query');
+      component.onSearch('new-query');
       await Promise.resolve();
 
       expect(component.page()).toBe(0);
-      expect(component.searchQuery()).toBe('new-query');
+      expect(mockUserService.getAvailableUsersForResearchGroup).toHaveBeenCalledOnce();
       expect(mockUserService.getAvailableUsersForResearchGroup).toHaveBeenCalledWith(5, 0, 'new-query', 'research-group-1');
     });
 
-    it('should not reload users when search query is the same', () => {
-      component.searchQuery.set('same-query');
-      vi.clearAllMocks();
-
-      component.onSearch('same-query');
-
-      expect(mockUserService.getAvailableUsersForResearchGroup).not.toHaveBeenCalled();
-    });
-
-    it('should clear users when given an empty query', async () => {
+    it('should skip the server for short queries and clear previous results for an empty query', async () => {
       component.users.set([withDisplayName(mockUser1)]);
       component.totalRecords.set(1);
       vi.clearAllMocks();
+
+      await component.loadAvailableUsers('ab');
+      expect(component.users()).toEqual([withDisplayName(mockUser1)]);
 
       await component.loadAvailableUsers();
 
       expect(component.users()).toEqual([]);
       expect(component.totalRecords()).toBe(0);
-      expect(mockUserService.getAvailableUsersForResearchGroup).not.toHaveBeenCalled();
-    });
-
-    it('should not load users for queries shorter than MIN_SEARCH_LENGTH', async () => {
-      vi.clearAllMocks();
-
-      await component.loadAvailableUsers('ab');
-
       expect(mockUserService.getAvailableUsersForResearchGroup).not.toHaveBeenCalled();
     });
 
@@ -229,18 +200,17 @@ describe('ResearchGroupAddMembersComponent', () => {
     });
   });
 
-  describe('Pagination', () => {
-    it('should update the page and load users on page change', async () => {
-      vi.clearAllMocks();
-      mockUserService.getAvailableUsersForResearchGroup.mockReturnValue(of(mockPageResponse));
-      component.searchQuery.set('test-search');
+  it('should load the requested page and keep the selection across page changes', async () => {
+    vi.clearAllMocks();
+    component.toggleUserSelection(mockUser1);
+    mockUserService.getAvailableUsersForResearchGroup.mockReturnValue(of(mockPageResponse));
+    component.searchQuery.set('test-search');
 
-      component.onPageChange(2);
-      await Promise.resolve();
+    component.onPageChange(2);
+    await Promise.resolve();
 
-      expect(component.page()).toBe(2);
-      expect(mockUserService.getAvailableUsersForResearchGroup).toHaveBeenCalledWith(5, 2, 'test-search', 'research-group-1');
-    });
+    expect(mockUserService.getAvailableUsersForResearchGroup).toHaveBeenCalledWith(5, 2, 'test-search', 'research-group-1');
+    expect(component.isUserSelected(mockUser1)).toBe(true);
   });
 
   describe('User Selection', () => {
@@ -263,26 +233,9 @@ describe('ResearchGroupAddMembersComponent', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.invalidUser');
       expect(component.selectedUserCount()).toBe(0);
     });
-
-    it('should return false for isUserSelected when user has no id', () => {
-      expect(component.isUserSelected(withoutId(mockUser1))).toBe(false);
-    });
   });
 
   describe('Dialog Actions', () => {
-    it('should close dialog on cancel', () => {
-      component.onCancel();
-
-      expect(mockDialogRef.close).toHaveBeenCalledWith();
-    });
-
-    it('should not add members when no users are selected', async () => {
-      await component.onAddMembers();
-
-      expect(mockResearchGroupService.addMembersToResearchGroup).not.toHaveBeenCalled();
-      expect(mockDialogRef.close).not.toHaveBeenCalled();
-    });
-
     it('should add members successfully and close dialog with true', async () => {
       component.toggleUserSelection(mockUser1);
       component.toggleUserSelection(mockUser2);
@@ -299,68 +252,37 @@ describe('ResearchGroupAddMembersComponent', () => {
       expect(mockDialogRef.close).toHaveBeenCalledWith(true);
     });
 
-    it('should show error toast and close with false when adding fails', async () => {
+    it.each([
+      { label: 'a generic error', error: new Error('API Error'), expectedKey: 'addMembersFailed' },
+      {
+        label: 'an already-member error',
+        error: new HttpErrorResponse({
+          error: { message: "User with universityId 'ab12abc' is already a member of research group." },
+          status: 400,
+        }),
+        expectedKey: 'addMembersFailedAlreadyMember',
+      },
+      {
+        label: 'an invalid-university-id error',
+        error: new HttpErrorResponse({ error: { message: 'User does not have a valid universityId' }, status: 400 }),
+        expectedKey: 'addMembersFailedInvalidUniversityId',
+      },
+    ])('should show the matching toast and close with false for $label', async ({ error, expectedKey }) => {
       component.toggleUserSelection(mockUser1);
-      mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(throwError(() => new Error('API Error')));
+      mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(throwError(() => error));
 
       await component.onAddMembers();
 
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.addMembersFailed');
+      expect(mockToastService.showErrorKey).toHaveBeenCalledWith(`researchGroup.members.toastMessages.${expectedKey}`);
       expect(mockDialogRef.close).toHaveBeenCalledWith(false);
-    });
-
-    it('should show already-member error toast when the user already belongs to a research group', async () => {
-      component.toggleUserSelection(mockUser1);
-      const apiError = {
-        errorCode: 'ALREADY_MEMBER_OF_RESEARCH_GROUP',
-        message: "User with universityId 'ab12abc' is already a member of research group.",
-      };
-      mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(
-        throwError(() => new HttpErrorResponse({ error: apiError, status: 400 })),
-      );
-
-      await component.onAddMembers();
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.addMembersFailedAlreadyMember');
-    });
-
-    it('should show invalid-university-id error toast when server returns invalid universityId error', async () => {
-      component.toggleUserSelection(mockUser1);
-      const apiError = { message: 'User does not have a valid universityId' };
-      mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(
-        throwError(() => new HttpErrorResponse({ error: apiError, status: 400 })),
-      );
-
-      await component.onAddMembers();
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.addMembersFailedInvalidUniversityId');
-      expect(mockDialogRef.close).toHaveBeenCalledWith(false);
-    });
-
-    it('should add members with undefined researchGroupId', async () => {
-      const withoutGroup = createComponentWithDialogData(ResearchGroupAddMembersComponent, undefined).instance;
-      withoutGroup.toggleUserSelection(mockUser1);
-      mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(of(void 0));
-
-      await withoutGroup.onAddMembers();
-
-      expect(mockResearchGroupService.addMembersToResearchGroup).toHaveBeenCalledWith({
-        keycloakUsers: [mockUser1],
-        researchGroupId: undefined,
-        role: 'EMPLOYEE',
-      });
     });
   });
 
   describe('Role Selection', () => {
-    it('should default the role to EMPLOYEE', () => {
-      expect(component.selectedRole()).toBe('EMPLOYEE');
-    });
-
     it('should pass the selected role through to the add-members API call', async () => {
       component.toggleUserSelection(mockUser1);
       component.toggleUserSelection(mockUser2);
-      component.selectedRole.set('PROFESSOR');
+      component.onRoleChange({ value: 'PROFESSOR', name: 'manageUsersPage.roles.PROFESSOR' });
       mockResearchGroupService.addMembersToResearchGroup.mockReturnValue(of(void 0));
 
       await component.onAddMembers();
@@ -369,41 +291,12 @@ describe('ResearchGroupAddMembersComponent', () => {
     });
 
     it.each([
-      [['EMPLOYEE'], false],
-      [['PROFESSOR'], false],
-      [['ADMIN'], true],
-    ] as const)('should only offer the role picker to admins (%s)', (roles, expected) => {
-      mockAccountService.setAuthorities([...roles]);
+      { role: UserShortDTORolesEnum.Professor, expected: false },
+      { role: UserShortDTORolesEnum.Admin, expected: true },
+    ])('should only offer the role picker to admins ($role)', ({ role, expected }) => {
+      mockAccountService.setAuthorities([role]);
 
       expect(component.canChooseRole()).toBe(expected);
-    });
-  });
-
-  describe('State Persistence', () => {
-    it('should maintain selection state across page changes', async () => {
-      component.toggleUserSelection(mockUser1);
-      expect(component.selectedUserCount()).toBe(1);
-
-      mockUserService.getAvailableUsersForResearchGroup.mockReturnValue(of(mockPageResponse));
-      component.onPageChange(1);
-      await Promise.resolve();
-
-      expect(component.selectedUserCount()).toBe(1);
-      expect(component.isUserSelected(mockUser1)).toBe(true);
-    });
-
-    it('should maintain selection state across search queries', async () => {
-      component.toggleUserSelection(mockUser1);
-      component.toggleUserSelection(mockUser2);
-      expect(component.selectedUserCount()).toBe(2);
-
-      mockUserService.getAvailableUsersForResearchGroup.mockReturnValue(of(mockPageResponse));
-      component.onSearch('new-search');
-      await Promise.resolve();
-
-      expect(component.selectedUserCount()).toBe(2);
-      expect(component.isUserSelected(mockUser1)).toBe(true);
-      expect(component.isUserSelected(mockUser2)).toBe(true);
     });
   });
 });

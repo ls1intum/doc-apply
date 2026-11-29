@@ -1,30 +1,30 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeEach, describe, it, expect, vi, Mocked } from 'vitest';
-import { of, throwError, EMPTY } from 'rxjs';
-import { Router } from '@angular/router';
-import { signal } from '@angular/core';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { of, throwError } from 'rxjs';
 
 import { MyPositionsPageComponent } from 'app/job/my-positions/my-positions-page.component';
-import { AccountService } from 'app/core/auth/account.service';
 import { CreatedJobDTO, CreatedJobDTOStateEnum } from 'app/generated/model/created-job-dto';
 import { PageCreatedJobDTO } from 'app/generated/model/page-created-job-dto';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { provideTranslateMock } from 'util/translate.mock';
 import { createJobResourceApiMock, JobResourceApiMock, provideJobResourceApiMock } from 'util/job-resource-api.service.mock';
-import { createToastServiceMock, provideToastServiceMock } from '../../../util/toast-service.mock';
+import { createToastServiceMock, provideToastServiceMock, ToastServiceMock } from 'util/toast-service.mock';
+import { AccountServiceMock, createAccountServiceMock, provideAccountServiceMock } from 'util/account.service.mock';
+import { createRouterMock, provideRouterMock, RouterMock } from 'util/router.mock';
+import { createResearchGroupResourceApiMock, provideResearchGroupResourceApiMock } from 'util/research-group-resource-api.service.mock';
 
 type MyPositionsPageComponentInternals = {
   loadJobs(): Promise<void>;
-  mapTranslationKeysToEnumValues(translationKeys: string[]): string[];
 };
 
 describe('MyPositionsPageComponent', () => {
   let fixture: ComponentFixture<MyPositionsPageComponent>;
   let component: MyPositionsPageComponent;
-  let accountService: Mocked<AccountService>;
-  let router: Mocked<Router>;
+  let internals: MyPositionsPageComponentInternals;
+  let accountService: AccountServiceMock;
+  let router: RouterMock;
   let mockJobApi: JobResourceApiMock;
-  let mockToastService: ReturnType<typeof createToastServiceMock>;
+  let mockToastService: ToastServiceMock;
 
   beforeEach(async () => {
     mockJobApi = createJobResourceApiMock();
@@ -36,22 +36,20 @@ describe('MyPositionsPageComponent', () => {
     );
     mockJobApi.deleteJob.mockReturnValue(of({}));
     mockJobApi.changeJobState.mockReturnValue(of({}));
+    const researchGroupApi = createResearchGroupResourceApiMock();
+    researchGroupApi.getResearchGroupProfessors.mockReturnValue(of([]));
 
     mockToastService = createToastServiceMock();
-
-    accountService = {
-      loadedUser: vi.fn().mockReturnValue({ id: 'u1', name: 'User' }),
-      activeResearchGroupId: signal<string | undefined>(undefined),
-    } as unknown as Mocked<AccountService>;
-
-    router = { navigate: vi.fn(), events: EMPTY } as unknown as Mocked<Router>;
+    accountService = createAccountServiceMock();
+    router = createRouterMock();
 
     await TestBed.configureTestingModule({
       imports: [MyPositionsPageComponent],
       providers: [
         provideJobResourceApiMock(mockJobApi),
-        { provide: AccountService, useValue: accountService },
-        { provide: Router, useValue: router },
+        provideResearchGroupResourceApiMock(researchGroupApi),
+        provideAccountServiceMock(accountService),
+        provideRouterMock(router),
         provideToastServiceMock(mockToastService),
         provideFontAwesomeTesting(),
         provideTranslateMock(),
@@ -60,6 +58,7 @@ describe('MyPositionsPageComponent', () => {
 
     fixture = TestBed.createComponent(MyPositionsPageComponent);
     component = fixture.componentInstance;
+    internals = component as unknown as MyPositionsPageComponentInternals;
     fixture.detectChanges();
   });
 
@@ -67,82 +66,36 @@ describe('MyPositionsPageComponent', () => {
     vi.restoreAllMocks();
   });
 
-  describe('Navigation', () => {
-    it.each([
-      ['onCreateJob', () => component.onCreateJob(), ['/job/create']],
-      ['onEditJob', () => component.onEditJob('123'), ['/job/edit/123']],
-      ['onViewJob', () => component.onViewJob('321'), ['/job/detail/321']],
-    ])('%s -> navigate to %j', (_name, call, expected) => {
-      call();
-      expect(router.navigate).toHaveBeenCalledWith(expected);
-    });
-
-    it.each([
-      ['onEditJob', () => component.onEditJob('')],
-      ['onViewJob', () => component.onViewJob('')],
-    ])('%s should log error when id is empty', (_name, call) => {
-      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      call();
-      expect(spy).toHaveBeenCalledOnce();
-    });
-  });
-
   describe('Search and Filters', () => {
-    it('should reload on new search query and reset page', () => {
-      const loadSpy = vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
-      component.searchQuery.set('old');
-      component.page.set(2);
-      component.onSearchEmit('new');
-      expect(component.page()).toBe(0);
-      expect(component.searchQuery()).toBe('new');
-      expect(loadSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should not reload when query is same after trim/normalize', () => {
-      const loadSpy = vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
+    it.each([
+      { input: ' new   query ', expectedQuery: 'new query', expectedCalls: 1, expectedPage: 0 },
+      { input: '  same   query ', expectedQuery: 'same query', expectedCalls: 0, expectedPage: 2 },
+    ])('should reload jobs $expectedCalls time(s) when searching for "$input"', ({ input, expectedQuery, expectedCalls, expectedPage }) => {
+      const loadSpy = vi.spyOn(internals, 'loadJobs').mockResolvedValue(undefined);
       component.searchQuery.set('same query');
-      component.onSearchEmit('  same   query ');
-      expect(loadSpy).not.toHaveBeenCalled();
+      component.page.set(2);
+
+      component.onSearchEmit(input);
+
+      expect(component.searchQuery()).toBe(expectedQuery);
+      expect(component.page()).toBe(expectedPage);
+      expect(loadSpy).toHaveBeenCalledTimes(expectedCalls);
     });
 
-    it('should trim and normalize whitespace in search query', () => {
-      vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
-      component.onSearchEmit(' test multiple spaces here ');
-      expect(component.searchQuery()).toBe('test multiple spaces here');
-    });
-
-    it('should handle status filter and ignore non-status filters', () => {
-      const loadSpy = vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
+    it('should map status labels to states and ignore unknown filters', () => {
+      const loadSpy = vi.spyOn(internals, 'loadJobs').mockResolvedValue(undefined);
       component.onFilterEmit({ filterId: 'status', selectedValues: ['jobState.draft'] });
-      expect(component.selectedStatusFilters()).toContain(CreatedJobDTOStateEnum.Draft);
+      expect(component.selectedStatusFilters()).toEqual([CreatedJobDTOStateEnum.Draft]);
       expect(loadSpy).toHaveBeenCalledOnce();
 
       loadSpy.mockClear();
-      component.selectedStatusFilters.set([]);
       component.onFilterEmit({ filterId: 'subjectArea', selectedValues: ['CS'] });
-      expect(component.selectedStatusFilters()).toEqual([]);
+      expect(component.selectedStatusFilters()).toEqual([CreatedJobDTOStateEnum.Draft]);
       expect(loadSpy).not.toHaveBeenCalled();
     });
 
-    it('should fall back to original key in mapTranslationKeysToEnumValues', () => {
-      const result = (component as unknown as MyPositionsPageComponentInternals).mapTranslationKeysToEnumValues(['unknownKey']);
-      expect(result).toEqual(['unknownKey']);
-    });
-  });
-
-  describe('Sorting and Pagination', () => {
-    it('should sort and reset page', () => {
-      const loadSpy = vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
-      component.page.set(3);
-      component.loadOnSortEmit({ field: 'title', direction: 'ASC' });
-      expect(component.sortBy()).toBe('title');
-      expect(component.sortDirection()).toBe('ASC');
-      expect(component.page()).toBe(0);
-      expect(loadSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should compute page from first/rows on table emit', () => {
-      const loadSpy = vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
+    it('should derive the page from the table offset and reload jobs', () => {
+      const loadSpy = vi.spyOn(internals, 'loadJobs').mockResolvedValue(undefined);
       component.loadOnTableEmit({ first: 20, rows: 10 });
       expect(component.page()).toBe(2);
       expect(component.pageSize()).toBe(10);
@@ -151,45 +104,14 @@ describe('MyPositionsPageComponent', () => {
   });
 
   describe('Load Jobs', () => {
-    it('should load jobs and set state', async () => {
-      await (component as unknown as MyPositionsPageComponentInternals).loadJobs();
-      expect(mockJobApi.getJobsForCurrentResearchGroup).toHaveBeenCalledTimes(2);
-      expect(component.jobs().length).toBe(1);
-      expect(component.totalRecords()).toBe(1);
-    });
-
-    it('should toast error when API fails', async () => {
-      mockJobApi.getJobsForCurrentResearchGroup.mockReturnValueOnce(throwError(() => new Error('fail')));
-      await (component as unknown as MyPositionsPageComponentInternals).loadJobs();
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('myPositionsPage.errors.loadJobs');
-    });
-
-    it.each([
-      ['userId is empty', () => vi.spyOn(accountService, 'loadedUser').mockReturnValue({ id: '', email: '', name: '' })],
-      ['loadedUser is undefined', () => vi.spyOn(accountService, 'loadedUser').mockReturnValue(undefined)],
-    ])('should not call API when %s', async (_label, setup) => {
-      setup();
-      const spy = vi.spyOn(mockJobApi, 'getJobsForCurrentResearchGroup');
-      spy.mockClear();
-      await (component as unknown as MyPositionsPageComponentInternals).loadJobs();
-      expect(spy).not.toHaveBeenCalled();
-    });
-
-    it('should default jobs/totalRecords to empty when API returns undefined fields', async () => {
-      mockJobApi.getJobsForCurrentResearchGroup.mockReturnValueOnce(
-        of<PageCreatedJobDTO>({ content: undefined, totalElements: undefined }),
-      );
-      await (component as unknown as MyPositionsPageComponentInternals).loadJobs();
-      expect(component.jobs()).toEqual([]);
-      expect(component.totalRecords()).toBe(0);
-    });
-
-    it('should send filters/search/sort to API', async () => {
+    it('should request jobs with the current filters, sort and search and show them', async () => {
       component.selectedStatusFilters.set([CreatedJobDTOStateEnum.Published]);
-      const spy = vi.spyOn(mockJobApi, 'getJobsForCurrentResearchGroup');
-      spy.mockReturnValue(of({ content: [], totalElements: 0 } as PageCreatedJobDTO));
-      await (component as unknown as MyPositionsPageComponentInternals).loadJobs();
-      expect(spy).toHaveBeenCalledWith(
+      mockJobApi.getJobsForCurrentResearchGroup.mockClear();
+
+      await internals.loadJobs();
+
+      expect(mockJobApi.getJobsForCurrentResearchGroup).toHaveBeenCalledOnce();
+      expect(mockJobApi.getJobsForCurrentResearchGroup).toHaveBeenCalledWith(
         component.pageSize(),
         component.page(),
         [CreatedJobDTOStateEnum.Published],
@@ -198,42 +120,47 @@ describe('MyPositionsPageComponent', () => {
         component.sortDirection(),
         component.searchQuery(),
       );
+      expect(component.jobs().length).toBe(1);
+      expect(component.totalRecords()).toBe(1);
+    });
+
+    it('should show an error toast when loading jobs fails', async () => {
+      mockJobApi.getJobsForCurrentResearchGroup.mockReturnValueOnce(throwError(() => new Error('fail')));
+      await internals.loadJobs();
+      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('myPositionsPage.errors.loadJobs');
+    });
+
+    it('should not request jobs when no user is loaded', async () => {
+      accountService.user.set(undefined);
+      mockJobApi.getJobsForCurrentResearchGroup.mockClear();
+      await internals.loadJobs();
+      expect(mockJobApi.getJobsForCurrentResearchGroup).not.toHaveBeenCalled();
     });
   });
 
   describe('Job Actions', () => {
-    it('should delete job successfully and reload', async () => {
-      const loadSpy = vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
+    it('should delete a job and reload the list', async () => {
+      const loadSpy = vi.spyOn(internals, 'loadJobs').mockResolvedValue(undefined);
       await component.onDeleteJob('1');
       expect(mockJobApi.deleteJob).toHaveBeenCalledWith('1');
-      expect(mockToastService.showSuccessKey).toHaveBeenCalledOnce();
+      expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('myPositionsPage.toastMessages.deleteJobSuccess');
       expect(loadSpy).toHaveBeenCalledOnce();
     });
 
-    it('should toast error on delete failure', async () => {
-      vi.spyOn(mockJobApi, 'deleteJob').mockReturnValueOnce(throwError(() => new Error('delete failed')));
-      await component.onDeleteJob('1');
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith(
-        'myPositionsPage.toastMessages.deleteJobFailed',
-        expect.objectContaining({ detail: expect.stringContaining('delete failed') }),
-      );
-    });
-
-    it('should close job successfully and reload', async () => {
-      const loadSpy = vi.spyOn(component as unknown as MyPositionsPageComponentInternals, 'loadJobs').mockResolvedValue(undefined);
+    it('should close a job and reload the list', async () => {
+      const loadSpy = vi.spyOn(internals, 'loadJobs').mockResolvedValue(undefined);
       await component.onCloseJob('1');
       expect(mockJobApi.changeJobState).toHaveBeenCalledWith('1', CreatedJobDTOStateEnum.Closed);
-      expect(mockToastService.showSuccessKey).toHaveBeenCalledOnce();
+      expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('myPositionsPage.toastMessages.closeJobSuccess');
       expect(loadSpy).toHaveBeenCalledOnce();
     });
 
-    it('should toast error on close failure', async () => {
-      vi.spyOn(mockJobApi, 'changeJobState').mockReturnValueOnce(throwError(() => new Error('close fail')));
-      await component.onCloseJob('1');
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith(
-        'myPositionsPage.toastMessages.closeJobFailed',
-        expect.objectContaining({ detail: expect.stringContaining('close fail') }),
-      );
+    it('should show an error toast when deleting fails', async () => {
+      mockJobApi.deleteJob.mockReturnValueOnce(throwError(() => new Error('delete failed')));
+      await component.onDeleteJob('1');
+      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('myPositionsPage.toastMessages.deleteJobFailed', {
+        detail: 'delete failed',
+      });
     });
   });
 
@@ -245,20 +172,26 @@ describe('MyPositionsPageComponent', () => {
       ['onConfirmClose', 'onCloseJob', () => component.onConfirmClose(), true],
     ];
 
-    it.each(confirmRows)('%s should skip when currentJobId empty/undefined', async (_name, target, call, isAsync) => {
-      const spy = vi.spyOn(component, target).mockImplementation(() => (isAsync ? Promise.resolve() : undefined));
-      component.currentJobId.set(undefined);
-      const result = call();
-      if (isAsync) await result;
-      expect(spy).not.toHaveBeenCalled();
-    });
-
-    it.each(confirmRows)('%s should invoke %s with currentJobId', async (_name, target, call, isAsync) => {
+    it.each(confirmRows)('should make %s invoke %s with the current job id', async (_name, target, call, isAsync) => {
       const spy = vi.spyOn(component, target).mockImplementation(() => (isAsync ? Promise.resolve() : undefined));
       component.currentJobId.set('job-x');
-      const result = call();
-      if (isAsync) await result;
+      await call();
       expect(spy).toHaveBeenCalledWith('job-x');
+    });
+
+    it('should skip every confirm action when no job is selected', async () => {
+      const editSpy = vi.spyOn(component, 'onEditJob').mockImplementation(() => undefined);
+      const deleteSpy = vi.spyOn(component, 'onDeleteJob').mockResolvedValue(undefined);
+      const closeSpy = vi.spyOn(component, 'onCloseJob').mockResolvedValue(undefined);
+      component.currentJobId.set(undefined);
+
+      component.onConfirmEdit();
+      await component.onConfirmDelete();
+      await component.onConfirmClose();
+
+      expect(editSpy).not.toHaveBeenCalled();
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(closeSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -266,38 +199,32 @@ describe('MyPositionsPageComponent', () => {
     it.each([
       [CreatedJobDTOStateEnum.Draft, ['button.edit', 'button.delete']],
       [CreatedJobDTOStateEnum.Published, ['button.edit', 'button.close']],
-    ])('builds menu labels for %s', (state, labels) => {
+      [CreatedJobDTOStateEnum.Closed, []],
+    ])('should build the menu labels for %s jobs', (state, labels) => {
       component.jobs.set([{ jobId: 'jx', state, title: 'X' } as CreatedJobDTO]);
       expect((component.jobMenuItems().get('jx') ?? []).map(i => i.label)).toEqual(labels);
     });
 
-    it('should omit menu items for closed jobs', () => {
-      component.jobs.set([{ jobId: '3', state: CreatedJobDTOStateEnum.Closed, title: 'Closed' } as CreatedJobDTO]);
-      expect(component.jobMenuItems().get('3') ?? []).toEqual([]);
-    });
+    it('should edit drafts directly and confirm edits, deletes and closes through dialogs', () => {
+      component.jobs.set([
+        { jobId: 'draft', state: CreatedJobDTOStateEnum.Draft, title: 'D' } as CreatedJobDTO,
+        { jobId: 'published', state: CreatedJobDTOStateEnum.Published, title: 'P' } as CreatedJobDTO,
+      ]);
+      const draftItems = component.jobMenuItems().get('draft') ?? [];
+      const publishedItems = component.jobMenuItems().get('published') ?? [];
 
-    it('should invoke edit command for draft jobs', () => {
-      const editSpy = vi.spyOn(component, 'onEditJob');
-      component.jobs.set([{ jobId: '1', state: CreatedJobDTOStateEnum.Draft, title: 'Draft' } as CreatedJobDTO]);
-      component.jobMenuItems().get('1')?.[0].command?.();
-      expect(editSpy).toHaveBeenCalledWith('1');
-    });
+      draftItems[0].command?.();
+      expect(router.navigate).toHaveBeenCalledWith(['/job/edit/draft']);
 
-    it('should set dialog flags via menu commands', () => {
-      // Published edit -> showEditPublishedDialog
-      component.jobs.set([{ jobId: '2', state: CreatedJobDTOStateEnum.Published, title: 'P' } as CreatedJobDTO]);
-      component.jobMenuItems().get('2')?.[0].command?.();
-      expect(component.currentJobId()).toBe('2');
-      expect(component.showEditPublishedDialog()).toBe(true);
-
-      // Draft delete -> showDeleteDialog
-      component.jobs.set([{ jobId: '4', state: CreatedJobDTOStateEnum.Draft, title: 'D' } as CreatedJobDTO]);
-      component.jobMenuItems().get('4')?.[1].command?.();
+      draftItems[1].command?.();
+      expect(component.currentJobId()).toBe('draft');
       expect(component.showDeleteDialog()).toBe(true);
 
-      // Published close -> showCloseDialog
-      component.jobs.set([{ jobId: '5', state: CreatedJobDTOStateEnum.Published, title: 'P' } as CreatedJobDTO]);
-      component.jobMenuItems().get('5')?.[1].command?.();
+      publishedItems[0].command?.();
+      expect(component.currentJobId()).toBe('published');
+      expect(component.showEditPublishedDialog()).toBe(true);
+
+      publishedItems[1].command?.();
       expect(component.showCloseDialog()).toBe(true);
     });
   });

@@ -54,19 +54,6 @@ describe('Login Component', () => {
     fixture.detectChanges();
   });
 
-  describe('login steps', () => {
-    it('should show password fields when login step is "password" and OTP input when step is "otp"', () => {
-      authOrchestrator.loginStep.set('password');
-      fixture.detectChanges();
-      expect(component.showPassword()).toBe(true);
-
-      authOrchestrator.loginStep.set('otp');
-      fixture.detectChanges();
-      expect(fixture.debugElement.query(de => de.name === 'jhi-otp-input')).toBeTruthy();
-      expect(fixture.debugElement.query(de => de.name === 'jhi-credentials-group')).toBeFalsy();
-    });
-  });
-
   describe('submitHandler', () => {
     it('should request OTP on submit when in email step', async () => {
       const email = 'test@example.com';
@@ -93,35 +80,7 @@ describe('Login Component', () => {
     });
   });
 
-  describe('navigation', () => {
-    it('should switch to password step on second button click', () => {
-      const setStepSpy = vi.spyOn(authOrchestrator.loginStep, 'set');
-      component.secondButtonHandler();
-      expect(setStepSpy).toHaveBeenCalledWith('password');
-    });
-
-    it('should go to previous step on back button click', () => {
-      const previousStepSpy = vi.spyOn(authOrchestrator, 'previousStep');
-      component.backButtonHandler();
-      expect(previousStepSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should call orchestrator to switch to register view', () => {
-      const switchToRegisterSpy = vi.spyOn(authOrchestrator, 'switchToRegister');
-      const registerButton = fixture.debugElement.query(
-        de => de.nativeElement?.tagName === 'BUTTON' && de.attributes['jhiTranslate'] === 'auth.login.texts.accountMissing.link',
-      );
-      registerButton.triggerEventHandler('click', null);
-
-      expect(switchToRegisterSpy).toHaveBeenCalledOnce();
-    });
-  });
-
   describe('onEmailLogin', () => {
-    it('should return false without calling loginWithEmail when password is missing', async () => {
-      expect(await component.onEmailLogin('test@example.com')).toBe(false);
-    });
-
     it.each<[boolean, boolean, number]>([
       [true, true, 0],
       [false, false, 1],

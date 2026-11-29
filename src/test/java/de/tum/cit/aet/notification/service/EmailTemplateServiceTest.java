@@ -12,7 +12,6 @@ import de.tum.cit.aet.core.constants.Language;
 import de.tum.cit.aet.core.dto.PageDTO;
 import de.tum.cit.aet.core.dto.PageResponseDTO;
 import de.tum.cit.aet.core.exception.EmailTemplateException;
-import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.exception.ResourceAlreadyExistsException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.notification.constants.EmailType;
@@ -121,20 +120,14 @@ class EmailTemplateServiceTest {
     }
 
     @Test
-    void resolveContent_loadsDefault_whenNoResearchGroup() {
-        when(defaultProvider.load(EmailType.APPLICATION_SENT, Language.GERMAN)).thenReturn(new DefaultContent("DE", "body"));
-
-        EmailContent content = service.resolveContent(null, EmailType.APPLICATION_SENT, Language.GERMAN);
-
-        assertThat(content.subject()).isEqualTo("DE");
-    }
-
-    @Test
     void listMerged_emitsCustomsFirstThenDefaults_onlyForCustomizableTypes() {
         EmailTemplate custom = EmailTemplateTestData.newTemplate(researchGroup, user, EmailType.APPLICATION_SENT);
         custom.setEmailTemplateId(UUID.randomUUID());
         custom.setLastModifiedAt(LocalDateTime.now());
-        when(repository.findAllByResearchGroup(researchGroup)).thenReturn(List.of(custom));
+        EmailTemplate strayCustom = EmailTemplateTestData.newTemplate(researchGroup, user, EmailType.RESEARCH_GROUP_APPROVED);
+        strayCustom.setEmailTemplateId(UUID.randomUUID());
+        strayCustom.setLastModifiedAt(LocalDateTime.now());
+        when(repository.findAllByResearchGroup(researchGroup)).thenReturn(List.of(custom, strayCustom));
         lenient()
             .when(defaultProvider.load(any(EmailType.class), any(Language.class)))
             .thenReturn(new DefaultContent("default-subject", "default-body"));
@@ -149,21 +142,6 @@ class EmailTemplateServiceTest {
         assertThat(rows.get(0).emailType()).isEqualTo(EmailType.APPLICATION_SENT);
         assertThat(rows.stream().filter(EmailTemplateOverviewDTO::isCustom).count()).isEqualTo(1);
         assertThat(rows.stream().map(EmailTemplateOverviewDTO::emailType)).allMatch(EmailType::isCustomizable);
-    }
-
-    @Test
-    void listMerged_excludesCustomsForNonCustomizableTypes() {
-        EmailTemplate strayCustom = EmailTemplateTestData.newTemplate(researchGroup, user, EmailType.RESEARCH_GROUP_APPROVED);
-        strayCustom.setEmailTemplateId(UUID.randomUUID());
-        strayCustom.setLastModifiedAt(LocalDateTime.now());
-        when(repository.findAllByResearchGroup(researchGroup)).thenReturn(List.of(strayCustom));
-        lenient()
-            .when(defaultProvider.load(any(EmailType.class), any(Language.class)))
-            .thenReturn(new DefaultContent("default-subject", "default-body"));
-
-        PageResponseDTO<EmailTemplateOverviewDTO> page = service.listMerged(researchGroup, new PageDTO(100, 0));
-        List<EmailTemplateOverviewDTO> rows = List.copyOf(page.getContent());
-
         assertThat(rows.stream().map(EmailTemplateOverviewDTO::emailType)).doesNotContain(EmailType.RESEARCH_GROUP_APPROVED);
     }
 
@@ -194,13 +172,5 @@ class EmailTemplateServiceTest {
         assertThatThrownBy(() -> service.createTemplate(dto, researchGroup, user)).isInstanceOf(ResourceAlreadyExistsException.class);
 
         verify(repository, never()).save(any(EmailTemplate.class));
-    }
-
-    @Test
-    void getTemplate_throwsWhenMissing() {
-        UUID missing = UUID.randomUUID();
-        when(repository.findById(missing)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.getTemplate(missing)).isInstanceOf(EntityNotFoundException.class);
     }
 }

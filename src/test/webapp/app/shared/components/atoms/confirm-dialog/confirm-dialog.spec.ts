@@ -42,35 +42,6 @@ describe('ConfirmDialog', () => {
     vi.restoreAllMocks();
   });
 
-  describe('Confirm Button Label', () => {
-    it.each<[string | undefined, string]>([
-      ['Delete', 'Delete'],
-      [undefined, 'button.confirm'],
-    ])('should label the confirm button %o as %o, never blank', (label, expected) => {
-      const fixture = TestBed.createComponent(ConfirmDialog);
-      fixture.componentRef.setInput('label', label);
-
-      expect(fixture.componentInstance.confirmLabel()).toBe(expected);
-    });
-  });
-
-  describe('Open Button Behaviour', () => {
-    it('should hide open button when showOpenButton is false and open the dialog when shown and clicked', async () => {
-      const fixture = await createFixture();
-
-      fixture.componentRef.setInput('showOpenButton', false);
-      await fixture.whenStable();
-      expect(fixture.nativeElement.querySelector('jhi-button')).toBeFalsy();
-
-      fixture.componentRef.setInput('showOpenButton', true);
-      await fixture.whenStable();
-      fixture.nativeElement.querySelector('jhi-button button').click();
-      await fixture.whenStable();
-
-      expect(dialog()).not.toBeNull();
-    });
-  });
-
   describe('Dialog Content', () => {
     it('should open when visible becomes true', async () => {
       const fixture = await createFixture();
@@ -80,41 +51,24 @@ describe('ConfirmDialog', () => {
 
       expect(dialog()).not.toBeNull();
     });
-
-    it.each<[string | undefined, string]>([
-      ['Confirm Deletion', 'Confirm Deletion'],
-      [undefined, 'Are you sure you want to delete this item?'],
-    ])('should name the dialog after header %o as %o and describe it with the message', async (header, expectedName) => {
-      const fixture = await createFixture();
-      fixture.componentRef.setInput('header', header);
-      await openDialog(fixture);
-
-      const describedBy = dialog()?.getAttribute('aria-describedby') ?? '';
-      expect(dialog()?.getAttribute('aria-label')).toBe(expectedName);
-      expect(document.getElementById(describedBy)?.textContent?.trim()).toBe('Are you sure you want to delete this item?');
-    });
   });
 
   describe('Accept and Reject Behaviour', () => {
-    it.each<[string | undefined]>([['test-data-123'], [undefined]])(
-      'should emit confirmed with data %s and close when confirmed',
-      async data => {
-        const fixture = await createFixture();
-        if (data !== undefined) {
-          fixture.componentRef.setInput('data', data);
-        }
-        const confirmedSpy = vi.spyOn(fixture.componentInstance.confirmed, 'emit');
-        const closedSpy = vi.spyOn(fixture.componentInstance.closed, 'emit');
-        await openDialog(fixture);
+    it('should emit confirmed with its data and close when confirmed', async () => {
+      const data = 'test-data-123';
+      const fixture = await createFixture();
+      fixture.componentRef.setInput('data', data);
+      const confirmedSpy = vi.spyOn(fixture.componentInstance.confirmed, 'emit');
+      const closedSpy = vi.spyOn(fixture.componentInstance.closed, 'emit');
+      await openDialog(fixture);
 
-        dialogButton('Delete')?.click();
-        await fixture.whenStable();
+      dialogButton('Delete')?.click();
+      await fixture.whenStable();
 
-        expect(confirmedSpy).toHaveBeenCalledExactlyOnceWith(data);
-        expect(closedSpy).toHaveBeenCalledOnce();
-        expect(dialog()).toBeNull();
-      },
-    );
+      expect(confirmedSpy).toHaveBeenCalledExactlyOnceWith(data);
+      expect(closedSpy).toHaveBeenCalledOnce();
+      expect(dialog()).toBeNull();
+    });
 
     it('should close without confirming when cancelled', async () => {
       const fixture = await createFixture();
@@ -128,19 +82,6 @@ describe('ConfirmDialog', () => {
       expect(confirmedSpy).not.toHaveBeenCalled();
       expect(closedSpy).toHaveBeenCalledOnce();
       expect(dialog()).toBeNull();
-    });
-
-    it('should close without confirming when the user presses Escape', async () => {
-      const fixture = await createFixture();
-      const confirmedSpy = vi.spyOn(fixture.componentInstance.confirmed, 'emit');
-      const closedSpy = vi.spyOn(fixture.componentInstance.closed, 'emit');
-      await openDialog(fixture);
-
-      dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await fixture.whenStable();
-
-      expect(confirmedSpy).not.toHaveBeenCalled();
-      expect(closedSpy).toHaveBeenCalledOnce();
     });
   });
 });

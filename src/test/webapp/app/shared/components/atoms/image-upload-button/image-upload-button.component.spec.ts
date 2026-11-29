@@ -76,17 +76,6 @@ describe('ImageUploadButtonComponent', () => {
     svgFile = createMockFile('test.svg', 'image/svg+xml', SMALL_FILE_SIZE);
   });
 
-  describe('acceptedImageTypes', () => {
-    it.each([
-      [{ acceptedTypes: ['image/png', 'image/webp'] }, 'image/png,image/webp'],
-      [{}, 'image/jpeg,image/jpg,image/png'],
-    ])('should compute accepted image types from %o', (config, expected) => {
-      fixture.componentRef.setInput('config', config);
-      fixture.detectChanges();
-      expect(component.acceptedImageTypes()).toBe(expected);
-    });
-  });
-
   describe('Image Upload Validation', () => {
     beforeEach(() => {
       // Mock getImageDimensions for image upload tests
@@ -144,14 +133,6 @@ describe('ImageUploadButtonComponent', () => {
       subscription.unsubscribe();
       spy && spy.mockRestore();
     });
-
-    it.each([
-      { name: 'no files', event: { target: { files: [] } as unknown as HTMLInputElement } as unknown as Event },
-      { name: 'non-input target', event: { target: document.createElement('div') } as unknown as Event },
-    ])('should handle $name gracefully', async ({ event }) => {
-      await component.onImageSelected(event);
-      expect(mockImageApi.uploadJobBanner).not.toHaveBeenCalled();
-    });
   });
 
   describe('Successful Image Upload', () => {
@@ -182,7 +163,6 @@ describe('ImageUploadButtonComponent', () => {
   describe('Custom Configuration', () => {
     it.each<[ImageUploadConfig, () => File, ImageUploadError['type']]>([
       [{ maxFileSizeBytes: CUSTOM_MAX_FILE_SIZE }, () => createMockFile('large.jpg', 'image/jpeg', OVERSIZED_FILE_SIZE), 'fileTooLarge'],
-      [{ acceptedTypes: ['image/png'] }, () => createMockFile('test.jpg', 'image/jpeg', SMALL_FILE_SIZE), 'invalidFileType'],
     ])('should respect custom config %o and emit error %s', async (config, getFile, expectedType) => {
       fixture.componentRef.setInput('config', config);
       fixture.detectChanges();

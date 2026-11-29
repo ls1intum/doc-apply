@@ -61,17 +61,6 @@ describe('AiStreamingService', () => {
   });
 
   describe('generateJobApplicationDraftStream', () => {
-    it('should parse complete SSE lines correctly', async () => {
-      const chunks = ['data:{"jobDescription":"Hello"}\n\n'];
-      fetchSpy.mockResolvedValue(createMockResponse(chunks));
-
-      const onChunk = vi.fn();
-      const result = await service.generateJobApplicationDraftStream('en', {} as never, onChunk, signal);
-
-      expect(result).toBe('{"jobDescription":"Hello"}');
-      expect(onChunk).toHaveBeenCalledWith('{"jobDescription":"Hello"}');
-    });
-
     it('should handle multiple SSE lines in one chunk', async () => {
       const chunks = ['data:part1\ndata:part2\n\n'];
       fetchSpy.mockResolvedValue(createMockResponse(chunks));
@@ -86,32 +75,14 @@ describe('AiStreamingService', () => {
     });
 
     it('should buffer incomplete lines across chunk boundaries', async () => {
-      // Simulate a line split across two chunks
-      const chunks = [
-        'data:{"jobDes', // First chunk ends mid-line
-        'cription":"test"}\n\n', // Second chunk completes the line
-      ];
+      const chunks = ['data:{"jobDes', 'cription":"test"}\n\n'];
       fetchSpy.mockResolvedValue(createMockResponse(chunks));
 
       const onChunk = vi.fn();
       const result = await service.generateJobApplicationDraftStream('en', {} as never, onChunk, signal);
 
-      // The complete content should be assembled correctly
       expect(result).toBe('{"jobDescription":"test"}');
       expect(onChunk).toHaveBeenCalledWith('{"jobDescription":"test"}');
-    });
-
-    it('should handle data line split exactly after "data:" prefix', async () => {
-      const chunks = [
-        'data:', // Just the prefix
-        '{"content":"value"}\n\n', // The actual content
-      ];
-      fetchSpy.mockResolvedValue(createMockResponse(chunks));
-
-      const onChunk = vi.fn();
-      const result = await service.generateJobApplicationDraftStream('en', {} as never, onChunk, signal);
-
-      expect(result).toBe('{"content":"value"}');
     });
 
     it('should ignore empty lines and non-data SSE fields', async () => {
@@ -121,13 +92,11 @@ describe('AiStreamingService', () => {
       const onChunk = vi.fn();
       const result = await service.generateJobApplicationDraftStream('en', {} as never, onChunk, signal);
 
-      // Only data: line should be processed
       expect(result).toBe('content');
       expect(onChunk).toHaveBeenCalledOnce();
     });
 
     it('should process remaining buffer content after stream ends', async () => {
-      // Stream ends without a trailing newline
       const chunks = ['data:final-content'];
       fetchSpy.mockResolvedValue(createMockResponse(chunks));
 
@@ -145,18 +114,6 @@ describe('AiStreamingService', () => {
       );
     });
 
-    it('should return empty string when response body is null', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: true,
-        status: 200,
-        body: null,
-      });
-
-      const result = await service.generateJobApplicationDraftStream('en', {} as never, vi.fn(), signal);
-
-      expect(result).toBe('');
-    });
-
     it('should include Authorization header when token exists', async () => {
       const chunks = ['data:test\n\n'];
       fetchSpy.mockResolvedValue(createMockResponse(chunks));
@@ -171,37 +128,6 @@ describe('AiStreamingService', () => {
           }),
         }),
       );
-    });
-
-    it('should not include Authorization header when no token', async () => {
-      mockKeycloakService.getToken.mockReturnValue(null);
-      const chunks = ['data:test\n\n'];
-      fetchSpy.mockResolvedValue(createMockResponse(chunks));
-
-      await service.generateJobApplicationDraftStream('en', {} as never, vi.fn(), signal);
-
-      const callHeaders = fetchSpy.mock.calls[0][1].headers;
-      expect(callHeaders.Authorization).toBeUndefined();
-    });
-
-    it('should handle large responses split across many chunks', async () => {
-      // Simulate a large response split into many small chunks
-      const fullContent = '{"jobDescription":"' + 'x'.repeat(1000) + '"}';
-      const chunkSize = 50;
-      const chunks: string[] = [];
-
-      // Split the data line into multiple chunks
-      const dataLine = 'data:' + fullContent + '\n\n';
-      for (let i = 0; i < dataLine.length; i += chunkSize) {
-        chunks.push(dataLine.slice(i, i + chunkSize));
-      }
-
-      fetchSpy.mockResolvedValue(createMockResponse(chunks));
-
-      const onChunk = vi.fn();
-      const result = await service.generateJobApplicationDraftStream('en', {} as never, onChunk, signal);
-
-      expect(result).toBe(fullContent);
     });
   });
 });

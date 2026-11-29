@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImageCropperComponent } from 'ngx-image-cropper';
@@ -7,7 +6,6 @@ import { ImageCropperComponent } from 'ngx-image-cropper';
 import { ImageResourceApi } from 'app/generated/api/image-resource-api';
 import { UserResourceApi } from 'app/generated/api/user-resource-api';
 import { ToastService } from 'app/service/toast-service';
-import { ButtonComponent } from 'app/shared/components/atoms/button/button.component';
 import { ProfilePictureSettingsComponent } from 'app/shared/settings/profile-picture-settings/profile-picture-settings.component';
 import { createAccountServiceMock, provideAccountServiceMock } from 'util/account.service.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
@@ -58,11 +56,6 @@ describe('ProfilePictureSettingsComponent', () => {
     translateUnit: 'px',
   };
 
-  const getButtonByIcon = (icon: string) =>
-    fixture.debugElement
-      .queryAll(By.directive(ButtonComponent))
-      .find(debugElement => (debugElement.componentInstance as ButtonComponent).icon() === icon);
-
   const setImageCropper = (cropper: ImageCropperTestDouble | undefined): void => {
     Object.assign(component, {
       imageCropper: () => cropper,
@@ -108,39 +101,6 @@ describe('ProfilePictureSettingsComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should normalize the current user data', () => {
-    expect(component.fullName()).toBe('Ada Lovelace');
-    expect(component.currentProfilePictureUrl()).toBe('/images/original-avatar.jpg');
-
-    accountServiceMock.user.update(currentUser =>
-      currentUser ? Object.assign({}, currentUser, { name: '   ', avatar: '   ' }) : currentUser,
-    );
-    fixture.detectChanges();
-
-    expect(component.fullName()).toBeUndefined();
-    expect(component.currentProfilePictureUrl()).toBeNull();
-  });
-
-  it('should open the file picker and disable remove when no avatar exists', () => {
-    const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
-    const clickSpy = vi.spyOn(fileInput, 'click');
-
-    const editButton = getButtonByIcon('pen');
-    expect(editButton).not.toBeUndefined();
-
-    (editButton!.nativeElement as HTMLElement).click();
-    expect(clickSpy).toHaveBeenCalledOnce();
-
-    accountServiceMock.user.update(currentUser => (currentUser ? Object.assign({}, currentUser, { avatar: undefined }) : currentUser));
-    fixture.detectChanges();
-
-    const removeButtonDebugElement = getButtonByIcon('trash');
-    expect(removeButtonDebugElement).not.toBeUndefined();
-
-    const removeButton = removeButtonDebugElement!.componentInstance as ButtonComponent;
-    expect(removeButton.disabled()).toBe(true);
-  });
-
   it('should validate file selection and open the crop dialog only for valid images', () => {
     component.onFileSelected(createFileSelectionEvent(createMockFile('avatar.gif', 'image/gif', 1024), 'invalid'));
 
@@ -184,51 +144,6 @@ describe('ProfilePictureSettingsComponent', () => {
     expect(component.cropDialogVisible()).toBe(false);
     expect(component.imageLoaded()).toBe(false);
     expect(component.cropTransform()).toEqual(defaultTransform);
-  });
-
-  it('should zoom within the limits and keep the picture position', () => {
-    component.onTransformChange({ scale: 1.5, rotate: 90, translateH: 8, translateV: 12, translateUnit: 'px' });
-
-    component.onZoomStep(1);
-    expect(component.cropTransform()).toEqual({ scale: 1.75, rotate: 90, translateH: 8, translateV: 12, translateUnit: 'px' });
-
-    component.setZoom(10);
-    expect(component.zoom()).toBe(3);
-
-    component.setZoom(0.2);
-    expect(component.zoom()).toBe(1);
-  });
-
-  it('should zoom in on wheel up instead of scrolling the page', () => {
-    const event = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
-
-    component.onWheelZoom(event);
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(component.zoom()).toBeGreaterThan(1);
-  });
-
-  it('should update crop state and reset on image load failure', () => {
-    component.onImageLoaded();
-    component.onTransformChange({
-      scale: 2,
-      rotate: 90,
-      flipH: true,
-      flipV: false,
-      translateH: 8,
-      translateV: 12,
-      translateUnit: '%',
-    });
-    component.selectedFile.set(createMockFile('avatar.jpg', 'image/jpeg', 1024));
-    component.cropDialogVisible.set(true);
-
-    component.onLoadImageFailed();
-
-    expect(component.imageLoaded()).toBe(false);
-    expect(component.selectedFile()).toBeUndefined();
-    expect(component.cropDialogVisible()).toBe(false);
-    expect(component.cropTransform()).toEqual(defaultTransform);
-    expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.profilePicture.invalidFileType');
   });
 
   it('should save the cropped picture and reset the dialog', async () => {

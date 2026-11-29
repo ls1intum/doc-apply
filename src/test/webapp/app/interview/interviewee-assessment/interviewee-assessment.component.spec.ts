@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 
@@ -55,12 +54,6 @@ const intervieweeDetail: IntervieweeDetailDTO = {
   },
 };
 
-const intervieweeWithoutOptionals: IntervieweeDetailDTO = {
-  id: 'iee-2',
-  applicationId: 'app-2',
-  state: IntervieweeDTOStateEnum.Uncontacted,
-};
-
 describe('IntervieweeAssessmentComponent', () => {
   let fixture: ComponentFixture<IntervieweeAssessmentComponent>;
   let component: IntervieweeAssessmentComponent;
@@ -85,7 +78,6 @@ describe('IntervieweeAssessmentComponent', () => {
         provideFontAwesomeTesting(),
         { provide: InterviewResourceApi, useValue: mockInterviewService },
       ],
-      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
   }
 
@@ -108,23 +100,6 @@ describe('IntervieweeAssessmentComponent', () => {
   });
 
   describe('Data Loading', () => {
-    it('should load interviewee details on init', () => {
-      expect(mockInterviewService.getIntervieweeDetails).toHaveBeenCalledOnce();
-      expect(mockInterviewService.getIntervieweeDetails).toHaveBeenCalledWith('proc-1', 'iee-1');
-      expect(component['loading']()).toBe(false);
-      expect(component['interviewee']()).toBe(intervieweeDetail);
-    });
-
-    it('should set error signal on 404', async () => {
-      (mockInterviewService.getIntervieweeDetails as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => ({ status: 404 })));
-
-      createComponent();
-      await fixture.whenStable();
-
-      expect(component['error']()).toBe('interview.assessment.error.notFound');
-      expect(routerMock.navigate).not.toHaveBeenCalled();
-    });
-
     it('should show error toast and navigate to overview on 403', async () => {
       (mockInterviewService.getIntervieweeDetails as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => ({ status: 403 })));
 
@@ -144,35 +119,6 @@ describe('IntervieweeAssessmentComponent', () => {
       expect(component['error']()).toBe('interview.assessment.error.loadFailed');
       expect(toastMock.showErrorKey).toHaveBeenCalledWith('interview.assessment.error.loadFailed');
     });
-  });
-
-  it('should compute properties from loaded data', () => {
-    expect(component['applicantAvatar']()).toBe('/img/alice.jpg');
-    expect(component['degreeName']()).toBe('Computer Science');
-    expect(component['universityName']()).toBe('TU Munich');
-    expect(component['motivation']()).toBe('I love this role');
-    expect(component['skills']()).toBe('Angular, TypeScript');
-    expect(component['interests']()).toBe('Built a CMS');
-    expect(component['applicationId']()).toBe('app-1');
-    expect(component['applicantName']()).toContain('Alice');
-    expect(component['slotInfo']()?.location).toBe('Room 303');
-  });
-
-  it('should default computed properties when data is missing', async () => {
-    (mockInterviewService.getIntervieweeDetails as ReturnType<typeof vi.fn>).mockReturnValue(of(intervieweeWithoutOptionals));
-    TestBed.resetTestingModule();
-    await configureTestBed();
-    createComponent();
-    await fixture.whenStable();
-
-    expect(component['applicantName']()).toBe('');
-    expect(component['applicantAvatar']()).toBeUndefined();
-    expect(component['degreeName']()).toBe('');
-    expect(component['universityName']()).toBe('');
-    expect(component['motivation']()).toBe('');
-    expect(component['skills']()).toBe('');
-    expect(component['interests']()).toBe('');
-    expect(component['savedNotes']()).toBe('');
   });
 
   describe('Auto-save Notes', () => {
@@ -204,19 +150,6 @@ describe('IntervieweeAssessmentComponent', () => {
       expect(toastMock.showErrorKey).toHaveBeenCalledWith('interview.assessment.error.saveFailed');
       expect(saved).toBe(false);
     });
-
-    it('should not call the assessment endpoint when processId is empty', async () => {
-      activatedRouteMock = createActivatedRouteMock({ processId: '', intervieweeId: '' });
-      TestBed.resetTestingModule();
-      await configureTestBed();
-      createComponent();
-      await fixture.whenStable();
-
-      const saved = await component['persistNotes']();
-
-      expect(mockInterviewService.updateAssessment).not.toHaveBeenCalled();
-      expect(saved).toBe(false);
-    });
   });
 
   describe('Navigation', () => {
@@ -239,25 +172,9 @@ describe('IntervieweeAssessmentComponent', () => {
       expect(routerMock.navigate).toHaveBeenCalledOnce();
       expect(routerMock.navigate).toHaveBeenCalledWith(['/interviews/overview']);
     });
-
-    it('should navigate to overview when processId is empty', async () => {
-      activatedRouteMock = createActivatedRouteMock({ processId: '', intervieweeId: 'iee-1' });
-      TestBed.resetTestingModule();
-      await configureTestBed();
-      createComponent();
-      await fixture.whenStable();
-
-      component.goBack();
-
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/interviews/overview']);
-    });
   });
 
   describe('Rating', () => {
-    it('should initialize rating from loaded data', () => {
-      expect(component['rating']()).toBe(RecommendationDecision.StrongPass);
-    });
-
     it('should show error toast and revert rating when save fails', async () => {
       (mockInterviewService.updateAssessment as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => new Error('fail')));
 

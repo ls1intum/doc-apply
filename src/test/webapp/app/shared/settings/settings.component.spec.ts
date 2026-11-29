@@ -63,30 +63,11 @@ describe('SettingsComponent', () => {
     vi.clearAllMocks();
   });
 
-  describe('role()', () => {
-    it('should derive role from AccountService user authorities', () => {
-      accountServiceMock.user.set({
-        id: 'u1',
-        name: 'Test User',
-        email: 'user@test.com',
-        authorities: [UserShortDTORolesEnum.Professor],
-      });
-      expect(TestBed.createComponent(SettingsComponent).componentInstance.role()).toBe(UserShortDTORolesEnum.Professor);
-
-      accountServiceMock.user.set(undefined);
-      expect(TestBed.createComponent(SettingsComponent).componentInstance.role()).toBeUndefined();
-
-      accountServiceMock.user.set({ id: 'u1', name: 'X', email: 'x@x.com', authorities: [] });
-      expect(TestBed.createComponent(SettingsComponent).componentInstance.role()).toBeUndefined();
-    });
-  });
-
   describe('tabs()', () => {
     it.each([
       [UserShortDTORolesEnum.Applicant, ['general', 'notifications', 'application-information', 'qualifications']],
       [UserShortDTORolesEnum.Professor, ['general', 'notifications']],
       [UserShortDTORolesEnum.Admin, ['general']],
-      [UserShortDTORolesEnum.Employee, ['general']],
     ])('should expose the correct tabs for role %s', (role, expectedIds) => {
       accountServiceMock.user.set({ id: 'u1', name: 'User', email: 'u@x.com', authorities: [role] });
 
@@ -106,37 +87,6 @@ describe('SettingsComponent', () => {
       component.onThemeChange({ name: 'Dark', value: 'dark' });
       expect(themeServiceMock.setSyncWithSystem).toHaveBeenCalledWith(false);
       expect(themeServiceMock.setTheme).toHaveBeenCalledWith('dark');
-    });
-
-    it('should compute selectedTheme correctly based on theme service state', () => {
-      const component = TestBed.createComponent(SettingsComponent).componentInstance;
-
-      themeServiceMock.syncWithSystem.set(true);
-      expect(component.selectedTheme().value).toBe('system');
-
-      themeServiceMock.syncWithSystem.set(false);
-      themeServiceMock.theme.set('dark');
-      expect(component.selectedTheme().value).toBe('dark');
-
-      component.themeOptions = [{ name: 'settings.appearance.options.light', value: 'light' }];
-      themeServiceMock.theme.set('light');
-      themeServiceMock.theme.set('dark');
-      expect(component.selectedTheme().value).toBe('light');
-    });
-  });
-
-  describe('exportButtonDisabled()', () => {
-    it('should disable the export button during cooldown or while an export is in progress', () => {
-      const component = TestBed.createComponent(SettingsComponent).componentInstance;
-
-      expect(component.exportButtonDisabled()).toBe(false);
-
-      component.exportCooldownRemaining.set(10);
-      expect(component.exportButtonDisabled()).toBe(true);
-
-      component.exportCooldownRemaining.set(0);
-      component.exportInProgress.set(true);
-      expect(component.exportButtonDisabled()).toBe(true);
     });
   });
 

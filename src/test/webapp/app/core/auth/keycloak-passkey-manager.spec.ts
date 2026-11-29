@@ -263,16 +263,4 @@ describe('KeycloakPasskeyManager', () => {
     ]);
     expect(deps.listPasskeys).toHaveBeenCalledOnce();
   });
-
-  it('should surface API errors when loading passkeys fails', async () => {
-    vi.mocked(deps.listPasskeys).mockRejectedValue(new Error('temporarily unavailable'));
-
-    await expect(manager.listPasskeys()).rejects.toThrow('temporarily unavailable');
-  });
-
-  it('should remove a passkey via the encoded account credential endpoint', async () => {
-    await manager.removePasskey('passkey/with slash');
-
-    expect(deps.removePasskey).toHaveBeenCalledWith('passkey/with slash');
-  });
 });

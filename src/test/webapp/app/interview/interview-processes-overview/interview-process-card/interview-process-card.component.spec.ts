@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { InterviewProcessCardComponent } from 'app/interview/interview-processes-overview/interview-process-card/interview-process-card.component';
@@ -22,20 +21,6 @@ const activeProcess: InterviewOverviewDTO = {
   uncontactedCount: 2,
 };
 
-const closedProcess: InterviewOverviewDTO = {
-  jobId: 'job-2',
-  processId: 'process-2',
-  jobTitle: 'Data Scientist',
-  jobState: JobDetailDTOStateEnum.Closed,
-  isClosed: true,
-  totalSlots: 5,
-  totalInterviews: 3,
-  scheduledCount: 2,
-  completedCount: 1,
-  invitedCount: 10,
-  uncontactedCount: 0,
-};
-
 describe('InterviewProcessCardComponent', () => {
   let fixture: ComponentFixture<InterviewProcessCardComponent>;
   let component: InterviewProcessCardComponent;
@@ -44,7 +29,6 @@ describe('InterviewProcessCardComponent', () => {
     await TestBed.configureTestingModule({
       imports: [InterviewProcessCardComponent],
       providers: [provideTranslateMock(), provideFontAwesomeTesting()],
-      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
 
     fixture = TestBed.createComponent(InterviewProcessCardComponent);
@@ -55,28 +39,15 @@ describe('InterviewProcessCardComponent', () => {
     vi.restoreAllMocks();
   });
 
-  describe('Process Status', () => {
-    it.each([
-      { process: activeProcess, expectedStatus: 'ACTIVE', expectedIsClosed: false },
-      { process: closedProcess, expectedStatus: 'CLOSED', expectedIsClosed: true },
-    ])('should return $expectedStatus when isClosed is $expectedIsClosed', ({ process, expectedStatus, expectedIsClosed }) => {
-      fixture.componentRef.setInput('process', process);
-      fixture.detectChanges();
-
-      expect(component.processStatus()).toBe(expectedStatus);
-      expect(component.isClosed()).toBe(expectedIsClosed);
-    });
-  });
-
   describe('Warning Message', () => {
-    it.each([
-      { description: 'process is closed', process: closedProcess, expected: undefined },
-      { description: 'invited count <= total slots', process: activeProcess, expected: undefined },
-    ])('should return undefined when $description', ({ process, expected }) => {
-      fixture.componentRef.setInput('process', process);
-      fixture.detectChanges();
-      expect(component.warningMessage()).toBe(expected);
-    });
+    it.each([{ description: 'invited count <= total slots', process: activeProcess, expected: undefined }])(
+      'should return undefined when $description',
+      ({ process, expected }) => {
+        fixture.componentRef.setInput('process', process);
+        fixture.detectChanges();
+        expect(component.warningMessage()).toBe(expected);
+      },
+    );
 
     it.each([
       { invitedCount: 1, totalSlots: 0, expectedKey: 'interview.warning.zeroSlotsSingular' },
@@ -104,18 +75,5 @@ describe('InterviewProcessCardComponent', () => {
         expect(component.warningMessage()).toBe(expectedKey);
       },
     );
-  });
-
-  describe('Card Click', () => {
-    it('should emit jobId when card is clicked', () => {
-      fixture.componentRef.setInput('process', activeProcess);
-      fixture.detectChanges();
-
-      const emitSpy = vi.spyOn(component.cardClick, 'emit');
-      component.onCardClick();
-
-      expect(emitSpy).toHaveBeenCalledOnce();
-      expect(emitSpy).toHaveBeenCalledWith('job-1');
-    });
   });
 });

@@ -40,7 +40,7 @@ describe('ResearchGroupTemplates', () => {
     });
   });
 
-  it('renders custom and default rows from a paged response', async () => {
+  it('should load the first page and render custom and default rows', async () => {
     const rows: EmailTemplateOverviewDTO[] = [
       {
         emailTemplateId: 'id-1',
@@ -85,7 +85,7 @@ describe('ResearchGroupTemplates', () => {
     expect(fixture.componentInstance['tableData']().map(row => row.incomplete)).toEqual([true, false, false]);
   });
 
-  it('shows an error toast when loading fails', async () => {
+  it('should show an error toast when loading fails', async () => {
     api.getTemplates.mockReturnValueOnce(throwError(() => new Error('boom')));
 
     const fixture = TestBed.createComponent(ResearchGroupTemplates);
@@ -95,7 +95,7 @@ describe('ResearchGroupTemplates', () => {
     expect(toast.showError).toHaveBeenCalledOnce();
   });
 
-  it('delete reloads the list', async () => {
+  it('should delete the template and reload the list', async () => {
     api.getTemplates.mockReturnValue(of({ content: [], totalElements: 0 }));
     api.deleteTemplate.mockReturnValue(of(undefined));
 

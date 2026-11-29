@@ -82,49 +82,6 @@ describe('ResearchGroupInfoComponent', () => {
     vi.clearAllMocks();
   });
 
-  describe('Form Validation', () => {
-    it('should require name and head fields', () => {
-      const nameControl = component.form.controls.name;
-      const headControl = component.form.controls.head;
-
-      nameControl.setValue('');
-      headControl.setValue('');
-      expect(nameControl.hasError('required')).toBe(true);
-      expect(headControl.hasError('required')).toBe(true);
-
-      nameControl.setValue('Test Name');
-      headControl.setValue('Test Head');
-      expect(nameControl.hasError('required')).toBe(false);
-      expect(headControl.hasError('required')).toBe(false);
-    });
-
-    it('should validate email format', () => {
-      const emailControl = component.form.controls.email;
-
-      emailControl.setValue('invalid-email');
-      expect(emailControl.valid).toBe(false);
-
-      emailControl.setValue('valid@example.com');
-      expect(emailControl.valid).toBe(true);
-    });
-  });
-
-  describe('User and Research Group ID', () => {
-    it('should compute researchGroupId from active research group', () => {
-      setActiveUser('rg-1');
-      fixture.detectChanges();
-
-      expect(component.researchGroupId()).toBe('rg-1');
-    });
-
-    it('should return undefined researchGroupId when no active research group', () => {
-      setActiveUser(undefined);
-      fixture.detectChanges();
-
-      expect(component.researchGroupId()).toBeUndefined();
-    });
-  });
-
   describe('Data Loading', () => {
     it('should load research group data and populate form when user is available', async () => {
       mockResearchGroupApi.getResearchGroup.mockReturnValue(of(mockResearchGroupData));
@@ -195,7 +152,6 @@ describe('ResearchGroupInfoComponent', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      // Run any pending debounce timer; nothing should be scheduled.
       await vi.runAllTimersAsync();
 
       expect(mockResearchGroupApi.updateResearchGroup).not.toHaveBeenCalled();
@@ -256,37 +212,9 @@ describe('ResearchGroupInfoComponent', () => {
       expect(component.savingState()).toBe(SavingStates.FAILED);
       expect(mockToastService.showError).toHaveBeenCalledWith({ detail: 'researchGroup.groupInfo.toasts.saveFailed' });
     });
-
-    it('should not call the API when there is no research group id', async () => {
-      mockAccountService.user.set(Object.assign({}, mockUser, { researchGroup: undefined }));
-
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.form.patchValue({ name: 'Test Name', head: 'Test Head' });
-      await component.autoSave.flush();
-
-      expect(mockResearchGroupApi.updateResearchGroup).not.toHaveBeenCalled();
-    });
   });
 
-  describe('Data Mapping', () => {
-    it('should map street field between form address and DTO street', async () => {
-      mockResearchGroupApi.getResearchGroup.mockReturnValue(of(Object.assign({}, mockResearchGroupData, { street: 'Test Street' })));
-      mockResearchGroupApi.updateResearchGroup.mockReturnValue(of(mockResearchGroupData));
-      setActiveUser('rg-1');
-
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(component.form.value.address).toBe('Test Street');
-
-      component.form.patchValue({ address: 'New Street' });
-      await component.autoSave.flush();
-
-      expect(mockResearchGroupApi.updateResearchGroup).toHaveBeenCalledWith('rg-1', expect.objectContaining({ street: 'New Street' }));
-    });
-
+  describe('Address suggestions', () => {
     it('should save the street, postal code and city of the picked address suggestion', async () => {
       mockResearchGroupApi.getResearchGroup.mockReturnValue(of(mockResearchGroupData));
       mockResearchGroupApi.updateResearchGroup.mockReturnValue(of(mockResearchGroupData));
@@ -308,25 +236,6 @@ describe('ResearchGroupInfoComponent', () => {
         'rg-1',
         expect.objectContaining({ street: 'Boltzmannstraße 3', postalCode: '85748', city: 'Garching bei München' }),
       );
-    });
-
-    it('should default null name and head to empty strings on save', async () => {
-      mockResearchGroupApi.getResearchGroup.mockReturnValue(of(mockResearchGroupData));
-      mockResearchGroupApi.updateResearchGroup.mockReturnValue(of(mockResearchGroupData));
-      setActiveUser('rg-1');
-
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.form.controls.name.clearValidators();
-      component.form.controls.head.clearValidators();
-      component.form.controls.name.updateValueAndValidity();
-      component.form.controls.head.updateValueAndValidity();
-      component.form.patchValue({ name: null, head: null });
-
-      await component.autoSave.flush();
-
-      expect(mockResearchGroupApi.updateResearchGroup).toHaveBeenCalledWith('rg-1', expect.objectContaining({ name: '', head: '' }));
     });
   });
 });

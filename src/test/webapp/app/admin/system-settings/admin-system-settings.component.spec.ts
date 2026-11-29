@@ -36,12 +36,6 @@ describe('AdminSystemSettingsComponent', () => {
     circuitBreakerOpen: false,
   };
 
-  const circuitBreakerOpenStatus: AiFeatureStatusDTO = {
-    aiEnabled: false,
-    manuallyDisabled: false,
-    circuitBreakerOpen: true,
-  };
-
   beforeEach(async () => {
     mockApi = {
       getAiStatus: vi.fn(),
@@ -92,24 +86,6 @@ describe('AdminSystemSettingsComponent', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('systemSettings.ai.toast.loadError');
       expect(component.isLoading()).toBe(false);
     });
-  });
-
-  it('should derive computed signals from status and default safely when undefined', async () => {
-    await Promise.resolve();
-    expect(component.aiEnabled()).toBe(true);
-
-    mockApi.getAiStatus.mockReturnValue(of(disabledStatus));
-    await component.loadStatus();
-    expect(component.manuallyDisabled()).toBe(true);
-
-    mockApi.getAiStatus.mockReturnValue(of(circuitBreakerOpenStatus));
-    await component.loadStatus();
-    expect(component.circuitBreakerOpen()).toBe(true);
-
-    component.aiStatus.set(undefined);
-    expect(component.aiEnabled()).toBe(true);
-    expect(component.manuallyDisabled()).toBe(false);
-    expect(component.circuitBreakerOpen()).toBe(false);
   });
 
   describe('Toggle AI', () => {

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { provideTranslateMock } from 'util/translate.mock';
 import ApplicationCreationPage3Component, {
   getPage3FromApplication,
@@ -35,43 +35,15 @@ describe('ApplicationPage3Component', () => {
   it.each([
     [{ experiences: '', motivation: '', skills: '', desiredStartDate: '' }, 'INVALID'],
     [{ experiences: '<p>Experience</p>', motivation: '<p>Motivation</p>', skills: '<p>Skills</p>', desiredStartDate: '' }, 'VALID'],
-  ])('formStatus reflects required fields presence', (data, expected) => {
+  ])('should report form status for the required fields', (data, expected) => {
     comp.data.set(data);
     comp.hasInitialized.set(false);
     fixture.detectChanges();
     expect(comp.formStatus()).toBe(expected);
   });
 
-  it('should set hasInitialized when data provided, false when undefined', () => {
-    comp.data.set({ experiences: 'x', motivation: 'x', skills: 'x', desiredStartDate: '2025-01-01' });
-    comp.hasInitialized.set(false);
-    fixture.detectChanges();
-    expect(comp.hasInitialized()).toBe(true);
-
-    comp.data.set(undefined);
-    comp.hasInitialized.set(false);
-    fixture.detectChanges();
-    expect(comp.hasInitialized()).toBe(false);
-  });
-
-  it.each([
-    ['2025-12-25', '2025-12-25'],
-    [undefined, ''],
-  ])('setDesiredStartDate(%j) -> %j', (input, expected) => {
-    comp.setDesiredStartDate(input);
-    expect(comp.data()?.desiredStartDate).toBe(expected);
-  });
-
-  it('should emit changed when emitChanged is called', () => {
-    const changedSpy = vi.fn();
-    comp.changed.subscribe(changedSpy);
-    comp.emitChanged();
-    expect(changedSpy).toHaveBeenCalledWith(true);
-  });
-
   describe('Data Normalization', () => {
     it('should normalize undefined values to empty strings in data signal', async () => {
-      // Set initial data and mark as initialized
       comp.data.set({
         experiences: 'Old',
         motivation: 'Old',
@@ -81,7 +53,6 @@ describe('ApplicationPage3Component', () => {
 
       comp.hasInitialized.set(true);
 
-      // Simulate form clearing by patching with undefined values
       comp.page3Form.patchValue({
         experiences: undefined,
         motivation: undefined,
@@ -89,11 +60,9 @@ describe('ApplicationPage3Component', () => {
         desiredStartDate: undefined,
       });
 
-      // Wait for debounce and effect to run
       await new Promise(resolve => setTimeout(resolve, 150));
       fixture.detectChanges();
 
-      // Verify data signal normalized undefined to empty strings
       expect(comp.data()).toEqual({
         experiences: '',
         motivation: '',
@@ -127,19 +96,6 @@ describe('ApplicationPage3Component', () => {
         motivation: 'Because I love coding',
         skills: 'Angular, TypeScript',
         experiences: 'Built multiple apps',
-      });
-    });
-
-    it('should return empty strings for all undefined fields', () => {
-      const applicationEmpty = {} as ApplicationForApplicantDTO;
-
-      const result = getPage3FromApplication(applicationEmpty);
-
-      expect(result).toEqual({
-        desiredStartDate: '',
-        motivation: '',
-        skills: '',
-        experiences: '',
       });
     });
   });

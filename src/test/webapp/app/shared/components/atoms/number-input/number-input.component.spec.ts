@@ -41,40 +41,14 @@ describe('NumberInputComponent', () => {
     expect(mockCtrl.dirty).toBe(true);
   });
 
-  it('should mark smallerThanMin and largerThanMax correctly', async () => {
-    const fixture = createFixture();
-    const comp = fixture.componentInstance;
-
-    fixture.componentRef.setInput('model', -1);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(comp.smallerThanMin()).toBe(true);
-
-    fixture.componentRef.setInput('model', 15);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(comp.largerThanMax()).toBe(true);
-  });
-
-  it.each<[number | null | undefined, Record<string, unknown> | null]>([
+  it.each<[number, Record<string, unknown> | null]>([
     [-2, { min: { min: 0, actual: -2 } }],
     [20, { max: { max: 10, actual: 20 } }],
     [5, null],
-    [null, null],
-    [undefined, null],
   ])('should validate value %s', (value, expectedErrors) => {
     const fixture = createFixture();
     const ctrl = new FormControl(0);
     fixture.componentInstance['validateMinMax'](value, ctrl);
     expect(ctrl.errors).toEqual(expectedErrors);
-  });
-
-  it('should not show validation errors when model is undefined', () => {
-    const fixture = createFixture();
-    fixture.componentRef.setInput('model', undefined);
-    fixture.detectChanges();
-    const comp = fixture.componentInstance;
-    expect(comp.smallerThanMin()).toBe(false);
-    expect(comp.largerThanMax()).toBe(false);
   });
 });

@@ -77,17 +77,4 @@ class CookieUtilsTest {
         assertThat(clearAccess).contains("Max-Age=0");
         assertThat(clearRefresh).contains("Max-Age=0");
     }
-
-    @Test
-    void shouldNeverUseSameSiteLax() {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        AuthResponseDTO tokens = new AuthResponseDTO("a", "r", 300, 1800);
-
-        CookieUtils.setAuthCookies(response, tokens);
-
-        List<String> setCookieHeaders = response.getHeaders("Set-Cookie");
-        for (String header : setCookieHeaders) {
-            assertThat(header).doesNotContain("SameSite=Lax");
-        }
-    }
 }

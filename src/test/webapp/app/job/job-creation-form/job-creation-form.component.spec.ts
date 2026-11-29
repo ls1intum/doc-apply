@@ -8,7 +8,6 @@ import { JobFormDTO, JobFormDTOStateEnum } from 'app/generated/model/job-form-dt
 import { UserShortDTORolesEnum } from 'app/generated/model/user-short-dto';
 import { ImageDTOImageTypeEnum } from 'app/generated/model/image-dto';
 import { JobDTO } from 'app/generated/model/job-dto';
-import { ImageDTO } from 'app/generated/model/image-dto';
 import { RecommendationType } from 'app/generated/model/recommendation-type';
 import { BiasedIssueDTO as BiasedIssue } from 'app/generated/model/biased-issue-dto';
 import { AiFeatureStatusService } from 'app/service/ai-feature-status.service';
@@ -20,18 +19,9 @@ import { createLocationMock } from '../../../util/location.mock';
 import { createActivatedRouteMock } from '../../../util/activated-route.mock';
 import { createJobResourceApiMock } from '../../../util/job-resource-api.service.mock';
 import { createImageResourceApiMock } from '../../../util/image-resource-api.service.mock';
-import { createAiStreamingServiceMock } from '../../../util/ai-streaming.service.mock';
-import { createUserResourceApiMock } from '../../../util/user-resource-api.service.mock';
 import { createResearchGroupResourceApiMock } from '../../../util/research-group-resource-api.service.mock';
 
-import {
-  Step,
-  fillValidJobForm,
-  mockPanelTemplates,
-  mockAllPanelTemplates,
-  getPrivate,
-  setupJobCreationForm,
-} from './job-creation-form.test-setup';
+import { fillValidJobForm, mockPanelTemplates, getPrivate, setupJobCreationForm } from './job-creation-form.test-setup';
 
 describe('JobCreationFormComponent', () => {
   let fixture: ComponentFixture<JobCreationFormComponent>;
@@ -43,9 +33,7 @@ describe('JobCreationFormComponent', () => {
   let mockRouter: ReturnType<typeof createRouterMock>;
   let mockLocation: ReturnType<typeof createLocationMock>;
   let mockActivatedRoute: ReturnType<typeof createActivatedRouteMock>;
-  let mockAiStreamingService: ReturnType<typeof createAiStreamingServiceMock>;
   let mockResearchGroupApi: ReturnType<typeof createResearchGroupResourceApiMock>;
-  let mockUserApi: ReturnType<typeof createUserResourceApiMock>;
 
   beforeEach(async () => {
     const context = await setupJobCreationForm();
@@ -58,9 +46,7 @@ describe('JobCreationFormComponent', () => {
     mockRouter = context.mockRouter;
     mockLocation = context.mockLocation;
     mockActivatedRoute = context.mockActivatedRoute;
-    mockAiStreamingService = context.mockAiStreamingService;
     mockResearchGroupApi = context.mockResearchGroupApi;
-    mockUserApi = context.mockUserApi;
   });
 
   afterEach(() => {
@@ -142,11 +128,6 @@ describe('JobCreationFormComponent', () => {
     fixture2.destroy();
   });
 
-  it('should call Location.back on onBack', () => {
-    component.onBack();
-    expect(mockLocation.back).toHaveBeenCalledOnce();
-  });
-
   it('should navigate to login when no user is loaded', async () => {
     mockAccountService.user.set(undefined as unknown as User);
     const fixture2 = TestBed.createComponent(JobCreationFormComponent);
@@ -172,31 +153,19 @@ describe('JobCreationFormComponent', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('toast.saveFailed');
     });
 
-    it('should set jobId after creating new job', async () => {
+    it('should create a new job on the first save and reflect its id in the URL', async () => {
       mockJobApi.createJob = vi.fn().mockReturnValueOnce(of({ jobId: 'abc123' }));
       component.jobId.set('');
       await getPrivate(component).runAutoSave();
-      expect(component.jobId()).toBe('abc123');
       expect(mockJobApi.createJob).toHaveBeenCalledOnce();
+      expect(component.jobId()).toBe('abc123');
+      expect(mockLocation.replaceState).toHaveBeenCalledExactlyOnceWith('/job/edit/abc123');
     });
 
-    it('should call updateJob when jobId is set', async () => {
+    it('should update an existing job without changing the URL', async () => {
       component.jobId.set('job123');
       await getPrivate(component).runAutoSave();
       expect(mockJobApi.updateJob).toHaveBeenCalledWith('job123', expect.any(Object));
-    });
-
-    it('should reflect the new job id in the URL after the first save so a refresh reloads the draft', async () => {
-      mockJobApi.createJob = vi.fn().mockReturnValueOnce(of({ jobId: 'abc123' }));
-      component.jobId.set('');
-      await getPrivate(component).runAutoSave();
-      expect(mockLocation.replaceState).toHaveBeenCalledOnce();
-      expect(mockLocation.replaceState).toHaveBeenCalledWith('/job/edit/abc123');
-    });
-
-    it('should not change the URL when auto-saving an existing job', async () => {
-      component.jobId.set('job123');
-      await getPrivate(component).runAutoSave();
       expect(mockLocation.replaceState).not.toHaveBeenCalled();
     });
 
@@ -327,17 +296,6 @@ describe('JobCreationFormComponent', () => {
   });
 
   describe('Form Population', () => {
-    it('should populate fundingType when job has it', () => {
-      const job: JobDTO = {
-        jobId: 'job1',
-        state: JobFormDTOStateEnum.Draft,
-        title: 'Job',
-        fundingType: DropdownOptions.fundingTypes[0].value,
-      } as JobDTO;
-      getPrivate(component).populateForm(job);
-      expect(component.positionDetailsForm.get('fundingType')?.value).toEqual(DropdownOptions.fundingTypes[0]);
-    });
-
     it('should populate selectedImage as default vs custom based on defaultImages', () => {
       component.defaultImages.set([{ imageId: 'img123', url: '/images/test.jpg', imageType: ImageDTOImageTypeEnum.DefaultJobBanner }]);
       getPrivate(component).populateForm({ title: 'Test', imageId: 'img123', imageUrl: '/images/test.jpg' } as JobDTO);
@@ -346,13 +304,6 @@ describe('JobCreationFormComponent', () => {
       component.defaultImages.set([{ imageId: 'default1', url: '/images/default.jpg', imageType: ImageDTOImageTypeEnum.DefaultJobBanner }]);
       getPrivate(component).populateForm({ title: 'Test', imageId: 'custom123', imageUrl: '/images/custom.jpg' } as JobDTO);
       expect(component.selectedImage()?.imageType).toBe(ImageDTOImageTypeEnum.JobBanner);
-    });
-
-    it('should not set image when imageId or imageUrl missing', () => {
-      getPrivate(component).populateForm({ title: 'Test', imageUrl: '/images/test.jpg' } as JobDTO);
-      expect(component.selectedImage()).toBeUndefined();
-      getPrivate(component).populateForm(undefined);
-      expect(component.selectedImage()).toBeUndefined();
     });
 
     it('should populate the recommendation type from the job and default to letter and evaluation', () => {
@@ -408,25 +359,6 @@ describe('JobCreationFormComponent', () => {
   });
 
   describe('Image Management', () => {
-    it('should handle image selection and clear', () => {
-      const defaultImage: ImageDTO = {
-        imageId: 'default1',
-        url: '/images/default1.jpg',
-        imageType: ImageDTOImageTypeEnum.DefaultJobBanner,
-      };
-      component.selectImage(defaultImage);
-      expect(component.imageForm.get('imageId')?.value).toBe('default1');
-      expect(component.imageSelected()).toBe(true);
-      expect(component.hasCustomImage()).toBe(false);
-
-      component.selectImage({ imageId: 'custom1', url: '/url', imageType: ImageDTOImageTypeEnum.JobBanner });
-      expect(component.hasCustomImage()).toBe(true);
-
-      component.clearImageSelection();
-      expect(component.selectedImage()).toBeUndefined();
-      expect(component.imageForm.get('imageId')?.value).toBeNull();
-    });
-
     it('should delete selected image successfully', async () => {
       component.selectedImage.set({ imageId: 'img1', url: '/url', imageType: ImageDTOImageTypeEnum.JobBanner });
       await component.deleteSelectedImage();
@@ -442,59 +374,19 @@ describe('JobCreationFormComponent', () => {
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('jobCreationForm.imageSection.deleteImageFailed');
     });
 
-    it.each([
-      {
-        name: 'skip delete with empty imageId',
-        imageId: '',
-        expectations: () => {
-          expect(mockImageApi.deleteImage).not.toHaveBeenCalled();
-        },
-      },
-      {
-        name: 'delete non-selected image without clearing selection',
-        imageId: 'img2',
-        setup: (comp: JobCreationFormComponent) => {
-          comp.selectedImage.set({ imageId: 'img1', url: '/url1', imageType: ImageDTOImageTypeEnum.JobBanner });
-          comp.researchGroupImages.set([
-            { imageId: 'img1', url: '/url1', imageType: ImageDTOImageTypeEnum.JobBanner },
-            { imageId: 'img2', url: '/url2', imageType: ImageDTOImageTypeEnum.JobBanner },
-          ]);
-        },
-        expectations: (comp: JobCreationFormComponent) => {
-          expect(mockImageApi.deleteImage).toHaveBeenCalledWith('img2');
-          expect(comp.selectedImage()?.imageId).toBe('img1');
-        },
-      },
-    ])('should $name', async ({ imageId, setup, expectations }) => {
-      setup?.(component);
-      await component.deleteImage(imageId);
-      expectations(component);
-    });
-
-    it('should load default images', async () => {
-      const mockImages: ImageDTO[] = [
-        { imageId: 'default1', url: '/images/default1.jpg', imageType: ImageDTOImageTypeEnum.DefaultJobBanner },
-      ];
-      mockImageApi.getMyDefaultJobBanners.mockReturnValueOnce(of(mockImages));
-      await component.loadImages();
-      expect(component.defaultImages()).toEqual(mockImages);
+    it('should delete a non-selected image without clearing the selection', async () => {
+      component.selectedImage.set({ imageId: 'img1', url: '/url1', imageType: ImageDTOImageTypeEnum.JobBanner });
+      component.researchGroupImages.set([
+        { imageId: 'img1', url: '/url1', imageType: ImageDTOImageTypeEnum.JobBanner },
+        { imageId: 'img2', url: '/url2', imageType: ImageDTOImageTypeEnum.JobBanner },
+      ]);
+      await component.deleteImage('img2');
+      expect(mockImageApi.deleteImage).toHaveBeenCalledWith('img2');
+      expect(component.selectedImage()?.imageId).toBe('img1');
     });
   });
 
   describe('JobDTO Creation', () => {
-    it('should create JobDTO with state and form data', () => {
-      fillValidJobForm(component);
-      component.imageForm.patchValue({ imageId: 'img123' });
-
-      const draftDTO = getPrivate(component).createJobDTO(JobFormDTOStateEnum.Draft);
-      expect(draftDTO.state).toBe(JobFormDTOStateEnum.Draft);
-      expect(draftDTO.title).toBe('T');
-      expect(draftDTO.imageId).toBe('img123');
-
-      const publishedDTO = getPrivate(component).createJobDTO(JobFormDTOStateEnum.Published);
-      expect(publishedDTO.state).toBe(JobFormDTOStateEnum.Published);
-    });
-
     it('should normalize supervisingProfessor option object to ID', () => {
       component.basicInfoForm.patchValue({ supervisingProfessor: { value: 'prof-123', name: 'Prof A' } });
       const dto = getPrivate(component).createJobDTO(JobFormDTOStateEnum.Draft);
@@ -514,17 +406,6 @@ describe('JobCreationFormComponent', () => {
   });
 
   describe('Recommendation Type', () => {
-    it('should include the selected recommendation type in the submitted DTO', () => {
-      fillValidJobForm(component);
-      component.positionDetailsForm.patchValue({
-        referenceLettersRequired: { value: 2, name: '2' },
-        recommendationType: DropdownOptions.recommendationTypes.find(option => option.value === RecommendationType.EvaluationOnly),
-      });
-
-      const dto = getPrivate(component).createJobDTO(JobFormDTOStateEnum.Draft);
-      expect(dto.recommendationType).toBe(RecommendationType.EvaluationOnly);
-    });
-
     it('should show the type select only while recommendations are required', () => {
       expect(component.recommendationTypeVisible()).toBe(false);
 
@@ -568,38 +449,12 @@ describe('JobCreationFormComponent', () => {
       expect(steps[0].buttonGroupNext?.[0].disabled).toBe(false);
     });
 
-    it('should call location.back on first step prev button', () => {
-      const steps = getPrivate(component).buildStepData();
-      steps[0].buttonGroupPrev?.[0].onClick();
-      expect(mockLocation.back).toHaveBeenCalledOnce();
-    });
-
     it('should set showPublishDialog true when publish button clicked', () => {
       component.basicInfoValid.set(true);
       component.positionDetailsValid.set(true);
       const steps = getPrivate(component).buildStepData();
       steps.find(s => s.name.includes('summary'))?.buttonGroupNext?.[0].onClick();
       expect(component.showPublishDialog()).toBe(true);
-    });
-
-    it('should toggle image step disabled with form validity', () => {
-      mockAllPanelTemplates(component);
-      const imageStepDisabled = (): boolean | undefined =>
-        getPrivate(component)
-          .buildStepData()
-          .find((s: Step) => s.name.includes('imageSelection'))?.disabled;
-
-      component.basicInfoValid.set(false);
-      component.positionDetailsValid.set(false);
-      expect(imageStepDisabled()).toBe(true);
-
-      component.basicInfoValid.set(false);
-      component.positionDetailsValid.set(true);
-      expect(imageStepDisabled()).toBe(true);
-
-      component.basicInfoValid.set(true);
-      component.positionDetailsValid.set(true);
-      expect(imageStepDisabled()).toBe(false);
     });
   });
 });

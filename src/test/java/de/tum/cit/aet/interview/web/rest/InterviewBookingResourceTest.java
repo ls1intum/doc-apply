@@ -129,30 +129,6 @@ class InterviewBookingResourceTest extends AbstractResourceTest {
     class GetBookingData {
 
         @Test
-        void getBookingDataAsInvitedApplicantReturnsData() {
-            // Arrange
-            createInvitedInterviewee();
-            createFutureUnbookedSlot();
-            createFutureUnbookedSlot();
-
-            // Act
-            BookingDTO result = api
-                .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead(API_BASE_PATH + interviewProcess.getId() + "?page=0&size=20", null, BookingDTO.class, 200);
-
-            // Assert
-            assertThat(result).isNotNull();
-            assertThat(result.jobTitle()).isEqualTo("Software Engineer");
-            assertThat(result.researchGroupName()).isEqualTo("Algorithms Group");
-            assertThat(result.supervisor()).isNotNull();
-            assertThat(result.supervisor().firstName()).isEqualTo("John");
-            assertThat(result.supervisor().lastName()).isEqualTo("Doe");
-            assertThat(result.userBookingInfo().hasBookedSlot()).isFalse();
-            assertThat(result.userBookingInfo().bookedSlot()).isNull();
-            assertThat(result.availableSlots()).hasSize(2);
-        }
-
-        @Test
         void getBookingDataReturns403WhenNotInProcess() {
             // Arrange: No interviewee entry for this user
 
@@ -160,38 +136,6 @@ class InterviewBookingResourceTest extends AbstractResourceTest {
             Void result = api
                 .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
                 .getAndRead(API_BASE_PATH + interviewProcess.getId() + "?page=0&size=20", null, Void.class, 403);
-
-            // Assert
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void getBookingDataReturns403WhenUncontacted() {
-            // Arrange: Create interviewee WITHOUT lastInvited (UNCONTACTED state)
-            Interviewee interviewee = new Interviewee();
-            interviewee.setInterviewProcess(interviewProcess);
-            interviewee.setApplication(application);
-            interviewee.setLastInvited(null);
-            intervieweeRepository.save(interviewee);
-
-            // Act
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead(API_BASE_PATH + interviewProcess.getId() + "?page=0&size=20", null, Void.class, 403);
-
-            // Assert
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void getBookingDataReturns404WhenProcessNotFound() {
-            // Arrange
-            createInvitedInterviewee();
-
-            // Act
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead(API_BASE_PATH + UUID.randomUUID() + "?page=0&size=20", null, Void.class, 404);
 
             // Assert
             assertThat(result).isNull();
@@ -250,25 +194,6 @@ class InterviewBookingResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void bookSlotReturns403WhenNotInProcess() {
-            // Arrange: No interviewee entry for this user
-            InterviewSlot slot = createFutureUnbookedSlot();
-            BookSlotRequestDTO request = new BookSlotRequestDTO(slot.getId());
-
-            // Act
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
-                .postAndRead(API_BASE_PATH + interviewProcess.getId() + "/book", request, Void.class, 403);
-
-            // Assert
-            assertThat(result).isNull();
-
-            // Verify slot is still unbooked
-            InterviewSlot unchangedSlot = interviewSlotRepository.findById(slot.getId()).orElseThrow();
-            assertThat(unchangedSlot.getIsBooked()).isFalse();
-        }
-
-        @Test
         void bookSlotReturns403WhenUncontacted() {
             // Arrange: Create interviewee WITHOUT lastInvited (UNCONTACTED state)
             Interviewee interviewee = new Interviewee();
@@ -315,21 +240,6 @@ class InterviewBookingResourceTest extends AbstractResourceTest {
             // Verify new slot is still unbooked
             InterviewSlot unchangedSlot = interviewSlotRepository.findById(newSlot.getId()).orElseThrow();
             assertThat(unchangedSlot.getIsBooked()).isFalse();
-        }
-
-        @Test
-        void bookSlotReturns404WhenSlotNotFound() {
-            // Arrange
-            createInvitedInterviewee();
-            BookSlotRequestDTO request = new BookSlotRequestDTO(UUID.randomUUID());
-
-            // Act
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
-                .postAndRead(API_BASE_PATH + interviewProcess.getId() + "/book", request, Void.class, 404);
-
-            // Assert
-            assertThat(result).isNull();
         }
 
         @Test

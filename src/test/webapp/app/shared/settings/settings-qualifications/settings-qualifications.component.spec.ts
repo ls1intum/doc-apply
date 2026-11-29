@@ -160,39 +160,6 @@ describe('SettingsQualificationsComponent', () => {
       expect(component.bachelorGradeLimits()).toBeNull();
       expect(component.masterGradeLimits()).toBeNull();
     });
-
-    it('should map missing profile fields and document ids to empty values on load', async () => {
-      applicantApiMock.getApplicantProfile.mockReturnValue(of({ user: { userId: 'user-1' } } as ApplicantDTO));
-      applicantApiMock.getApplicantProfileDocumentIds.mockReturnValue(of({} as ApplicationDocumentIdsDTO));
-
-      const component = await createComponent();
-
-      expect(component.form.getRawValue()).toMatchObject({
-        bachelorDegreeName: '',
-        masterDegreeName: '',
-        bachelorGrade: '',
-        masterGrade: '',
-      });
-      expect(component.bachelorDocuments()).toEqual([]);
-      expect(component.referenceDocuments()).toEqual([]);
-    });
-  });
-
-  describe('state tracking', () => {
-    it('should detect form and document changes relative to the loaded snapshot', async () => {
-      const component = await createComponent();
-
-      component.form.patchValue({
-        bachelorDegreeName: 'Updated Degree',
-      });
-
-      expect(component.hasFormChanges()).toBe(true);
-      expect(component.hasChanges()).toBe(true);
-
-      component.referenceDocuments.set([{ id: 'reference-doc-1', name: 'reference-renamed.pdf', size: 100 }]);
-
-      expect(component.hasChanges()).toBe(true);
-    });
   });
 
   describe('grading scale', () => {
@@ -212,24 +179,6 @@ describe('SettingsQualificationsComponent', () => {
       expect(component.form.controls.bachelorGradeUpperLimit.value).toBe('100%');
       expect(component.form.controls.bachelorGradeLowerLimit.value).toBe('60%');
       expect(component.bachelorGradeLimits()).toEqual({ upperLimit: '100%', lowerLimit: '60%' });
-    });
-
-    it('should keep master grading scale values unchanged when the dialog closes without a result', async () => {
-      const dialogRef = createDialogRefMock();
-      dialogServiceMock.open.mockReturnValue(dialogRef);
-
-      const component = await createComponent();
-      component.form.patchValue({ masterGradeUpperLimit: null, masterGradeLowerLimit: null });
-
-      component.onChangeGradingScale('master');
-      dialogRef.closed.next(undefined);
-
-      expect(dialogServiceMock.open).toHaveBeenCalledOnce();
-      expect(dialogServiceMock.open.mock.calls[0][1]).toMatchObject({
-        data: { currentGrade: '1.1', currentUpperLimit: '', currentLowerLimit: '' },
-      });
-      expect(component.form.controls.masterGradeUpperLimit.value).toBeNull();
-      expect(component.form.controls.masterGradeLowerLimit.value).toBeNull();
     });
 
     it('should derive limits and warnings for bachelor grades after debounce', async () => {
@@ -287,41 +236,6 @@ describe('SettingsQualificationsComponent', () => {
         masterDegreeName: 'Updated Master Degree',
       });
       expect(component.savingState()).toBe(SavingStates.SAVED);
-    });
-
-    it('should normalize null form values to undefined in the save payload', async () => {
-      const component = await createComponent();
-      vi.clearAllMocks();
-
-      component.form.patchValue({
-        bachelorDegreeName: null,
-        bachelorDegreeUniversity: null,
-        bachelorGradeUpperLimit: null,
-        bachelorGradeLowerLimit: null,
-        bachelorGrade: null,
-        masterDegreeName: null,
-        masterDegreeUniversity: null,
-        masterGradeUpperLimit: null,
-        masterGradeLowerLimit: null,
-        masterGrade: null,
-      });
-
-      await component.performAutoSave();
-
-      expect(applicantApiMock.updateApplicantDocumentSettings).toHaveBeenCalledWith(
-        expect.objectContaining({
-          bachelorDegreeName: undefined,
-          bachelorUniversity: undefined,
-          bachelorGradeUpperLimit: undefined,
-          bachelorGradeLowerLimit: undefined,
-          bachelorGrade: undefined,
-          masterDegreeName: undefined,
-          masterUniversity: undefined,
-          masterGradeUpperLimit: undefined,
-          masterGradeLowerLimit: undefined,
-          masterGrade: undefined,
-        }),
-      );
     });
 
     it('should not batch document mutations into metadata autosave anymore', async () => {

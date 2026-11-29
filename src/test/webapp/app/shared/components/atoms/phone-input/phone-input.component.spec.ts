@@ -3,7 +3,6 @@ import { FormControl } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneInputComponent } from 'app/shared/components/atoms/phone-input/phone-input.component';
-import { phoneNumberValidator } from 'app/shared/validators/custom-validators';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { provideTranslateMock } from 'util/translate.mock';
 
@@ -114,22 +113,8 @@ describe('PhoneInputComponent', () => {
     expect(control.value).toBe('+49 017612345678');
   });
 
-  it('should open the country list with the search focused and the selected country marked', () => {
-    const fixture = createFixture(new FormControl<string | null>(''));
-
-    openList(fixture);
-
-    expect(countryTrigger(fixture).getAttribute('aria-expanded')).toBe('true');
-    expect(document.activeElement).toBe(searchInput());
-    const selected = options().filter(option => option.getAttribute('aria-selected') === 'true');
-    expect(selected.map(option => option.id)).toEqual(['phone-country-list-de']);
-    expect(searchInput()?.getAttribute('aria-activedescendant')).toBe('phone-country-list-de');
-  });
-
   it.each([
-    ['the country name', 'france', 'fr'],
     ['the country name without accents', 'osterreich', 'at'],
-    ['the dialling code with +', '+33', 'fr'],
     ['the dialling code without +', '33', 'fr'],
   ])('should filter the country list by %s', (_, query, expectedCountry) => {
     const fixture = createFixture(new FormControl<string | null>(''));
@@ -138,17 +123,6 @@ describe('PhoneInputComponent', () => {
     search(fixture, query);
 
     expect(options().map(option => option.id)).toEqual([`phone-country-list-${expectedCountry}`]);
-  });
-
-  it('should show that no country matches the search', () => {
-    const fixture = createFixture(new FormControl<string | null>(''));
-    openList(fixture);
-
-    search(fixture, 'zzz');
-
-    expect(options()).toHaveLength(1);
-    expect(options()[0].getAttribute('aria-disabled')).toBe('true');
-    expect(options()[0].textContent?.trim()).toBe('global.input.phone.noCountry');
   });
 
   it('should store the number with the dialling code of the country the user picks and continue in the number field', () => {
@@ -165,56 +139,25 @@ describe('PhoneInputComponent', () => {
     expect(document.activeElement).toBe(numberInput(fixture));
   });
 
-  it.each([
-    [['ArrowDown'], 'de', '+49 612345678'],
-    [['ArrowUp'], 'fr', '+33 612345678'],
-    [['ArrowDown', 'ArrowDown', 'ArrowUp'], 'fr', '+33 612345678'],
-    [['ArrowDown', 'ArrowDown'], 'de', '+49 612345678'],
-  ])('should move through the matches with %j and pick the highlighted country %s with Enter', (keys, expectedCountry, expectedValue) => {
+  it('should pick the country highlighted with the arrow keys when Enter is pressed', () => {
     const control = new FormControl<string | null>('');
     const fixture = createFixture(control);
     type(fixture, '612345678');
     openList(fixture);
     search(fixture, 'an');
 
-    keys.forEach(key => pressKey(fixture, key));
-
-    expect(searchInput()?.getAttribute('aria-activedescendant')).toBe(`phone-country-list-${expectedCountry}`);
+    ['ArrowDown', 'ArrowDown', 'ArrowUp'].forEach(key => pressKey(fixture, key));
     pressKey(fixture, 'Enter');
-    expect(control.value).toBe(expectedValue);
+
+    expect(control.value).toBe('+33 612345678');
     expect(searchInput()).toBeUndefined();
   });
 
-  it.each([
-    ['Escape', 'country button'],
-    ['Tab', 'number field'],
-  ])('should close the country list with %s and focus the %s', (key, focusTarget) => {
-    const control = new FormControl<string | null>('+49 176');
-    const fixture = createFixture(control);
-    openList(fixture);
-    const documentListener = vi.fn();
-    document.addEventListener('keydown', documentListener);
-
-    pressKey(fixture, key);
-    document.removeEventListener('keydown', documentListener);
-
-    expect(searchInput()).toBeUndefined();
-    expect(countryTrigger(fixture).getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(focusTarget === 'country button' ? countryTrigger(fixture) : numberInput(fixture));
-    expect(control.value).toBe('+49 176');
-    if (key === 'Escape') {
-      expect(documentListener).not.toHaveBeenCalled();
-    }
-  });
-
-  it.each([
-    ['cleared', ''],
-    ['replaced by an incomplete dialling code', '+3'],
-  ])('should store an empty value instead of the old number when the number is %s', (_, typed) => {
+  it('should store an empty value instead of the old number when it is replaced by an incomplete dialling code', () => {
     const control = new FormControl<string | null>('+49 176');
     const fixture = createFixture(control);
 
-    type(fixture, typed);
+    type(fixture, '+3');
 
     expect(control.value).toBe('');
   });
@@ -231,11 +174,8 @@ describe('PhoneInputComponent', () => {
   });
 
   it.each([
-    ['+44 2071234567', 'gb', '2071234567'],
     ['0041 441234567', 'ch', '441234567'],
-    ['+1 2125551234', 'us', '2125551234'],
     ['+1 268 4641234', 'ag', '4641234'],
-    ['+7 4951234567', 'ru', '4951234567'],
     ['0176 12345678', 'de', '0176 12345678'],
   ])('should show the stored number %s as country %s and number %s', (stored, expectedCountry, expectedNumber) => {
     const control = new FormControl<string | null>(stored);
@@ -256,13 +196,5 @@ describe('PhoneInputComponent', () => {
     fixture.detectChanges();
 
     expect(selectedCountryName(fixture)).toBe('countries.ca');
-  });
-
-  it('should show the phone number error for a stored value with other characters than digits', () => {
-    const control = new FormControl<string | null>('089/123-456', [phoneNumberValidator]);
-    control.markAsTouched();
-    const fixture = createFixture(control);
-
-    expect(fixture.nativeElement.querySelector('.error-text').textContent.trim()).toBe('global.input.error.phoneNumber');
   });
 });

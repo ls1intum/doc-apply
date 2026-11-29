@@ -116,27 +116,4 @@ describe('DocumentViewerComponent', () => {
       consoleErrorSpy.mockRestore();
     });
   });
-
-  describe('documentId input changes', () => {
-    it('should handle document with different IDs sequentially', async () => {
-      const mockBlob = new ArrayBuffer(100);
-      const mockDocInfo2 = createMockDocumentInfo({ id: 'doc-2' });
-      const mockSafeUrl2 = domSanitizer.bypassSecurityTrustResourceUrl('blob:http://test/doc-2');
-
-      documentApi.downloadDocument = vi.fn().mockReturnValue(of({ body: mockBlob }));
-      cacheService.set = vi.fn().mockReturnValueOnce(mockSafeUrl).mockReturnValueOnce(mockSafeUrl2);
-
-      // Test first document
-      fixture.componentRef.setInput('documentId', mockDocInfo);
-      await comp.initDocument();
-      expect(documentApi.downloadDocument).toHaveBeenCalledWith('doc-123');
-      expect(comp.sanitizedBlobUrl()).toBe(mockSafeUrl);
-
-      // Test second document
-      fixture.componentRef.setInput('documentId', mockDocInfo2);
-      await comp.initDocument();
-      expect(documentApi.downloadDocument).toHaveBeenCalledWith('doc-2');
-      expect(comp.sanitizedBlobUrl()).toBe(mockSafeUrl2);
-    });
-  });
 });

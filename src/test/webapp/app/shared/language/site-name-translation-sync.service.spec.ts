@@ -17,7 +17,7 @@ describe('SiteNameTranslationSync', () => {
     });
     const siteConfig = TestBed.inject(SiteConfigService);
     TestBed.inject(SiteNameTranslationSync);
-    TestBed.tick(); // flush the initial effect run
+    TestBed.tick();
     setTranslation.mockClear();
     return { setTranslation, siteConfig };
   };

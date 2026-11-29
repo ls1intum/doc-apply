@@ -115,44 +115,27 @@ class ReferenceRequestServiceIntegrationTest extends AbstractResourceTest {
     class ExpireOverdueRequests {
 
         @Test
-        void shouldFlipRequestedEntriesPastDeadlineToExpired() {
-            savedRequestedEntry("overdue@example.com", LocalDateTime.now().minusHours(1), 0);
+        void shouldExpireOnlyRequestedEntriesWhenTheirDeadlineHasPassed() {
+            ReferenceRequest overdue = savedRequestedEntry("overdue@example.com", LocalDateTime.now().minusHours(1), 0);
+            ReferenceRequest future = savedRequestedEntry("future@example.com", LocalDateTime.now().plusDays(2), 0);
+            ReferenceRequest submitted = ReferenceRequestTestData.newReferenceRequest(savedApplication, "done@example.com");
+            submitted.setStatus(ReferenceRequestStatus.SUBMITTED);
+            submitted.setTokenHash("hash-done");
+            submitted.setTokenExpiresAt(LocalDateTime.now().minusDays(1));
+            submitted = referenceRequestRepository.save(submitted);
 
             int expired = referenceRequestService.expireOverdueRequests();
 
             assertThat(expired).isEqualTo(1);
-            ReferenceRequest reloaded = referenceRequestRepository
-                .findByApplicationApplicationIdOrderByCreatedAtAsc(savedApplication.getApplicationId())
-                .getFirst();
-            assertThat(reloaded.getStatus()).isEqualTo(ReferenceRequestStatus.EXPIRED);
-        }
-
-        @Test
-        void shouldLeaveFutureDeadlinesUntouched() {
-            savedRequestedEntry("future@example.com", LocalDateTime.now().plusDays(2), 0);
-
-            int expired = referenceRequestService.expireOverdueRequests();
-
-            assertThat(expired).isZero();
-            ReferenceRequest reloaded = referenceRequestRepository
-                .findByApplicationApplicationIdOrderByCreatedAtAsc(savedApplication.getApplicationId())
-                .getFirst();
-            assertThat(reloaded.getStatus()).isEqualTo(ReferenceRequestStatus.REQUESTED);
-        }
-
-        @Test
-        void shouldNotTouchSubmittedEntriesEvenWhenPastDeadline() {
-            ReferenceRequest entry = ReferenceRequestTestData.newReferenceRequest(savedApplication, "done@example.com");
-            entry.setStatus(ReferenceRequestStatus.SUBMITTED);
-            entry.setTokenHash("hash-done");
-            entry.setTokenExpiresAt(LocalDateTime.now().minusDays(1));
-            entry = referenceRequestRepository.save(entry);
-
-            int expired = referenceRequestService.expireOverdueRequests();
-
-            assertThat(expired).isZero();
-            ReferenceRequest reloaded = referenceRequestRepository.findById(entry.getReferenceRequestId()).orElseThrow();
-            assertThat(reloaded.getStatus()).isEqualTo(ReferenceRequestStatus.SUBMITTED);
+            assertThat(referenceRequestRepository.findById(overdue.getReferenceRequestId()).orElseThrow().getStatus()).isEqualTo(
+                ReferenceRequestStatus.EXPIRED
+            );
+            assertThat(referenceRequestRepository.findById(future.getReferenceRequestId()).orElseThrow().getStatus()).isEqualTo(
+                ReferenceRequestStatus.REQUESTED
+            );
+            assertThat(referenceRequestRepository.findById(submitted.getReferenceRequestId()).orElseThrow().getStatus()).isEqualTo(
+                ReferenceRequestStatus.SUBMITTED
+            );
         }
     }
 
@@ -186,17 +169,8 @@ class ReferenceRequestServiceIntegrationTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldNotSendWhenReminderCapAlreadyReached() {
+        void shouldNotSendWhenReminderCapIsReachedOrDeadlineIsOutsideTheReminderWindow() {
             savedRequestedEntry("capped@example.com", LocalDateTime.now().plusHours(6), 2);
-
-            int sent = referenceRequestService.sendReminders();
-
-            assertThat(sent).isZero();
-            verify(mockSender, never()).sendAsync(any());
-        }
-
-        @Test
-        void shouldSkipEntriesOutsideReminderWindow() {
             savedRequestedEntry("far-off@example.com", LocalDateTime.now().plusDays(30), 0);
 
             int sent = referenceRequestService.sendReminders();

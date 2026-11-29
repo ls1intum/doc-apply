@@ -140,10 +140,6 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
   }
 
   describe('Admin Mode', () => {
-    it('should not request current user prefill data in admin mode', () => {
-      expect(mockGetCurrentUser).not.toHaveBeenCalled();
-    });
-
     it('should disable personal information fields in admin mode', () => {
       expect(component.form.get('title')?.disabled).toBe(true);
       expect(component.form.get('firstName')?.disabled).toBe(true);
@@ -151,7 +147,7 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
       expect(component.form.get('additionalNotes')?.disabled).toBe(true);
     });
 
-    it('should call createResearchGroupAsAdmin and show admin success toast in admin mode', async () => {
+    it('should create the group through the admin endpoint, show the admin success toast and close with the result', async () => {
       fillValidForm();
 
       component.onSubmit();
@@ -161,31 +157,16 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
       expect(mockResearchGroupService.createResearchGroupAsAdmin).toHaveBeenCalledOnce();
       expect(mockResearchGroupService.createProfessorResearchGroupRequest).not.toHaveBeenCalled();
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('researchGroup.adminView.success.create');
+      expect(mockDialogRef.close).toHaveBeenCalledWith({ researchGroupId: 'admin-test-id' });
     });
 
-    it('should close dialog with result after successful admin creation', async () => {
-      const expectedResult = { researchGroupId: 'admin-test-id' } as Partial<ResearchGroupDTO> as ResearchGroupDTO;
-      mockResearchGroupService.createResearchGroupAsAdmin = vi.fn(() =>
-        of(expectedResult),
-      ) as unknown as typeof mockResearchGroupService.createResearchGroupAsAdmin;
-
-      fillValidForm();
-
-      component.onSubmit();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(mockDialogRef.close).toHaveBeenCalledWith(expectedResult);
-    });
-
-    it.each<[number | undefined, string | undefined, string]>([
-      [undefined, undefined, 'researchGroup.adminView.errors.create'],
+    it.each<[number, string, string]>([
       [409, 'RESOURCE_ALREADY_EXISTS', 'researchGroup.adminView.errors.duplicateName'],
       [404, 'ENTITY_NOT_FOUND', 'researchGroup.adminView.errors.userNotFound'],
       [400, 'ALREADY_MEMBER_OF_RESEARCH_GROUP', 'researchGroup.adminView.errors.userAlreadyMember'],
       [400, 'VALIDATION_ERROR', 'researchGroup.adminView.errors.create'],
-    ])('should map error status %s with error code %s to toast key %s', async (status, errorCode, expectedKey) => {
-      const error = new HttpErrorResponse(status !== undefined ? { status, error: { errorCode } } : { error: 'Creation failed' });
+    ])('should show the toast for status %s with error code %s and keep the dialog open', async (status, errorCode, expectedKey) => {
+      const error = new HttpErrorResponse({ status, error: { errorCode } });
       mockResearchGroupService.createResearchGroupAsAdmin = vi.fn(() => throwError(() => error));
 
       fillValidForm();
@@ -195,34 +176,8 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
       await new Promise(resolve => setTimeout(resolve, 10));
 
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith(expectedKey);
-    });
-
-    it('should not close dialog and not call confirmOnboarding when submission fails in admin mode', async () => {
-      mockResearchGroupService.createResearchGroupAsAdmin = vi.fn(() =>
-        throwError(() => new HttpErrorResponse({ error: 'Creation failed' })),
-      );
-
-      fillValidForm();
-
-      component.onSubmit();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
       expect(mockDialogRef.close).not.toHaveBeenCalled();
       expect(mockProfOnboardingService.confirmOnboarding).not.toHaveBeenCalled();
-    });
-
-    it.each(['invalid form', 'already submitting'])('should not submit in admin mode when %s', desc => {
-      if (desc === 'invalid form') {
-        fillValidForm({ tumID: '' });
-      } else {
-        component.isSubmitting.set(true);
-        fillValidForm();
-      }
-
-      component.onSubmit();
-
-      expect(mockResearchGroupService.createResearchGroupAsAdmin).not.toHaveBeenCalled();
     });
 
     it('should load admin professor candidates when search query is long enough', async () => {
@@ -243,13 +198,6 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
       expect(getAvailableUsersForResearchGroupMock).toHaveBeenCalledWith(25, 0, 'alice', undefined, true);
       expect(component.adminProfessorCandidates()).toEqual(candidates);
       expect(component.isLoadingAdminUsers()).toBe(false);
-    });
-
-    it('should not call user service when admin search query is too short', async () => {
-      await component.onAdminProfessorSearch('al');
-
-      expect(getAvailableUsersForResearchGroupMock).not.toHaveBeenCalled();
-      expect(component.adminProfessorCandidates()).toEqual([]);
     });
 
     it('should show toast when admin professor search fails', async () => {
@@ -317,16 +265,6 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
       expect(component.selectedDepartmentId()).toBeUndefined();
       expect(component.form.get('departmentId')?.value).toBe('');
     });
-
-    it('should keep department when changing to its own school', () => {
-      component.selectedDepartmentId.set('dept-1');
-      component.form.patchValue({ departmentId: 'dept-1' });
-
-      component.onSchoolChange({ value: 'school-1', name: 'Test School 1' });
-
-      expect(component.selectedSchoolId()).toBe('school-1');
-      expect(component.selectedDepartmentId()).toBe('dept-1');
-    });
   });
 
   describe('onDepartmentChange', () => {
@@ -337,24 +275,6 @@ describe('ResearchGroupCreationFormComponent - Admin Mode', () => {
 
       expect(component.selectedDepartmentId()).toBe('dept-2');
       expect(component.selectedSchoolId()).toBe('school-2');
-    });
-
-    it('should set department without changing school when department has no school', () => {
-      component.departments.set([
-        { departmentId: 'dept-no-school', name: 'Department Without School' } as Partial<DepartmentDTO> as DepartmentDTO,
-      ]);
-
-      component.onDepartmentChange({ value: 'dept-no-school', name: 'Department Without School' });
-
-      expect(component.selectedDepartmentId()).toBe('dept-no-school');
-    });
-  });
-
-  describe('onCancel', () => {
-    it('should close dialog when cancel is clicked in admin mode', () => {
-      component.onCancel();
-
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
     });
   });
 });

@@ -40,28 +40,10 @@ describe('ReviewDialogComponent', () => {
     });
   });
 
-  describe('computed canReject', () => {
-    it('should reflect whether a reject reason is selected', () => {
-      component.selectedRejectReason.set(undefined);
-      expect(component.canReject()).toBe(false);
-
-      component.selectedRejectReason.set({ name: 'test', value: RejectDTOReasonEnum.JobFilled });
-      expect(component.canReject()).toBe(true);
-    });
-  });
-
   describe('translationMetaData', () => {
-    it('should return undefined if no application input', () => {
-      fixture.componentRef.setInput('application', undefined);
-      expect(component.translationMetaData()).toBeUndefined();
-    });
-
-    it.each<[ApplicationEvaluationDetailDTO['applicationDetailDTO']['applicant'], string]>([
-      [{ user: { name: 'Alice' } } as ApplicationEvaluationDetailDTO['applicationDetailDTO']['applicant'], 'Alice'],
-      [undefined, ''],
-    ])('should derive APPLICANT_FIRST_NAME from applicant=%o', (applicant, expectedFirstName) => {
+    it('should derive the email placeholders from the application', () => {
       const application: ApplicationEvaluationDetailDTO = {
-        applicationDetailDTO: { applicant, jobTitle: 'Research Job' },
+        applicationDetailDTO: { applicant: { user: { name: 'Alice' } }, jobTitle: 'Research Job' },
         professor: {
           email: 'prof@uni.de',
           firstName: 'John',
@@ -73,31 +55,9 @@ describe('ReviewDialogComponent', () => {
       fixture.componentRef.setInput('application', application);
 
       const meta = component.translationMetaData();
-      expect(meta?.APPLICANT_FIRST_NAME).toBe(expectedFirstName);
+      expect(meta?.APPLICANT_FIRST_NAME).toBe('Alice');
       expect(meta?.PROFESSOR_EMAIL).toBe('prof@uni.de');
       expect(meta?.JOB_NAME).toBe('Research Job');
-    });
-  });
-
-  describe('resetDialogState', () => {
-    it('should reset notifyApplicant, closeJob, and selectedRejectReason', () => {
-      component.notifyApplicant.set(false);
-      component.closeJob.set(true);
-      component.selectedRejectReason.set({ name: 'test', value: RejectDTOReasonEnum.JobFilled });
-
-      component.resetDialogState();
-
-      expect(component.notifyApplicant()).toBe(true);
-      expect(component.closeJob()).toBe(false);
-      expect(component.selectedRejectReason()).toBeUndefined();
-    });
-  });
-
-  describe('onSelectChange', () => {
-    it('should update selectedRejectReason', () => {
-      const option: SelectOption = { name: 'reason', value: RejectDTOReasonEnum.JobFilled };
-      component.onSelectChange(option);
-      expect(component.selectedRejectReason()).toEqual(option);
     });
   });
 

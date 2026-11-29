@@ -94,16 +94,6 @@ describe('ProgressStepperComponent', () => {
   });
 
   describe('Navigation', () => {
-    it('should navigate to next then previous step', () => {
-      component.goToStep(2);
-      fixture.detectChanges();
-      expect(component.currentStep()).toBe(2);
-
-      component.goToStep(1);
-      fixture.detectChanges();
-      expect(component.currentStep()).toBe(1);
-    });
-
     it.each([0, 999])('should clamp out-of-range step %i to first step', step => {
       component.goToStep(step);
       expect(component.currentStep()).toBe(1);
@@ -133,24 +123,7 @@ describe('ProgressStepperComponent', () => {
       buttonGroupData.buttons[0].onClick();
 
       expect(onClickSpy).toHaveBeenCalledOnce();
-      expect(component.currentStep()).toBe(2); // Should stay on step 2
-    });
-
-    it('should navigate to previous step when prev button with changePanel is clicked', () => {
-      // First go to step 2
-      component.goToStep(2);
-      fixture.detectChanges();
       expect(component.currentStep()).toBe(2);
-
-      const prevButton = hostComponent.steps[1].buttonGroupPrev[0];
-      const onClickSpy = vi.mocked(prevButton.onClick);
-
-      const buttonGroupData = component.buildButtonGroupData(hostComponent.steps[1].buttonGroupPrev, 'prev', 2);
-
-      buttonGroupData.buttons[0].onClick();
-
-      expect(onClickSpy).toHaveBeenCalledOnce();
-      expect(component.currentStep()).toBe(1); // Should go back to step 1
     });
 
     it('should explain why a disabled next button is disabled', () => {

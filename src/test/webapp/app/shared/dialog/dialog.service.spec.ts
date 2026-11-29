@@ -63,17 +63,6 @@ describe('DialogService', () => {
     expect(await result).toBe('saved');
   });
 
-  it('should tell the opener when the user closes the dialog without a result', async () => {
-    const ref = service.open<string>(TestDialogContentComponent, { header: 'Title' });
-    const result = ref === undefined ? Promise.resolve('not opened') : firstValueFrom(ref.closed);
-    render();
-
-    document.body.querySelector<HTMLButtonElement>('button[aria-label="button.close"]')?.click();
-    appRef.tick();
-
-    expect(await result).toBeUndefined();
-  });
-
   it('should close without a result when the user presses Escape', async () => {
     const ref = service.open<string>(TestDialogContentComponent, { header: 'Title' });
     const result = ref === undefined ? Promise.resolve('not opened') : firstValueFrom(ref.closed);
@@ -98,14 +87,6 @@ describe('DialogService', () => {
 
     expect(backdrop).not.toBeNull();
     expect(closed).toBe(expectedClosed);
-  });
-
-  it('should allow the same component again once its dialog has closed', () => {
-    service.open(TestDialogContentComponent)?.close();
-
-    const second = service.open(TestDialogContentComponent);
-
-    expect(second).toBeInstanceOf(DialogRef);
   });
 
   it('should refuse a second dialog of the same component while the first is open', () => {

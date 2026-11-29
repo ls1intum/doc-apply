@@ -43,80 +43,30 @@ describe('DocumentDialog', () => {
     component = fixture.componentInstance;
   });
 
-  describe.each([
-    { desc: 'should not select anything if documentHolders is empty', holders: [], selected: undefined, expected: undefined },
+  it.each([
+    { desc: 'nothing when there are no documents', holders: [], selected: undefined, expected: undefined },
     {
-      desc: 'should select the first document if holders exist and no selection set',
+      desc: 'the first document when nothing is selected',
       holders: [createHolder('doc1', 'Doc 1'), createHolder('doc2', 'Doc 2')],
       selected: undefined,
       expected: 'doc1',
     },
     {
-      desc: 'should fall back to the first document when selectedId is not present in the current list',
-      holders: [createHolder('doc1', 'Doc 1')],
-      selected: 'customId',
-      expected: 'doc1',
-    },
-  ])('initialization', ({ desc, holders, selected, expected }) => {
-    it(desc, () => {
-      setHolders(holders, selected);
-      expect(component.selectedId()).toBe(expected);
-    });
-  });
-
-  describe.each([
-    {
-      desc: 'should auto-select the first document if selectedId is undefined',
-      holders: [createHolder('doc1', 'Doc 1')],
-      selected: undefined,
-      expected: 'doc1',
-    },
-    {
-      desc: 'should return document if selectedId matches',
+      desc: 'the selected document when it is in the list',
       holders: [createHolder('doc1', 'Doc 1'), createHolder('doc2', 'Doc 2')],
       selected: 'doc2',
       expected: 'doc2',
     },
     {
-      desc: 'should fall back to the first document if selectedId is missing from the list',
+      desc: 'the first document when the selected one is not in the list',
       holders: [createHolder('doc1', 'Doc 1')],
       selected: 'missing',
       expected: 'doc1',
     },
-  ])('selectedDocument', ({ desc, holders, selected, expected }) => {
-    it(desc, () => {
-      setHolders(holders, selected);
-      expect(component.selectedDocument()?.id).toBe(expected);
-    });
-  });
+  ])('should select $desc', ({ holders, selected, expected }) => {
+    setHolders(holders, selected);
 
-  describe.each([
-    {
-      desc: 'should return true when id matches selectedDocument',
-      holders: [createHolder('doc1', 'Doc 1')],
-      selected: 'doc1',
-      checkId: 'doc1',
-      expected: true,
-    },
-    {
-      desc: 'should return false when id does not match',
-      holders: [createHolder('doc1', 'Doc 1')],
-      selected: 'doc1',
-      checkId: 'doc2',
-      expected: false,
-    },
-    { desc: 'should return false if no document selected', holders: [], selected: undefined, checkId: 'doc1', expected: false },
-  ])('isSelected', ({ desc, holders, selected, checkId, expected }) => {
-    it(desc, () => {
-      setHolders(holders, selected);
-      expect(component.isSelected(checkId)()).toBe(expected);
-    });
-  });
-
-  describe('selectDoc', () => {
-    it('should update selectedId', () => {
-      component.selectDoc('doc1');
-      expect(component.selectedId()).toBe('doc1');
-    });
+    expect(component.selectedId()).toBe(expected);
+    expect(component.selectedDocument()?.id).toBe(expected);
   });
 });

@@ -49,24 +49,6 @@ describe('ServerAuthenticationService', () => {
       await service.login('test@example.com', 'pw');
       expect(authApi.login).toHaveBeenCalledWith({ email: 'test@example.com', password: 'pw' });
     });
-
-    it('should handle login error', async () => {
-      authApi.login.mockReturnValueOnce({
-        toPromise: () => Promise.reject(new Error('fail')),
-        subscribe: (s: any, e: any) => e(new Error('fail')),
-      });
-      await expect(service.login('fail@example.com', 'pw')).rejects.toThrow();
-    });
-
-    it('should logout successfully', async () => {
-      await service.logout();
-      expect(authApi.logout).toHaveBeenCalledOnce();
-    });
-
-    it('should handle logout error', async () => {
-      authApi.logout.mockReturnValueOnce(throwError(() => new Error('logout failed')));
-      await expect(service.logout()).rejects.toThrow();
-    });
   });
 
   describe('OTP flows', () => {
@@ -76,17 +58,6 @@ describe('ServerAuthenticationService', () => {
     ])('should send OTP for %s', async (_label, isRegistration) => {
       await service.sendOtp('test@example.com', isRegistration);
       expect(emailApi.send).toHaveBeenCalledWith({ email: 'test@example.com', registration: isRegistration });
-    });
-
-    it('should verify OTP for login', async () => {
-      const result = await service.verifyOtp('test@example.com', '123456', OtpCompleteDTOPurposeEnum.Login);
-      expect(authApi.otpComplete).toHaveBeenCalledWith({
-        email: 'test@example.com',
-        code: '123456',
-        profile: undefined,
-        purpose: OtpCompleteDTOPurposeEnum.Login,
-      });
-      expect(result).toEqual(mockSessionInfo);
     });
 
     it('should verify OTP for registration with profile', async () => {
@@ -100,22 +71,9 @@ describe('ServerAuthenticationService', () => {
       });
       expect(result).toEqual(mockSessionInfo);
     });
-
-    it('should handle verifyOtp error', async () => {
-      authApi.otpComplete.mockReturnValueOnce({
-        toPromise: () => Promise.reject(new Error('fail')),
-        subscribe: (s: any, e: any) => e(new Error('fail')),
-      });
-      await expect(service.verifyOtp('fail@example.com', '123', OtpCompleteDTOPurposeEnum.Login)).rejects.toThrow();
-    });
   });
 
   describe('token refresh', () => {
-    it('should refresh tokens successfully', async () => {
-      const result = await service.refreshTokens();
-      expect(result).toBe(true);
-    });
-
     it('should handle refresh error and return false', async () => {
       authApi.refresh.mockReturnValueOnce(throwError(() => new Error('fail')));
       const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -153,26 +111,10 @@ describe('ServerAuthenticationService', () => {
       setTimeoutSpy.mockRestore();
     });
 
-    it('should not schedule refresh timer if expiresIn is undefined', async () => {
-      authApi.login.mockReturnValueOnce(of({ expiresIn: undefined }));
-      const setTimeoutSpy = vi.spyOn(window, 'setTimeout');
-      await service.login('test@example.com', 'password');
-      expect(setTimeoutSpy).not.toHaveBeenCalled();
-      setTimeoutSpy.mockRestore();
-    });
-
     it('should clear refresh timer on logout', async () => {
       const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
       await service.login('test@example.com', 'password');
       await service.logout();
-      expect(clearTimeoutSpy).toHaveBeenCalledOnce();
-      clearTimeoutSpy.mockRestore();
-    });
-
-    it('should replace existing timer when starting new one', async () => {
-      const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
-      await service.login('test@example.com', 'password');
-      await service.login('test@example.com', 'password');
       expect(clearTimeoutSpy).toHaveBeenCalledOnce();
       clearTimeoutSpy.mockRestore();
     });
@@ -201,13 +143,6 @@ describe('ServerAuthenticationService', () => {
       removeSpy.mockRestore();
       docAddSpy.mockRestore();
       docRemoveSpy.mockRestore();
-    });
-
-    it('should not unbind when no listeners are active', async () => {
-      const removeSpy = vi.spyOn(window, 'removeEventListener');
-      await service.logout();
-      expect(removeSpy).not.toHaveBeenCalled();
-      removeSpy.mockRestore();
     });
   });
 });

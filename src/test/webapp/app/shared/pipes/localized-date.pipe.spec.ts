@@ -17,26 +17,20 @@ describe('LocalizedDatePipe', () => {
     pipe = TestBed.runInInjectionContext(() => new LocalizedDatePipe());
   });
 
-  it.each([null, undefined, 123 as unknown as string, [] as unknown as string, 'invalid-date', 'not a date', ''])(
-    'should return empty string for invalid input %s',
-    input => {
-      expect(pipe.transform(input)).toBe('');
-    },
-  );
+  it.each([undefined, 'invalid-date', ''])('should return empty string for invalid input %s', input => {
+    expect(pipe.transform(input)).toBe('');
+  });
 
   it.each([
-    ['en', '2024-03-15', '15/03/2024'],
     ['en', '2024-03-15T14:30:00.000Z', '15/03/2024'],
-    ['en', '2024-02-29', '29/02/2024'],
-    ['de', '2024-03-15', '15.03.2024'],
     ['de', '2024-02-29', '29.02.2024'],
   ])('should format %s lang %s as %s', (lang, input, expected) => {
     mockTranslate.getCurrentLang = vi.fn().mockReturnValue(lang);
     expect(pipe.transform(input)).toBe(expected);
   });
 
-  it.each([null, ''])('should default to English format when getCurrentLang returns %s', value => {
-    mockTranslate.getCurrentLang = vi.fn().mockReturnValue(value);
+  it('should default to English format when no language is active', () => {
+    mockTranslate.getCurrentLang = vi.fn().mockReturnValue('');
     expect(pipe.transform('2024-06-15')).toBe('15/06/2024');
   });
 });

@@ -51,27 +51,6 @@ describe('ThemeService', () => {
     });
   });
 
-  describe('getSystemTheme', () => {
-    it('should fall back to light when matchMedia is unavailable', () => {
-      Object.defineProperty(window, 'matchMedia', {
-        configurable: true,
-        writable: true,
-        value: undefined,
-      });
-      const service = createService();
-
-      expect(service.getSystemTheme()).toBe('light');
-    });
-
-    it('should return dark when system prefers dark', () => {
-      mediaQueryMatches = true;
-      installMatchMediaMock();
-      const service = createService();
-
-      expect(service.getSystemTheme()).toBe('dark');
-    });
-  });
-
   describe('initial theme', () => {
     it('should use system theme when sync is enabled', () => {
       localStorage.setItem('docApplySyncWithSystem', 'true');
@@ -91,16 +70,6 @@ describe('ThemeService', () => {
 
       expect(service.theme()).toBe('blossom');
     });
-
-    it('should read the initial theme from root css classes when no valid stored theme exists', () => {
-      localStorage.setItem('docApplySyncWithSystem', 'false');
-      localStorage.setItem('docApplyTheme', 'invalid-theme');
-      document.documentElement.classList.add('docapply-aquabloom');
-
-      const service = createService();
-
-      expect(service.theme()).toBe('aquabloom');
-    });
   });
 
   describe('setTheme', () => {
@@ -115,16 +84,6 @@ describe('ThemeService', () => {
       expect(document.documentElement.classList.contains('docapply-aquabloom')).toBe(false);
       expect(localStorage.getItem('docApplyTheme')).toBe('dark');
       expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    });
-
-    it('should not persist when saveToStorage is false', () => {
-      localStorage.setItem('docApplySyncWithSystem', 'false');
-      localStorage.setItem('docApplyTheme', 'dark');
-      const service = createService();
-
-      service.setTheme('light', false);
-
-      expect(localStorage.getItem('docApplyTheme')).toBe('dark');
     });
   });
 

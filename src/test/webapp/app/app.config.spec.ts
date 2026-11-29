@@ -69,19 +69,12 @@ describe('initializeApp', () => {
     expect(authFacade.initAuth).toHaveBeenCalledOnce();
   });
 
-  it('should still start the app when the config call fails', async () => {
+  it('should report a failed config load and still start the app', async () => {
     configApi.config.mockReturnValue(throwError(() => new Error('config unavailable')));
 
     await expect(TestBed.runInInjectionContext(() => initializeApp())).resolves.toBeUndefined();
 
+    expect(toast.showErrorKey).toHaveBeenCalledExactlyOnceWith('global.startup.configFailed');
     expect(authFacade.initAuth).toHaveBeenCalledOnce();
-  });
-
-  it('should report a failed config load rather than degrading silently', async () => {
-    configApi.config.mockReturnValue(throwError(() => new Error('config unavailable')));
-
-    await TestBed.runInInjectionContext(() => initializeApp());
-
-    expect(toast.showErrorKey).toHaveBeenCalledWith('global.startup.configFailed');
   });
 });

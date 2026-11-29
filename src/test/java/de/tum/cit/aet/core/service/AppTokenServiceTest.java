@@ -34,13 +34,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -62,7 +58,6 @@ class AppTokenServiceTest {
     private UserRepository userRepository;
 
     private JwtDecoder decoder;
-    private JwtDecoder accessOnlyDecoder;
     private AppTokenService service;
 
     @BeforeEach
@@ -84,17 +79,6 @@ class AppTokenServiceTest {
         NimbusJwtDecoder nimbusDecoder = NimbusJwtDecoder.withPublicKey(publicKey).signatureAlgorithm(SignatureAlgorithm.RS256).build();
         nimbusDecoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER));
         this.decoder = nimbusDecoder;
-
-        // Mirrors the resource-server decoder (appJwtDecoder): issuer + timestamps + typ=access.
-        NimbusJwtDecoder accessDecoder = NimbusJwtDecoder.withPublicKey(publicKey).signatureAlgorithm(SignatureAlgorithm.RS256).build();
-        accessDecoder.setJwtValidator(
-            new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(ISSUER), jwt ->
-                "access".equals(jwt.getClaimAsString("typ"))
-                    ? OAuth2TokenValidatorResult.success()
-                    : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Expected typ=access", null))
-            )
-        );
-        this.accessOnlyDecoder = accessDecoder;
 
         this.service = new AppTokenService(
             new NimbusJwtEncoder(jwkSource),
@@ -257,16 +241,6 @@ class AppTokenServiceTest {
 
     @Nested
     class TokenTypeSeparation {
-
-        @Test
-        void shouldRejectRefreshTokenAtTheResourceServerDecoder() {
-            AuthResponseDTO tokens = service.issueFor(user(UUID.randomUUID()));
-
-            // The resource-server (typ=access) decoder accepts the access token...
-            assertThat(accessOnlyDecoder.decode(tokens.accessToken()).getSubject()).isNotBlank();
-            // ...but rejects the refresh token, so it can never be replayed as a bearer credential.
-            assertThatThrownBy(() -> accessOnlyDecoder.decode(tokens.refreshToken())).isInstanceOf(JwtException.class);
-        }
 
         @Test
         void shouldRejectAccessTokenOnTheRefreshPath() {

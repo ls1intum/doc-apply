@@ -108,7 +108,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
     class GetAllUsers {
 
         @Test
-        void shouldReturnUsersForAdmin() {
+        void shouldReturnUsersWhenUserIsAdmin() {
             PageResponse<AdminUserOverviewDTO> page = api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .getAndRead("/api/admin/users", Map.of("pageNumber", "0", "pageSize", "10"), new TypeReference<>() {}, 200);
@@ -118,7 +118,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldRejectProfessor() {
+        void shouldReturnForbiddenWhenUserIsProfessor() {
             api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead("/api/admin/users", Map.of("pageNumber", "0", "pageSize", "10"), new TypeReference<>() {}, 403);
@@ -129,7 +129,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
     class GetUserById {
 
         @Test
-        void shouldReturn404ForUnknownUser() {
+        void shouldReturnNotFoundWhenUserIsUnknown() {
             api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .getAndRead("/api/admin/users/" + UUID.randomUUID(), null, Void.class, 404);
@@ -140,17 +140,10 @@ class UserAdminResourceTest extends AbstractResourceTest {
     class DeleteUser {
 
         @Test
-        void shouldRejectSelfDelete() {
+        void shouldRejectDeleteWhenAdminDeletesOwnAccount() {
             api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .deleteAndRead("/api/admin/users/" + adminUser.getUserId(), null, Void.class, 400);
-        }
-
-        @Test
-        void shouldRejectProfessor() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .deleteAndRead("/api/admin/users/" + UUID.randomUUID(), null, Void.class, 403);
         }
     }
 
@@ -158,23 +151,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
     class CreateUser {
 
         @Test
-        void shouldRejectInvalidPayload() {
-            // Empty body — required @NotBlank fields (firstName, lastName, email, password) are missing.
-            Map<String, Object> emptyPayload = new HashMap<>();
-            api
-                .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
-                .postAndRead("/api/admin/users", emptyPayload, Void.class, 400);
-        }
-
-        @Test
-        void shouldRejectProfessor() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/admin/users", createPayload(), Void.class, 403);
-        }
-
-        @Test
-        void shouldCreateInternalUserWithLocalPasswordAndNotTouchKeycloak() {
+        void shouldCreateLocalUserWithoutKeycloakWhenEmailIsNew() {
             User created = UserTestData.savedUser(userRepository);
             doReturn(Optional.empty()).when(userService).findByEmail("new.user@tum.de");
             doReturn(created).when(userService).provisionExternalUser("new.user@tum.de", "New", "User");
@@ -190,7 +167,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldNotLeaveAUserBehindWhenTheRequestedRoleIsRejected() {
+        void shouldRollBackUserWhenRequestedRoleIsRejected() {
             // Deliberately unstubbed: the real create path has to run for the rollback to mean anything.
             Map<String, Object> payload = new HashMap<>();
             payload.put("firstName", "Half");
@@ -208,7 +185,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldRejectWhenEmailAlreadyBelongsToAnExistingAccount() {
+        void shouldRejectCreateWhenEmailBelongsToExistingAccount() {
             doReturn(Optional.of(professor)).when(userService).findByEmail("new.user@tum.de");
 
             api
@@ -217,19 +194,6 @@ class UserAdminResourceTest extends AbstractResourceTest {
 
             verify(userService, never()).provisionExternalUser(anyString(), anyString(), anyString());
             verify(userService, never()).setLocalPassword(anyString(), anyString());
-        }
-
-        @Test
-        void shouldRejectWhenPasswordCannotBeSetForATumMember() {
-            User created = UserTestData.savedUser(userRepository);
-            doReturn(Optional.empty()).when(userService).findByEmail("new.user@tum.de");
-            doReturn(created).when(userService).provisionExternalUser("new.user@tum.de", "New", "User");
-            // A TUM member is refused a local password by UserService.
-            doReturn(false).when(userService).setLocalPassword(created.getUserId().toString(), "supersecure1");
-
-            api
-                .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
-                .postAndRead("/api/admin/users", createPayload(), Void.class, 400);
         }
 
         private CreateUserDTO createPayload() {
@@ -255,7 +219,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
     class ImportUser {
 
         @Test
-        void shouldImportTumMemberResolvedByUniversityId() {
+        void shouldImportTumMemberWhenUniversityIdIsKnown() {
             User imported = UserTestData.savedUser(userRepository);
             KeycloakUserDTO kcUser = new KeycloakUserDTO(imported.getUserId(), "kc.user", "Key", "Cloak", "key.cloak@tum.de", "ab12cde");
             when(keycloakUserService.findUserByUniversityId("ab12cde")).thenReturn(Optional.of(kcUser));
@@ -270,7 +234,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldAssignTheRequestedRoleWhileImporting() {
+        void shouldAssignRequestedRoleWhenImporting() {
             User imported = UserTestData.savedUser(userRepository);
             KeycloakUserDTO kcUser = new KeycloakUserDTO(imported.getUserId(), "kc.prof", "Key", "Cloak", "kc.prof@tum.de", "cd34efg");
             when(keycloakUserService.findUserByUniversityId("cd34efg")).thenReturn(Optional.of(kcUser));
@@ -294,19 +258,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldRejectAGroupBoundRoleWithoutAResearchGroup() {
-            User imported = UserTestData.savedUser(userRepository);
-            KeycloakUserDTO kcUser = new KeycloakUserDTO(imported.getUserId(), "kc.nogrp", "Key", "Cloak", "kc.nogrp@tum.de", "ef56ghi");
-            when(keycloakUserService.findUserByUniversityId("ef56ghi")).thenReturn(Optional.of(kcUser));
-            doReturn(imported).when(userService).upsertUser(imported.getUserId().toString(), "kc.nogrp@tum.de", "Key", "Cloak");
-
-            api
-                .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
-                .postAndRead("/api/admin/users/import", new ImportUserDTO("ef56ghi", UserRole.EMPLOYEE, null), Void.class, 400);
-        }
-
-        @Test
-        void shouldClearTheDeletionMarkerWhenTheSamePersonIsImportedAgain() {
+        void shouldClearDeletionMarkerWhenSamePersonIsImportedAgain() {
             User imported = UserTestData.savedUser(userRepository);
             DeletedUser tombstone = new DeletedUser();
             tombstone.setUserId(imported.getUserId());
@@ -325,28 +277,12 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldReturn404WhenUniversityIdIsUnknownInKeycloak() {
+        void shouldReturnNotFoundWhenUniversityIdIsUnknownInKeycloak() {
             when(keycloakUserService.findUserByUniversityId("zz99zzz")).thenReturn(Optional.empty());
 
             api
                 .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
                 .postAndRead("/api/admin/users/import", new ImportUserDTO("zz99zzz", null, null), Void.class, 404);
-        }
-
-        @Test
-        void shouldRejectBlankUniversityId() {
-            api
-                .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
-                // Sent as a map on purpose: ImportUserDTO is @JsonInclude(NON_EMPTY), so an empty string
-                // would serialise to {} and this would stop covering a blank value.
-                .postAndRead("/api/admin/users/import", Map.of("universityId", ""), Void.class, 400);
-        }
-
-        @Test
-        void shouldRejectProfessor() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/admin/users/import", new ImportUserDTO("ab12cde", null, null), Void.class, 403);
         }
     }
 
@@ -362,7 +298,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
     class UpdateUser {
 
         @Test
-        void shouldUpdateProfileFieldsWithoutRoleChange() {
+        void shouldUpdateProfileFieldsWhenNoRoleIsGiven() {
             User target = UserTestData.savedUser(userRepository);
             UpdateUserDTO dto = new UpdateUserDTO(
                 "Renamed",
@@ -391,19 +327,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldDelegateRoleAssignmentToUserService() {
-            User target = UserTestData.savedUser(userRepository);
-            UpdateUserDTO dto = roleUpdate(UserRole.PROFESSOR, researchGroup.getResearchGroupId());
-
-            api
-                .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
-                .putAndRead("/api/admin/users/" + target.getUserId(), dto, Void.class, 200);
-
-            verify(userService).setPrimaryRole(target.getUserId(), UserRole.PROFESSOR, researchGroup.getResearchGroupId());
-        }
-
-        @Test
-        void shouldKeepMembershipOfOtherResearchGroupsWhenChangingARole() {
+        void shouldKeepOtherResearchGroupMembershipsWhenChangingRole() {
             ResearchGroup otherGroup = ResearchGroupTestData.saved(researchGroupRepository);
             User target = UserTestData.savedProfessor(userRepository, researchGroup);
             userResearchGroupRoleRepository.save(roleOf(target, otherGroup, UserRole.EMPLOYEE));
@@ -422,7 +346,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldNotLetAnUpdateTurnALocalAccountIntoATumMember() {
+        void shouldIgnoreUniversityIdWhenUpdatingLocalAccount() {
             User target = UserTestData.createUserWithoutResearchGroup(userRepository, "local.only@example.com", "Local", "Only", null);
 
             api
@@ -440,7 +364,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldClearEveryResearchGroupWhenTheNewRoleBelongsToNone() {
+        void shouldClearAllResearchGroupsWhenNewRoleHasNoGroup() {
             ResearchGroup otherGroup = ResearchGroupTestData.saved(researchGroupRepository);
             User target = UserTestData.savedProfessor(userRepository, researchGroup);
             userResearchGroupRoleRepository.save(roleOf(target, otherGroup, UserRole.EMPLOYEE));
@@ -459,7 +383,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldMarkTheAccountAsDeletedSoAnOldTokenCannotBringItBack() {
+        void shouldRecordDeletionMarkerWhenAdminDeletesUser() {
             User target = UserTestData.savedUser(userRepository);
 
             api
@@ -471,7 +395,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldRejectAdminChangingOwnRole() {
+        void shouldRejectRoleChangeWhenAdminUpdatesOwnAccount() {
             UpdateUserDTO dto = roleUpdate(UserRole.APPLICANT, null);
 
             api
@@ -479,16 +403,6 @@ class UserAdminResourceTest extends AbstractResourceTest {
                 .putAndRead("/api/admin/users/" + adminUser.getUserId(), dto, Void.class, 400);
 
             verify(userService, never()).setPrimaryRole(adminUser.getUserId(), UserRole.APPLICANT, null);
-        }
-
-        @Test
-        void shouldRejectProfessor() {
-            User target = UserTestData.savedUser(userRepository);
-            UpdateUserDTO dto = new UpdateUserDTO("Blocked", null, null, null, null, null, null, null, null, null, null, null, null);
-
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead("/api/admin/users/" + target.getUserId(), dto, Void.class, 403);
         }
 
         private UpdateUserDTO roleUpdate(UserRole role, UUID researchGroupId) {

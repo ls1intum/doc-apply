@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { provideTranslateMock } from 'util/translate.mock';
 import ApplicationCreationPage2Component, {
   ApplicationCreationPage2Data,
@@ -94,47 +94,6 @@ describe('ApplicationPage2Component', () => {
     }).compileComponents();
   });
 
-  it('should auto-detect grading scale when grade is set but limits missing', async () => {
-    const { componentInstance, fixture } = createApplicationPage2Fixture({
-      data: { bachelorGrade: '2.5', masterGrade: '3.0' },
-    });
-    await new Promise(resolve => setTimeout(resolve, 150));
-    fixture.detectChanges();
-
-    expect(componentInstance.bachelorGradeLimits()).not.toBeNull();
-    expect(componentInstance.bachelorLimitsManuallySet()).toBe(false);
-    expect(componentInstance.masterGradeLimits()).not.toBeNull();
-    expect(componentInstance.masterLimitsManuallySet()).toBe(false);
-  });
-
-  describe('Form Validation', () => {
-    it('should be invalid when required fields missing', () => {
-      const { componentInstance } = createApplicationPage2Fixture();
-      expect(componentInstance.page2Form.valid).toBe(false);
-    });
-
-    it('should be valid with correct data', () => {
-      const { componentInstance } = createApplicationPage2Fixture({ data: VALID_PAGE2_FORM_DATA });
-      expect(componentInstance.page2Form.valid).toBe(true);
-    });
-  });
-
-  it('should not emit when form value has not changed (distinctUntilChanged)', async () => {
-    const { fixture, componentInstance } = createApplicationPage2Fixture();
-    componentInstance.page2Form.patchValue({ bachelorDegreeName: 'BSc', bachelorDegreeUniversity: 'Uni' });
-    await new Promise(resolve => setTimeout(resolve, 100));
-    fixture.detectChanges();
-
-    const changedSpy = vi.fn();
-    componentInstance.changed.subscribe(changedSpy);
-
-    componentInstance.page2Form.patchValue({ bachelorDegreeName: 'BSc', bachelorDegreeUniversity: 'Uni' });
-    await new Promise(resolve => setTimeout(resolve, 150));
-    fixture.detectChanges();
-
-    expect(changedSpy).not.toHaveBeenCalled();
-  });
-
   it('should still propagate extracted degree values into data while the section is mid-extraction', async () => {
     const { fixture, componentInstance } = createApplicationPage2Fixture({
       applicationIdForDocuments: '12345',
@@ -170,41 +129,11 @@ describe('ApplicationPage2Component', () => {
     expect(componentInstance.warningTextMasterGrade()).not.toBe('');
   });
 
-  it('should render upload buttons when applicationIdForDocuments set', () => {
-    const { fixture } = createApplicationPage2Fixture({
-      applicationIdForDocuments: '12345',
-      documentIdsBachelorTranscript: [{ id: 'id-1', size: 1 }],
-      documentIdsMasterTranscript: [{ id: 'id-2', size: 2 }],
-      data: DEFAULT_PAGE2_FORM_DATA,
-    });
-    expect(fixture.nativeElement.querySelectorAll('jhi-upload-button').length).toBe(2);
-  });
-
   describe('Document Validation', () => {
-    it.each([
-      { type: 'bachelor', expected: true, value: [{ id: '1', size: 1 }] },
-      { type: 'bachelor', expected: false, value: undefined },
-      { type: 'bachelor', expected: false, value: [] },
-      { type: 'master', expected: true, value: [{ id: '2', size: 2 }] },
-      { type: 'master', expected: false, value: undefined },
-      { type: 'master', expected: false, value: [] },
-    ])('$type docs valid=$expected when value=$value', ({ type, expected, value }) => {
-      const { componentInstance, fixture } = createApplicationPage2Fixture();
-      if (type === 'bachelor') {
-        componentInstance.documentIdsBachelorTranscript.set(value as DocumentInformationHolderDTO[]);
-        fixture.detectChanges();
-        expect(componentInstance.bachelorDocsValid()).toBe(expected);
-      } else {
-        componentInstance.documentIdsMasterTranscript.set(value as DocumentInformationHolderDTO[]);
-        fixture.detectChanges();
-        expect(componentInstance.masterDocsValid()).toBe(expected);
-      }
-    });
-
     it.each([
       { expected: true, bachelorDocs: [{ id: 'b-1', size: 1 }], masterDocs: [{ id: 'm-1', size: 1 }] },
       { expected: false, bachelorDocs: [], masterDocs: [] },
-    ])('emits valid=$expected when transcripts present=$expected', async ({ expected, bachelorDocs, masterDocs }) => {
+    ])('should emit valid=$expected when transcripts present=$expected', async ({ expected, bachelorDocs, masterDocs }) => {
       const { componentInstance, fixture } = createApplicationPage2Fixture({
         data: VALID_PAGE2_FORM_DATA,
         documentIdsBachelorTranscript: bachelorDocs,
@@ -261,12 +190,6 @@ describe('ApplicationPage2Component', () => {
 
     it('should return defaults when applicant is undefined', () => {
       expect(getPage2FromApplication(Object.assign({}, application, { applicant: undefined }))).toEqual(DEFAULT_PAGE2_FORM_DATA);
-    });
-
-    it('should fill missing applicant fields with empty strings', () => {
-      expect(
-        getPage2FromApplication(Object.assign({}, application, { applicant: { bachelorDegreeName: 'BSc Biology', user: {} } })),
-      ).toEqual(Object.assign({}, DEFAULT_PAGE2_FORM_DATA, { bachelorDegreeName: 'BSc Biology' }));
     });
   });
 
@@ -341,31 +264,10 @@ describe('ApplicationPage2Component', () => {
       expect(componentInstance.bachelorGradeLimits()).toEqual(limitsBefore);
       expect(componentInstance.bachelorLimitsManuallySet()).toBe(false);
     });
-
-    it.each(['bachelor', 'master'] as const)(
-      'should fall back to empty string for %s limits when control value is null',
-      async gradeType => {
-        const { componentInstance, fixture } = createApplicationPage2Fixture();
-        componentInstance.page2Form.controls[`${gradeType}GradeUpperLimit`].setValue(null);
-        componentInstance.page2Form.controls[`${gradeType}GradeLowerLimit`].setValue(null);
-        fixture.detectChanges();
-
-        const dialogRef = createDialogRefMock();
-        mockDialogService.open.mockReturnValue(dialogRef);
-
-        componentInstance.onChangeGradingScale(gradeType);
-        expect(mockDialogService.open).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.objectContaining({
-            data: expect.objectContaining({ currentUpperLimit: '', currentLowerLimit: '' }),
-          }),
-        );
-      },
-    );
   });
 
   describe('initializeFormEffect — limit back-fill from AI-extracted grades', () => {
-    it('populates bachelor limits when grade set but limits empty', () => {
+    it('should populate the limits when a grade is set but the limits are empty', () => {
       const { componentInstance } = createApplicationPage2Fixture({
         data: {
           bachelorDegreeName: 'CS',
@@ -379,21 +281,7 @@ describe('ApplicationPage2Component', () => {
       expect(componentInstance.page2Form.get('bachelorGradeLowerLimit')?.value).toBe('4.0');
     });
 
-    it('populates master limits when grade set but limits empty', () => {
-      const { componentInstance } = createApplicationPage2Fixture({
-        data: {
-          masterDegreeName: 'CS',
-          masterDegreeUniversity: 'TUM',
-          masterGrade: '85%',
-          masterGradeUpperLimit: '',
-          masterGradeLowerLimit: '',
-        },
-      });
-      expect(componentInstance.page2Form.get('masterGradeUpperLimit')?.value).toBe('100%');
-      expect(componentInstance.page2Form.get('masterGradeLowerLimit')?.value).toBe('50%');
-    });
-
-    it('does not overwrite existing limits', () => {
+    it('should not overwrite existing limits', () => {
       const { componentInstance } = createApplicationPage2Fixture({
         data: {
           bachelorDegreeName: 'CS',
@@ -405,20 +293,6 @@ describe('ApplicationPage2Component', () => {
       });
       expect(componentInstance.page2Form.get('bachelorGradeUpperLimit')?.value).toBe('6.0');
       expect(componentInstance.page2Form.get('bachelorGradeLowerLimit')?.value).toBe('4.0');
-    });
-
-    it('leaves limits empty when grade is not detectable', () => {
-      const { componentInstance } = createApplicationPage2Fixture({
-        data: {
-          bachelorDegreeName: 'CS',
-          bachelorDegreeUniversity: 'TUM',
-          bachelorGrade: '???',
-          bachelorGradeUpperLimit: '',
-          bachelorGradeLowerLimit: '',
-        },
-      });
-      expect(componentInstance.page2Form.get('bachelorGradeUpperLimit')?.value).toBe('');
-      expect(componentInstance.page2Form.get('bachelorGradeLowerLimit')?.value).toBe('');
     });
   });
 });

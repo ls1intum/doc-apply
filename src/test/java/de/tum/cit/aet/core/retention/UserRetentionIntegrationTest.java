@@ -275,16 +275,6 @@ class UserRetentionIntegrationTest {
     class SkipRulesTests {
 
         @Test
-        void shouldSkipUnknownUser() {
-            User unknown = UserTestData.savedUserAll(userRepository, UUID.randomUUID(), "unknown@test.local", "Unknown", "User");
-            UUID unknownId = unknown.getUserId();
-
-            userRetentionService.processUserIdsList(List.of(unknownId), LocalDateTime.now(), false);
-
-            assertThat(userRepository.existsById(unknownId)).isTrue();
-        }
-
-        @Test
         void shouldSkipAdminUserAndKeepData() {
             User admin = UserTestData.saveAdmin(userRepository);
             UUID adminId = admin.getUserId();

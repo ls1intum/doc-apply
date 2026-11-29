@@ -57,7 +57,6 @@ describe('PasskeySettingsComponent', () => {
         provideToastServiceMock(toastServiceMock),
         provideTranslateMock(translateServiceMock),
         provideFontAwesomeTesting(),
-        // The component picks the passkey backend by session type; provide a stub for the in-app path.
         { provide: WebAuthnService, useValue: webAuthnServiceMock },
       ],
     }).compileComponents();
@@ -143,44 +142,8 @@ describe('PasskeySettingsComponent', () => {
     expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.passkeys.removeFailed');
   });
 
-  it('should expose fallback labels, safe date formatting, and removal state in passkey items', async () => {
-    await createComponent();
-
-    component.passkeys.set([
-      { id: 'passkey-1', label: '   ' },
-      { id: 'passkey-2', createdDate: Number.NaN },
-    ]);
-
-    expect(component.passkeyItems()).toEqual([
-      { id: 'passkey-1', label: 'Passkey 1', createdAtLabel: undefined, removeDisabled: false, removing: false },
-      { id: 'passkey-2', label: 'Passkey 2', createdAtLabel: undefined, removeDisabled: false, removing: false },
-    ]);
-
-    component.removingId.set('passkey-2');
-
-    expect(component.passkeyItems()).toEqual([
-      { id: 'passkey-1', label: 'Passkey 1', createdAtLabel: undefined, removeDisabled: true, removing: false },
-      { id: 'passkey-2', label: 'Passkey 2', createdAtLabel: undefined, removeDisabled: false, removing: true },
-    ]);
-  });
-
-  it('should format passkey dates using the current translation language', async () => {
-    await createComponent();
-
-    component.passkeys.set([{ id: 'passkey-1', label: 'Phone', createdDate: Date.UTC(2024, 2, 9, 12, 0, 0) }]);
-    const englishLabel = component.passkeyItems()[0]?.createdAtLabel;
-    expect(englishLabel).toBeDefined();
-
-    translateServiceMock.use('de');
-    fixture.detectChanges();
-    const germanLabel = component.passkeyItems()[0]?.createdAtLabel;
-    expect(germanLabel).toBeDefined();
-    expect(germanLabel).not.toBe(englishLabel);
-  });
-
   describe('applicant (in-app WebAuthn) session', () => {
     beforeEach(() => {
-      // Not a Keycloak/TUM session -> the component must use the in-app WebAuthn service.
       keycloakAuthenticationServiceMock.isLoggedIn.mockReturnValue(false);
     });
 

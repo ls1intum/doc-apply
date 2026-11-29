@@ -13,12 +13,14 @@ import jakarta.servlet.Servlet;
 import jakarta.servlet.ServletRegistration;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.env.MockEnvironment;
@@ -125,23 +127,10 @@ class WebConfigurerTest {
                 .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
         }
 
-        @Test
-        void shouldCorsFilterDeactivatedForNullAllowedOrigins() throws Exception {
-            props.getCors().setAllowedOrigins(null);
-
-            MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new WebConfigurerTestController())
-                .addFilters(webConfigurer.corsFilter())
-                .build();
-
-            mockMvc
-                .perform(get("/api/test-cors").header(HttpHeaders.ORIGIN, "other.domain.com"))
-                .andExpect(status().isOk())
-                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
-        }
-
-        @Test
-        void shouldCorsFilterDeactivatedForEmptyAllowedOrigins() throws Exception {
-            props.getCors().setAllowedOrigins(new ArrayList<>());
+        @ParameterizedTest(name = "allowed origins {0}")
+        @NullAndEmptySource
+        void shouldCorsFilterDeactivatedForMissingAllowedOrigins(List<String> allowedOrigins) throws Exception {
+            props.getCors().setAllowedOrigins(allowedOrigins);
 
             MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new WebConfigurerTestController())
                 .addFilters(webConfigurer.corsFilter())

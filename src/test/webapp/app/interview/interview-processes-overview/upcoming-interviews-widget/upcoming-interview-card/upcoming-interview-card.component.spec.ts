@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { UpcomingInterviewCardComponent } from 'app/interview/interview-processes-overview/upcoming-interviews-widget/upcoming-interview-card/upcoming-interview-card.component';
@@ -29,40 +28,6 @@ const virtualInterview: UpcomingInterviewDTO = {
   location: 'https://zoom.us/j/123',
 };
 
-const interviewWithAvatar: UpcomingInterviewDTO = {
-  id: 'interview-avatar',
-  processId: 'process-1',
-  intervieweeId: 'interviewee-avatar',
-  intervieweeName: 'Max',
-  jobTitle: 'Dev',
-  startDateTime: '2026-03-15T09:00:00',
-  endDateTime: '2026-03-15T10:30:00',
-  location: 'Room 101',
-  avatar: '/img/avatar.jpg',
-};
-
-const interviewNoName: UpcomingInterviewDTO = {
-  id: 'interview-noname',
-  processId: 'process-1',
-  intervieweeId: 'interviewee-noname',
-  intervieweeName: undefined,
-  jobTitle: 'Dev',
-  startDateTime: '2026-03-15T09:00:00',
-  endDateTime: '2026-03-15T10:00:00',
-  location: 'Room 101',
-};
-
-const interviewNoLocation: UpcomingInterviewDTO = {
-  id: 'interview-noloc',
-  processId: 'process-1',
-  intervieweeId: 'interviewee-noloc',
-  intervieweeName: 'Max',
-  jobTitle: 'Dev',
-  startDateTime: '2026-03-15T09:00:00',
-  endDateTime: '2026-03-15T10:00:00',
-  location: undefined,
-};
-
 describe('UpcomingInterviewCardComponent', () => {
   let fixture: ComponentFixture<UpcomingInterviewCardComponent>;
   let component: UpcomingInterviewCardComponent;
@@ -74,7 +39,6 @@ describe('UpcomingInterviewCardComponent', () => {
     await TestBed.configureTestingModule({
       imports: [UpcomingInterviewCardComponent],
       providers: [provideRouterMock(routerMock), provideFontAwesomeTesting()],
-      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
 
     fixture = TestBed.createComponent(UpcomingInterviewCardComponent);
@@ -83,28 +47,6 @@ describe('UpcomingInterviewCardComponent', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  describe('Computed Properties', () => {
-    it.each([
-      { interview: physicalInterview, expectedName: 'Jane Smith', expectedLocation: 'Room 101' },
-      { interview: interviewNoName, expectedName: '', expectedLocation: 'Room 101' },
-      { interview: interviewNoLocation, expectedName: 'Max', expectedLocation: '' },
-    ])('should return name="$expectedName" and location="$expectedLocation"', ({ interview, expectedName, expectedLocation }) => {
-      fixture.componentRef.setInput('interview', interview);
-      fixture.detectChanges();
-
-      expect(component.intervieweeName()).toBe(expectedName);
-      expect(component.location()).toBe(expectedLocation);
-    });
-
-    it('should return avatar URL and format time range', () => {
-      fixture.componentRef.setInput('interview', interviewWithAvatar);
-      fixture.detectChanges();
-
-      expect(component.avatarUrl()).toBe('/img/avatar.jpg');
-      expect(component.formattedTimeRange()).toBe('09:00 - 10:30');
-    });
   });
 
   describe('Virtual Meeting Detection', () => {

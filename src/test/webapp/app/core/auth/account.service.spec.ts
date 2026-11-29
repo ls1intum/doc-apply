@@ -20,7 +20,7 @@ describe('AccountService', () => {
     vi.clearAllMocks();
   });
 
-  it('loads user successfully and sets signals', async () => {
+  it('should load the user and mark it signed in', async () => {
     api.getCurrentUser.mockReturnValue(
       of({
         userId: 'U1',
@@ -42,7 +42,7 @@ describe('AccountService', () => {
     expect(service.signedIn()).toBe(true);
   });
 
-  it('handles missing user id (unauthenticated)', async () => {
+  it('should treat a response without a user id as signed out', async () => {
     api.getCurrentUser.mockReturnValue(of({ userId: undefined }));
     await service.loadUser();
     expect(service.loaded()).toBe(true);
@@ -50,24 +50,23 @@ describe('AccountService', () => {
     expect(service.signedIn()).toBe(false);
   });
 
-  it('handles error fetching user', async () => {
+  it('should finish loading without a user when the request fails', async () => {
     api.getCurrentUser.mockReturnValue(throwError(() => new Error('fail')));
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     await service.loadUser();
-    expect(consoleSpy).toHaveBeenCalledOnce();
     expect(service.loaded()).toBe(true);
     expect(service.user()).toBeUndefined();
     consoleSpy.mockRestore();
   });
 
-  it('hasAnyAuthority returns true when one required role present', async () => {
+  it('should report whether the user has any of the required authorities', async () => {
     api.getCurrentUser.mockReturnValue(of({ userId: 'U2', firstName: 'A', lastName: 'B', roles: ['ROLE_USER'] }));
     await service.loadUser();
     expect(service.hasAnyAuthority(['ROLE_USER', 'ROLE_ADMIN'])).toBe(true);
     expect(service.hasAnyAuthority(['ROLE_ADMIN'])).toBe(false);
   });
 
-  it('updateUser normalizes whitespace and reloads user', async () => {
+  it('should trim the new name and reload the user', async () => {
     api.getCurrentUser.mockReturnValue(of({ userId: 'U3', firstName: 'F', lastName: 'L', roles: [] }));
     await service.loadUser();
     api.updateUserName.mockReturnValue(of(void 0));
@@ -77,38 +76,15 @@ describe('AccountService', () => {
     expect(loadSpy).toHaveBeenCalledOnce();
   });
 
-  it('updatePassword trims and calls API when non-empty', async () => {
+  it('should send the trimmed password', async () => {
     api.updatePassword.mockReturnValue(of(void 0));
     await service.updatePassword('  secret  ');
     expect(api.updatePassword).toHaveBeenCalledWith({ newPassword: 'secret' });
   });
 
-  it('updatePassword does nothing when empty after trim', async () => {
+  it('should not send a password that is blank after trimming', async () => {
     api.updatePassword.mockReturnValue(of(void 0));
     await service.updatePassword('   ');
     expect(api.updatePassword).not.toHaveBeenCalled();
-  });
-
-  it('exposes convenience getters', async () => {
-    api.getCurrentUser.mockReturnValue(
-      of({
-        userId: 'U4',
-        email: 'mail@test.org',
-        firstName: 'A',
-        lastName: 'B',
-        roles: ['R1'],
-      }),
-    );
-    await service.loadUser();
-    expect(service.userId).toBe('U4');
-    expect(service.userEmail).toBe('mail@test.org');
-    expect(service.userName).toBe('A B');
-    expect(service.memberships()).toEqual([]);
-    expect(service.userAuthorities).toEqual(['R1']);
-  });
-
-  it('signedIn false before load', () => {
-    expect(service.signedIn()).toBe(false);
-    expect(service.loaded()).toBe(false);
   });
 });

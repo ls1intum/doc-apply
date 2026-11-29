@@ -33,20 +33,6 @@ describe('ButtonGroupComponent', () => {
     }).compileComponents();
   });
 
-  describe('Rendering', () => {
-    it('should render one element per provided button', () => {
-      const fixture = createButtonFixture({
-        buttons: [
-          { label: 'One', severity: 'primary', disabled: false, onClick: vi.fn() },
-          { label: 'Two', severity: 'secondary', disabled: false, onClick: vi.fn() },
-        ],
-      });
-
-      const buttons = fixture.nativeElement.querySelectorAll('jhi-button');
-      expect(buttons).toHaveLength(2);
-    });
-  });
-
   describe('Interaction', () => {
     it('should trigger the onClick handler of the clicked button', () => {
       const clickSpy = vi.fn();

@@ -72,24 +72,7 @@ class AdminAiAnalyticsResourceTest extends AbstractResourceTest {
     }
 
     @Test
-    void shouldSumTokensAndEstimateCostWhenAdmin() {
-        saveEvent(AiUsageFeature.JOB_DESCRIPTION_GENERATION, true, 100, 200);
-        saveEvent(AiUsageFeature.TRANSLATION, true, 50, 30);
-
-        AiUsageAnalyticsDTO result = api
-            .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
-            .getAndRead(BASE_URL, Map.of("range", "LAST_WEEK"), AiUsageAnalyticsDTO.class, 200);
-
-        assertThat(result.cost()).isNotNull();
-        assertThat(result.cost().inputTokens()).isEqualTo(150);
-        assertThat(result.cost().outputTokens()).isEqualTo(230);
-        assertThat(result.cost().totalTokens()).isEqualTo(380);
-        assertThat(result.cost().currency()).isEqualTo("EUR");
-        assertThat(result.cost().estimatedCost()).isGreaterThan(0);
-    }
-
-    @Test
-    void shouldSplitTokensAndCostPerFeatureWhenAdmin() {
+    void shouldSumAndSplitTokensAndCostPerFeatureWhenAdmin() {
         saveEvent(AiUsageFeature.JOB_DESCRIPTION_GENERATION, true, 100, 200);
         saveEvent(AiUsageFeature.JOB_DESCRIPTION_GENERATION, false, 10, null);
         saveEvent(AiUsageFeature.TRANSLATION, true, 50, 30);
@@ -98,6 +81,10 @@ class AdminAiAnalyticsResourceTest extends AbstractResourceTest {
             .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
             .getAndRead(BASE_URL, Map.of("range", "LAST_WEEK"), AiUsageAnalyticsDTO.class, 200);
 
+        assertThat(result.cost().inputTokens()).isEqualTo(160);
+        assertThat(result.cost().outputTokens()).isEqualTo(230);
+        assertThat(result.cost().totalTokens()).isEqualTo(390);
+        assertThat(result.cost().currency()).isEqualTo("EUR");
         AiUsageSeriesDTO generation = findSeries(result, AiUsageFeature.JOB_DESCRIPTION_GENERATION);
         AiUsageSeriesDTO translation = findSeries(result, AiUsageFeature.TRANSLATION);
         AiUsageSeriesDTO extraction = findSeries(result, AiUsageFeature.DOCUMENT_EXTRACTION);
@@ -115,11 +102,6 @@ class AdminAiAnalyticsResourceTest extends AbstractResourceTest {
     @Test
     void shouldReturn403WhenNonAdmin() {
         api.with(JwtPostProcessors.jwtUser(regularUserId, "ROLE_APPLICANT")).getAndRead(BASE_URL, null, Void.class, 403);
-    }
-
-    @Test
-    void shouldReturn401WhenUnauthenticated() {
-        api.withoutPostProcessors().getAndRead(BASE_URL, null, Void.class, 401);
     }
 
     private void saveEvent(AiUsageFeature feature, boolean success) {

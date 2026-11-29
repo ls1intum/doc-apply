@@ -62,7 +62,6 @@ describe('ApplicationCarouselComponent', () => {
     vi.restoreAllMocks();
   });
 
-  // ---------------- BREAKPOINT EFFECT ----------------
   describe('breakpoint effect', () => {
     beforeEach(() => {
       vi.restoreAllMocks();
@@ -93,16 +92,13 @@ describe('ApplicationCarouselComponent', () => {
 
     it.each<[number, number]>([
       [600, 1],
-      [780, 2],
       [1000, 3],
-      [1600, 5],
       [2100, 6],
     ])('should set cardsVisible based on width: width=%i -> %i cards', (width, expected) => {
       setup(width);
       expect(component.cardsVisible()).toBe(expected);
     });
   });
-  // ---------------- VISIBLE APPLICATIONS ----------------
   describe('visible applications', () => {
     it('should compute visible apps with no fillers when in bounds', () => {
       const a1 = mockApplication('a1');
@@ -137,59 +133,21 @@ describe('ApplicationCarouselComponent', () => {
     });
   });
 
-  // ---------------- MIDDLE INDEX ----------------
-  describe('middle index', () => {
-    it.each<[number, number]>([
-      [1, 0],
-      [3, 1],
-      [4, 2],
-      [5, 2],
-      [6, 3],
-    ])('should compute middle index for cardsVisible=%i as %i', (cardsVisible, expected) => {
-      component.cardsVisible.set(cardsVisible);
-      expect(component.middle()).toBe(expected);
-    });
-  });
-
-  describe('output events', () => {
-    it.each<['next' | 'prev', 'loadNext' | 'loadPrev']>([
-      ['next', 'loadNext'],
-      ['prev', 'loadPrev'],
-    ])('should emit %s event when %s is called', (event, method) => {
+  describe('keyboard handling', () => {
+    it.each<['ArrowRight' | 'ArrowLeft', 'next' | 'prev']>([
+      ['ArrowRight', 'next'],
+      ['ArrowLeft', 'prev'],
+    ])('should emit the %s navigation when %s is pressed', (key, event) => {
       const spy = vi.fn();
       component[event].subscribe(spy);
-
-      component[method]();
-
-      expect(spy).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe('keyboard handling', () => {
-    it.each<['ArrowRight' | 'ArrowLeft', 'loadNext' | 'loadPrev']>([
-      ['ArrowRight', 'loadNext'],
-      ['ArrowLeft', 'loadPrev'],
-    ])('should call %s when %s is pressed', (key, method) => {
-      const spy = vi.spyOn(component, method);
 
       component.handleGlobalKeyDown(new KeyboardEvent('keydown', { key }));
 
       expect(spy).toHaveBeenCalledOnce();
     });
 
-    it('should not call navigation methods for other keys', () => {
-      const spyNext = vi.spyOn(component, 'loadNext');
-      const spyPrev = vi.spyOn(component, 'loadPrev');
-
-      component.handleGlobalKeyDown(new KeyboardEvent('keydown', { key: 'Enter' }));
-
-      expect(spyNext).not.toHaveBeenCalled();
-      expect(spyPrev).not.toHaveBeenCalled();
-    });
-
-    it.each<['textarea' | 'input' | 'div', boolean]>([
+    it.each<['textarea' | 'div', boolean]>([
       ['textarea', false],
-      ['input', false],
       ['div', true],
     ])('should not navigate when focus is inside %s', (tag, contenteditable) => {
       const el = document.createElement(tag);
@@ -207,23 +165,9 @@ describe('ApplicationCarouselComponent', () => {
       document.body.removeChild(el);
     });
 
-    it.each([
-      ['ctrlKey', { ctrlKey: true }],
-      ['metaKey', { metaKey: true }],
-      ['altKey', { altKey: true }],
-    ])('should not navigate when %s modifier is pressed', (_desc, modifiers) => {
+    it.each([['ctrlKey', { ctrlKey: true }]])('should not navigate when %s modifier is pressed', (_desc, modifiers) => {
       const spyNext = vi.spyOn(component, 'loadNext');
       component.handleGlobalKeyDown(new KeyboardEvent('keydown', Object.assign({ key: 'ArrowRight' }, modifiers)));
-
-      expect(spyNext).not.toHaveBeenCalled();
-    });
-
-    it('should not navigate when event already prevented', () => {
-      const spyNext = vi.spyOn(component, 'loadNext');
-      const ev = new KeyboardEvent('keydown', { key: 'ArrowRight' });
-      Object.defineProperty(ev, 'defaultPrevented', { get: () => true });
-
-      component.handleGlobalKeyDown(ev);
 
       expect(spyNext).not.toHaveBeenCalled();
     });

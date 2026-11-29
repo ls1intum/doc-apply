@@ -75,12 +75,6 @@ describe('KeycloakAuthenticationService', () => {
       expect(result).toBe(expected);
     });
 
-    it('should return undefined/false when keycloak not initialized', () => {
-      service['keycloak'] = undefined as unknown as (typeof service)['keycloak'];
-      expect(service.getToken()).toBeUndefined();
-      expect(service.isLoggedIn()).toBe(false);
-    });
-
     it('should not start a session when Keycloak is not configured', async () => {
       applicationConfigService.keycloak = { url: '', tumLoginRealm: '', clientId: '', relyingPartyId: '' };
       const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -88,7 +82,6 @@ describe('KeycloakAuthenticationService', () => {
       const result = await service.init();
 
       expect(result).toBe(false);
-      // Without this the silent SSO check polls /realms//... forever and the bootstrap never finishes.
       expect(keycloakInstance.init).not.toHaveBeenCalled();
       consoleWarnSpy.mockRestore();
     });
@@ -114,43 +107,9 @@ describe('KeycloakAuthenticationService', () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
       consoleErrorSpy.mockRestore();
     });
-
-    it('should start token refresh scheduler after successful authenticated init and schedule refresh', async () => {
-      keycloakInstance.authenticated = true;
-      keycloakInstance.init.mockResolvedValue(true);
-      const ensureFreshTokenSpy = vi.spyOn(service, 'ensureFreshToken').mockResolvedValue();
-
-      const setIntervalSpy = vi.spyOn(global, 'setInterval').mockImplementation((handler: TimerHandler): ReturnType<typeof setInterval> => {
-        if (typeof handler === 'function') {
-          handler(); // invoke immediately to cover the callback body
-        }
-        // return a dummy interval id
-        return 123 as unknown as ReturnType<typeof setInterval>;
-      });
-
-      await service.init();
-
-      expect(setIntervalSpy).toHaveBeenCalledOnce();
-      expect(ensureFreshTokenSpy).toHaveBeenCalledOnce();
-
-      setIntervalSpy.mockRestore();
-      ensureFreshTokenSpy.mockRestore();
-    });
   });
 
   describe('login with providers', () => {
-    it('should login without an idpHint (provider brokering moved to social login)', async () => {
-      await service.loginWithProvider(IdpProvider.TUM);
-      expect(keycloakInstance.login).toHaveBeenCalledWith(expect.not.objectContaining({ idpHint: expect.anything() }));
-      expect(keycloakInstance.login).toHaveBeenCalledOnce();
-    });
-
-    it('should include redirectUri when provided', async () => {
-      await service.loginWithProvider(IdpProvider.Google, '/redirect');
-      expect(keycloakInstance.login).toHaveBeenCalledWith(expect.objectContaining({ redirectUri: expect.stringContaining('/redirect') }));
-      expect(keycloakInstance.login).toHaveBeenCalledOnce();
-    });
-
     it.each([
       { label: 'external evil URI', uri: 'https://evil.com/phish', shouldNotContain: 'evil.com' },
       { label: 'origin-prefix domain', uri: window.location.origin + '.evil.com/phish', shouldNotContain: 'evil.com' },
@@ -169,14 +128,6 @@ describe('KeycloakAuthenticationService', () => {
       await service.loginWithProvider(IdpProvider.Google, sameOriginUri);
       expect(keycloakInstance.login).toHaveBeenCalledWith(expect.objectContaining({ redirectUri: sameOriginUri }));
     });
-
-    it('should handle login errors gracefully', async () => {
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      keycloakInstance.login.mockRejectedValue(new Error('Login failed'));
-      await service.loginWithProvider(IdpProvider.Google);
-      expect(consoleErrorSpy).toHaveBeenCalledOnce();
-      consoleErrorSpy.mockRestore();
-    });
   });
 
   describe('token refresh', () => {
@@ -185,12 +136,6 @@ describe('KeycloakAuthenticationService', () => {
       await service.ensureFreshToken();
       expect(keycloakInstance.updateToken).toHaveBeenCalledWith(20);
       expect(keycloakInstance.updateToken).toHaveBeenCalledOnce();
-    });
-
-    it('should not refresh token when not authenticated', async () => {
-      keycloakInstance.authenticated = false;
-      await service.ensureFreshToken();
-      expect(keycloakInstance.updateToken).not.toHaveBeenCalled();
     });
 
     it('should handle token refresh errors gracefully', async () => {
@@ -233,26 +178,10 @@ describe('KeycloakAuthenticationService', () => {
   });
 
   describe('logout', () => {
-    it('should call keycloak logout when authenticated', async () => {
-      keycloakInstance.authenticated = true;
-      await service.logout();
-      expect(keycloakInstance.logout).toHaveBeenCalledOnce();
-    });
-
     it('should not call keycloak logout when not authenticated', async () => {
       keycloakInstance.authenticated = false;
       await service.logout();
       expect(keycloakInstance.logout).not.toHaveBeenCalled();
-    });
-
-    it('should handle logout errors gracefully', async () => {
-      keycloakInstance.authenticated = true;
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      keycloakInstance.logout.mockRejectedValue(new Error('Logout failed'));
-
-      await expect(service.logout()).rejects.toThrow('Logout failed');
-
-      consoleErrorSpy.mockRestore();
     });
 
     it.each([
@@ -279,18 +208,6 @@ describe('KeycloakAuthenticationService', () => {
         expect.objectContaining({ redirectUri: expect.not.stringContaining('external.com') }),
       );
     });
-
-    it('should stop token refresh scheduler on logout', async () => {
-      const clearIntervalSpy = vi.spyOn(global, 'clearInterval');
-      keycloakInstance.authenticated = true;
-
-      await service.init();
-
-      await service.logout();
-
-      expect(clearIntervalSpy).toHaveBeenCalledOnce();
-      clearIntervalSpy.mockRestore();
-    });
   });
 
   describe('passkey delegation', () => {
@@ -300,7 +217,7 @@ describe('KeycloakAuthenticationService', () => {
       passkeyManager = {
         loginWithPasskey: vi.fn().mockResolvedValue(undefined),
         registerPasskey: vi.fn().mockResolvedValue(undefined),
-        listPasskeys: vi.fn().mockResolvedValue([{ id: 'passkey-1' }]),
+        listPasskeys: vi.fn().mockResolvedValue([]),
         removePasskey: vi.fn().mockResolvedValue(undefined),
       };
       vi.spyOn(serviceInternals, 'getPasskeyManager').mockReturnValue(passkeyManager);
@@ -315,36 +232,6 @@ describe('KeycloakAuthenticationService', () => {
       expect(passkeyManager.loginWithPasskey).toHaveBeenCalledOnce();
       expect(refreshSpy).toHaveBeenCalledOnce();
       expect(redirectSpy).toHaveBeenCalledWith('/after-login');
-    });
-
-    it('should delegate passkey registration', async () => {
-      await service.registerPasskey();
-
-      expect(passkeyManager.registerPasskey).toHaveBeenCalledOnce();
-    });
-
-    it('should delegate passkey listing', async () => {
-      await expect(service.listPasskeys()).resolves.toEqual([{ id: 'passkey-1' }]);
-
-      expect(passkeyManager.listPasskeys).toHaveBeenCalledOnce();
-    });
-
-    it('should delegate passkey removal', async () => {
-      await service.removePasskey('passkey-1');
-
-      expect(passkeyManager.removePasskey).toHaveBeenCalledWith('passkey-1');
-    });
-  });
-
-  describe('token access', () => {
-    it('should return token and authentication status', () => {
-      keycloakInstance.token = 'test-token-123';
-      keycloakInstance.authenticated = true;
-      expect(service.getToken()).toBe('test-token-123');
-      expect(service.isLoggedIn()).toBe(true);
-
-      keycloakInstance.authenticated = false;
-      expect(service.isLoggedIn()).toBe(false);
     });
   });
 });

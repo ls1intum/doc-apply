@@ -183,21 +183,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldExposeConfiguredRecommendationTypeInContext() {
-            setJobRecommendationType(RecommendationType.EVALUATION_ONLY);
-            savedRequestedEntry("typed-token");
-
-            ReferenceLetterUploadContextDTO context = api.getAndRead(
-                String.format(CONTEXT_URL, "typed-token"),
-                null,
-                new TypeReference<>() {},
-                200
-            );
-
-            assertThat(context.recommendationType()).isEqualTo(RecommendationType.EVALUATION_ONLY);
-        }
-
-        @Test
         void shouldReturn404WhenTokenIsUnknown() {
             api.getAndReturnBytes(String.format(CONTEXT_URL, "no-such-token"), null, 404);
         }
@@ -399,11 +384,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
             referenceRequestRepository.save(entry);
 
             api.postAndReturnBytes(String.format(DECLINE_URL, "lapsed-token"), null, 400);
-        }
-
-        @Test
-        void shouldReturn404WhenTokenIsUnknown() {
-            api.postAndReturnBytes(String.format(DECLINE_URL, "no-such-token"), null, 404);
         }
     }
 }

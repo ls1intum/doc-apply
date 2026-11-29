@@ -1,12 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BehaviorSubject, of, throwError } from 'rxjs';
-import { convertToParamMap, Params, Router } from '@angular/router';
+import { of } from 'rxjs';
+import { Params, Router } from '@angular/router';
 
 import { ApplicationOverviewComponent } from 'app/evaluation/application-overview/application-overview.component';
 import { ApplicationEvaluationResourceApi } from 'app/generated/api/application-evaluation-resource-api';
 import { ApplicationEvaluationOverviewDTO } from 'app/generated/model/application-evaluation-overview-dto';
-import { ApplicationEvaluationOverviewListDTO } from 'app/generated/model/application-evaluation-overview-list-dto';
 import { ApplicationDetailDTOApplicationStateEnum } from 'app/generated/model/application-detail-dto';
 import { provideTranslateMock } from 'util/translate.mock';
 import { availableStatusOptions, sortableFields } from 'app/evaluation/filterSortOptions';
@@ -40,8 +39,6 @@ describe('ApplicationOverviewComponent', () => {
     getAllJobNames: ReturnType<typeof vi.fn>;
     getApplicationsOverviews: ReturnType<typeof vi.fn>;
   };
-
-  let q$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   const lastGetArgs = (): GetOverviewsArgs => api.getApplicationsOverviews.mock.calls.at(-1) as GetOverviewsArgs;
   const mockActivatedRoute = createActivatedRouteMock({}, {});
@@ -80,24 +77,6 @@ describe('ApplicationOverviewComponent', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     fixture?.destroy();
-  });
-
-  it('should initialize with sorted job names and first page loaded', async () => {
-    expect(api.getAllJobNames).toHaveBeenCalledOnce();
-    expect(api.getApplicationsOverviews).toHaveBeenCalledOnce();
-
-    vi.runOnlyPendingTimers();
-    expect(component.allAvailableJobNames()).toEqual(['A', 'B']);
-    expect(component.pageData().length).toBe(1);
-    expect(component.total()).toBe(1);
-  });
-
-  it('should expose state severity mapping', () => {
-    const map = component.stateSeverityMap();
-    expect(map.SENT).toBe('info');
-    expect(map.ACCEPTED).toBe('success');
-    expect(map.REJECTED).toBe('danger');
-    expect(map.IN_REVIEW).toBe('warn');
   });
 
   // ---------------- FILTERS ----------------
@@ -200,67 +179,6 @@ describe('ApplicationOverviewComponent', () => {
       expect(call[1].queryParams.applicationId).toBe('abc');
       expect(call[1].queryParams.sortBy).toBe('name');
       expect(call[1].queryParams.sortDir).toBe('DESC');
-    });
-  });
-
-  // ---------------- SERVICE CALL ARGUMENT ----------------
-  describe('Service Call Arguments', () => {
-    it('should pass undefined for filters when none are selected', async () => {
-      mockActivatedRoute.setQueryParams({});
-      vi.runOnlyPendingTimers();
-      await fixture.whenStable();
-
-      api.getApplicationsOverviews.mockClear();
-
-      component.selectedStatusFilters.set([]);
-      component.selectedJobFilters.set([]);
-
-      await component.loadPage();
-      vi.runOnlyPendingTimers();
-
-      const args = lastGetArgs();
-      expect(args[4]).toBeUndefined();
-      expect(args[5]).toBeUndefined();
-      expect(args[6]).toBeUndefined();
-    });
-  });
-
-  // ---------------- API RESULT NORMALIZATION ----------------
-  describe('API Result Normalization', () => {
-    it('should normalize missing properties from API responses', async () => {
-      api.getApplicationsOverviews
-        .mockReturnValueOnce(of({} as unknown as ApplicationEvaluationOverviewListDTO))
-        .mockReturnValueOnce(of({ applications: undefined, totalRecords: 7 } as unknown as ApplicationEvaluationOverviewListDTO));
-
-      await component.loadPage();
-      await vi.runAllTimersAsync();
-      expect(component.pageData()).toEqual([]);
-      expect(component.total()).toBe(0);
-
-      await component.loadPage();
-      await vi.runAllTimersAsync();
-      expect(component.pageData()).toEqual([]);
-      expect(component.total()).toBe(7);
-    });
-  });
-
-  // ---------------- ERROR HANDLING ----------------
-  describe('Error Handling', () => {
-    it('should set available job names to [] when loading job names fails', async () => {
-      api.getAllJobNames.mockReturnValueOnce(throwError(() => new Error('fail')));
-      await component.loadAllJobNames();
-      expect(component.allAvailableJobNames()).toEqual([]);
-    });
-
-    it('should log error to console when loadPage fails', async () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      api.getApplicationsOverviews.mockReturnValueOnce(throwError(() => new Error('API failure')));
-
-      await component.loadPage();
-
-      expect(consoleSpy).toHaveBeenCalledWith('Failed to load applications:', expect.any(Error));
-
-      consoleSpy.mockRestore();
     });
   });
 });

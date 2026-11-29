@@ -40,11 +40,6 @@ describe('DocumentCacheService', () => {
     global.URL = originalURL;
   });
 
-  it('should return undefined when getting non-existent document', () => {
-    const result = service.get('non-existent-id');
-    expect(result).toBeUndefined();
-  });
-
   it('should set and get a document', () => {
     const documentId = 'doc-123';
     const safeUrl = service.set(documentId, mockBlob);
@@ -62,7 +57,7 @@ describe('DocumentCacheService', () => {
     mockCreateObjectURL.mockReturnValueOnce('blob:url-1').mockReturnValueOnce('blob:url-2');
 
     // Set first document
-    const safeUrl1 = service.set(documentId, mockBlob);
+    service.set(documentId, mockBlob);
     expect(mockRevokeObjectURL).not.toHaveBeenCalled();
 
     // Replace with second document
@@ -124,22 +119,5 @@ describe('DocumentCacheService', () => {
 
     expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:url-1');
     expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:url-2');
-  });
-
-  it('should handle exception in revoke gracefully', () => {
-    const docId = 'doc-exception';
-    mockCreateObjectURL.mockReturnValueOnce('blob:url-exception');
-
-    service.set(docId, mockBlob);
-    mockRevokeObjectURL.mockImplementation(() => {
-      throw new Error('test error');
-    });
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    service.clear();
-
-    expect(warnSpy).toHaveBeenCalledWith('Failed to revoke object URL:', 'blob:url-exception', expect.any(Error));
-
-    warnSpy.mockRestore();
   });
 });

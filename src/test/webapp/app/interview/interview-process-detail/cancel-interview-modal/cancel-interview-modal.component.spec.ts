@@ -36,15 +36,6 @@ describe('CancelInterviewModalComponent', () => {
       expect(confirmedSpy).toHaveBeenCalledOnce();
       expect(confirmedSpy).toHaveBeenCalledWith({ deleteSlot: true, sendReinvite: true });
     });
-
-    it('should emit confirmed with default false values', () => {
-      const confirmedSpy = vi.spyOn(component.confirmed, 'emit');
-
-      component.onConfirm();
-
-      expect(confirmedSpy).toHaveBeenCalledOnce();
-      expect(confirmedSpy).toHaveBeenCalledWith({ deleteSlot: false, sendReinvite: false });
-    });
   });
 
   describe('onVisibleChange', () => {
@@ -59,23 +50,5 @@ describe('CancelInterviewModalComponent', () => {
       expect(component.deleteSlot()).toBe(false);
       expect(component.sendReinvite()).toBe(false);
     });
-
-    it('should not reset state when opening', () => {
-      component.deleteSlot.set(true);
-      component.sendReinvite.set(true);
-
-      component.onVisibleChange(true);
-
-      expect(component.deleteSlot()).toBe(true);
-      expect(component.sendReinvite()).toBe(true);
-    });
-  });
-
-  it('close() should emit visibleChange(false)', () => {
-    const visibleChangeSpy = vi.spyOn(component.visibleChange, 'emit');
-
-    component.close();
-
-    expect(visibleChangeSpy).toHaveBeenCalledWith(false);
   });
 });

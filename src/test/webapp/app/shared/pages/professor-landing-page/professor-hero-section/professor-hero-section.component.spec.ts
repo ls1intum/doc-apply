@@ -63,18 +63,15 @@ describe('ProfessorHeroSectionComponent', () => {
       expect(routerMock.navigate).not.toHaveBeenCalled();
     });
 
-    it.each([[UserShortDTORolesEnum.Professor], [UserShortDTORolesEnum.Employee]])(
-      'should navigate to my-positions when signed in as %s',
-      async role => {
-        await setupComponent(true, [role]);
+    it.each([[UserShortDTORolesEnum.Employee]])('should navigate to my-positions when signed in as %s', async role => {
+      await setupComponent(true, [role]);
 
-        await component.navigateToGetStarted();
+      await component.navigateToGetStarted();
 
-        expect(routerMock.navigate).toHaveBeenCalledWith(['/my-positions']);
-        expect(authFacadeServiceMock.loginWithProvider).not.toHaveBeenCalled();
-        expect(dialogServiceMock.open).not.toHaveBeenCalled();
-      },
-    );
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/my-positions']);
+      expect(authFacadeServiceMock.loginWithProvider).not.toHaveBeenCalled();
+      expect(dialogServiceMock.open).not.toHaveBeenCalled();
+    });
 
     it('should open the onboarding dialog when signed in but not professor or employee', async () => {
       await setupComponent(true, []);

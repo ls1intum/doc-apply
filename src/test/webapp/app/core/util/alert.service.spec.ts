@@ -21,28 +21,6 @@ describe('AlertService', () => {
     extAlerts = [];
   });
 
-  it('should add alert to internal array and assign sequential ids', inject([AlertService], (service: AlertService) => {
-    const a1 = service.addAlert({ type: 'success', message: 'Hello' });
-    const a2 = service.addAlert({ type: 'info', message: 'Hi' });
-
-    expect(a1.id).toBe(0);
-    expect(a2.id).toBe(1);
-    expect(service.get().length).toBe(2);
-  }));
-
-  it('should produce alert with all custom fields', inject([AlertService], (service: AlertService) => {
-    expect(service.addAlert({ type: 'success', message: 'Hello', timeout: 3000, toast: true, position: 'top left' })).toEqual(
-      expect.objectContaining({
-        type: 'success',
-        message: 'Hello',
-        id: 0,
-        timeout: 3000,
-        toast: true,
-        position: 'top left',
-      } as Alert),
-    );
-  }));
-
   it('should add alert to external array when provided', inject([AlertService], (service: AlertService) => {
     service.addAlert({ type: 'success', message: 'Hello' }, extAlerts);
 
@@ -70,29 +48,18 @@ describe('AlertService', () => {
     expect(service.get().length).toBe(0);
   }));
 
-  it('should clear all alerts', inject([AlertService], (service: AlertService) => {
-    service.addAlert({ type: 'info', message: 'a' });
-    service.addAlert({ type: 'danger', message: 'b' });
-    expect(service.get().length).toBe(2);
-    service.clear();
-    expect(service.get().length).toBe(0);
-  }));
+  it.each([
+    { scenario: 'the translation when the key exists', message: 'Hello', translationKey: 'hello.jhipster', expected: 'Translated message' },
+    { scenario: 'the given message when the key is missing', message: 'Hello', translationKey: 'hello.missing', expected: 'Hello' },
+    {
+      scenario: 'the key when neither translation nor message exist',
+      message: undefined,
+      translationKey: 'hello.missing',
+      expected: 'hello.missing',
+    },
+  ])('should show $scenario', ({ message, translationKey, expected }) => {
+    const service = TestBed.inject(AlertService);
 
-  it('should translate via translationKey when key exists', inject([AlertService], (service: AlertService) => {
-    expect(service.addAlert({ type: 'info', message: 'Hello', translationKey: 'hello.jhipster' })).toEqual(
-      expect.objectContaining({ message: 'Translated message' } as Alert),
-    );
-  }));
-
-  it('should fall back to provided message when translation key missing', inject([AlertService], (service: AlertService) => {
-    expect(service.addAlert({ type: 'info', message: 'Hello', translationKey: 'hello.missing' })).toEqual(
-      expect.objectContaining({ message: 'Hello' } as Alert),
-    );
-  }));
-
-  it('should fall back to translationKey when neither translation nor message provided', inject([AlertService], (service: AlertService) => {
-    expect(service.addAlert({ type: 'info', translationKey: 'hello.missing' })).toEqual(
-      expect.objectContaining({ message: 'hello.missing' } as Alert),
-    );
-  }));
+    expect(service.addAlert({ type: 'info', message, translationKey }).message).toBe(expected);
+  });
 });

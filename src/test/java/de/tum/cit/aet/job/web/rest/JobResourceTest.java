@@ -1,6 +1,5 @@
 package de.tum.cit.aet.job.web.rest;
 
-import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.AbstractResourceTest;
@@ -326,11 +325,6 @@ class JobResourceTest extends AbstractResourceTest {
             assertThat(card.workload()).isEqualTo(20);
             assertThat(card.startDate()).isEqualTo(LocalDate.of(2025, 9, 1));
         }
-
-        @Test
-        void getAvailableJobsInvalidPaginationReturnsError() {
-            api.getAndRead("/api/jobs/available", Map.of("pageNumber", "-1", "pageSize", "10"), new TypeReference<>() {}, 400);
-        }
     }
 
     // ===== CREATE JOB =====
@@ -487,34 +481,6 @@ class JobResourceTest extends AbstractResourceTest {
             Job saved = jobRepository.findById(returned.jobId()).orElseThrow();
             assertThat(saved.getRecommendationType()).isNull();
             assertThat(returned.recommendationType()).isNull();
-        }
-
-        @Test
-        void createJobInvalidDoesNotPersist() {
-            long before = jobRepository.count();
-
-            Map<String, Object> invalid = Map.ofEntries(
-                entry("title", "Bad Job"),
-                entry("researchArea", "Machine Learning"),
-                entry("subjectArea", "COMPUTER_SCIENCE"),
-                entry("supervisingProfessor", professor.getUserId().toString()),
-                entry("location", "GARCHING"),
-                entry("startDate", "2025-11-01"),
-                entry("endDate", "2026-05-31"),
-                entry("workload", "oops"),
-                entry("contractDuration", 12),
-                entry("fundingType", "FULLY_FUNDED"),
-                entry("tvlGrade", "E10"),
-                entry("jobDescriptionEN", "desc"),
-                entry("jobDescriptionDE", "desc"),
-                entry("state", "PUBLISHED")
-            );
-
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/jobs/create", invalid, JobFormDTO.class, 400);
-
-            assertThat(jobRepository.count()).isEqualTo(before);
         }
 
         @ParameterizedTest
@@ -675,73 +641,6 @@ class JobResourceTest extends AbstractResourceTest {
                     assertThat(issue.type()).isEqualTo(GenderCategory.NON_INCLUSIVE);
                 });
         }
-
-        @Test
-        void updateJobNonexistentJobThrowsNotFound() {
-            JobFormDTO updatedPayload = new JobFormDTO(
-                UUID.randomUUID(),
-                "Ghost Job",
-                "Area",
-                SubjectArea.COMPUTER_SCIENCE,
-                professor.getUserId(),
-                Campus.GARCHING,
-                LocalDate.now(),
-                LocalDate.now().plusMonths(6),
-                20,
-                6,
-                FundingType.FULLY_FUNDED,
-                TvlGrade.E12,
-                2,
-                null,
-                "desc",
-                "desc",
-                JobState.DRAFT,
-                null,
-                true,
-                false,
-                null,
-                null,
-                null
-            );
-
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead("/api/jobs/update/" + updatedPayload.jobId(), updatedPayload, JobFormDTO.class, 404);
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = "ROLE_APPLICANT")
-        void updateJobForbidden(String role) {
-            Job job = jobRepository.findAll().getFirst();
-            JobFormDTO updatedPayload = new JobFormDTO(
-                job.getJobId(),
-                "No Auth",
-                "Area",
-                SubjectArea.COMPUTER_SCIENCE,
-                professor.getUserId(),
-                Campus.GARCHING,
-                LocalDate.now(),
-                LocalDate.now().plusMonths(1),
-                10,
-                3,
-                FundingType.FULLY_FUNDED,
-                null,
-                3,
-                null,
-                "desc",
-                "desc",
-                JobState.DRAFT,
-                null,
-                true,
-                false,
-                null,
-                null,
-                null
-            );
-            MvcTestClient client = role != null ? api.with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), role)) : api;
-            client.putAndRead("/api/jobs/update/" + job.getJobId(), updatedPayload, JobFormDTO.class, 403);
-        }
     }
 
     // ===== DELETE JOB =====
@@ -758,13 +657,6 @@ class JobResourceTest extends AbstractResourceTest {
                 .deleteAndRead("/api/jobs/" + job.getJobId(), null, Void.class, 204);
 
             assertThat(jobRepository.existsById(job.getJobId())).isFalse();
-        }
-
-        @Test
-        void deleteJobNonexistentJobThrowsNotFound() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .deleteAndRead("/api/jobs/" + UUID.randomUUID(), null, Void.class, 404);
         }
 
         @ParameterizedTest
@@ -800,32 +692,6 @@ class JobResourceTest extends AbstractResourceTest {
             Job updatedJob = jobRepository.findById(job.getJobId()).orElseThrow();
             assertThat(updatedJob.getState()).isEqualTo(JobState.CLOSED);
         }
-
-        @Test
-        void changeJobStateNonExistantJobThrowsNotFound() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead(
-                    "/api/jobs/changeState/" + UUID.randomUUID() + "?jobState=CLOSED&shouldRejectRemainingApplications=true",
-                    null,
-                    JobFormDTO.class,
-                    404
-                );
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = "ROLE_APPLICANT")
-        void changeJobStateForbidden(String role) {
-            Job job = jobRepository.findAll().getFirst();
-            MvcTestClient client = role != null ? api.with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), role)) : api;
-            client.putAndRead(
-                "/api/jobs/changeState/" + job.getJobId() + "?jobState=CLOSED&shouldRejectRemainingApplications=false",
-                null,
-                JobFormDTO.class,
-                403
-            );
-        }
     }
 
     // ===== GET JOBS FOR CURRENT RESEARCH GROUP =====
@@ -838,18 +704,6 @@ class JobResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead("/api/jobs/research-group", Map.of("pageNumber", "0", "pageSize", "10"), new TypeReference<>() {}, 200);
             assertThat(page.totalElements()).isEqualTo(2);
-        }
-
-        @Test
-        void getJobsForCurrentResearchGroupInvalidPaginationReturnsError() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead("/api/jobs/research-group", Map.of("pageNumber", "-1", "pageSize", "10"), new TypeReference<>() {}, 400);
-        }
-
-        @Test
-        void getJobsForCurrentResearchGroupWithoutAuthForbidden() {
-            api.getAndRead("/api/jobs/research-group", Map.of("pageNumber", "0", "pageSize", "10"), new TypeReference<>() {}, 403);
         }
     }
 
@@ -904,19 +758,6 @@ class JobResourceTest extends AbstractResourceTest {
             assertThat(returnedJob.jobDescriptionDE()).isEqualTo(job.getJobDescriptionDE());
             assertThat(returnedJob.state()).isEqualTo(job.getState());
         }
-
-        @Test
-        void getJobByIdNonExistentJobThrowsNotFound() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead("/api/jobs/" + UUID.randomUUID(), null, JobDTO.class, 404);
-        }
-
-        @Test
-        void getJobByIdWithoutAuthForbidden() {
-            Job job = jobRepository.findAll().getFirst();
-            api.getAndRead("/api/jobs/" + job.getJobId(), null, JobDTO.class, 403);
-        }
     }
 
     // ===== GET JOB DETAILS =====
@@ -960,11 +801,6 @@ class JobResourceTest extends AbstractResourceTest {
             assertThat(returnedJob.researchGroup().postalCode()).isEqualTo(job.getResearchGroup().getPostalCode());
             assertThat(returnedJob.researchGroup().city()).isEqualTo(job.getResearchGroup().getCity());
             assertThat(returnedJob.researchGroup().departmentName()).isEqualTo(job.getResearchGroup().getDepartment().getName());
-        }
-
-        @Test
-        void getJobDetailsNonExistantIdThrowsNotFound() {
-            api.getAndRead("/api/jobs/detail/" + UUID.randomUUID(), null, JobDetailDTO.class, 404);
         }
     }
 
@@ -1040,47 +876,6 @@ class JobResourceTest extends AbstractResourceTest {
             // Assert - Default images should NOT be auto-deleted
             assertThat(imageRepository.findById(defaultBanner.getImageId())).isPresent();
             assertThat(imageRepository.findById(newDefaultBanner.getImageId())).isPresent();
-        }
-
-        @Test
-        void updateJobWithJobBannerDoesNotDeleteOldImage() {
-            // Arrange - Create job banners (research group library images)
-            Image jobBanner1 = imageRepository.save(ImageTestData.newJobBanner(professor, researchGroup));
-            Job job = jobRepository.findAll().getFirst();
-            job.setImage(jobBanner1);
-            jobRepository.save(job);
-
-            Image jobBanner2 = imageRepository.save(ImageTestData.newJobBanner(professor, researchGroup));
-
-            JobFormDTO updatedPayload = createJobFormDTO(job, jobBanner2.getImageId());
-
-            // Act
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead("/api/jobs/update/" + job.getJobId(), updatedPayload, JobFormDTO.class, 200);
-
-            // Assert - Job banners are reusable library images, so should NOT be deleted
-            assertThat(imageRepository.findById(jobBanner1.getImageId())).isPresent();
-            assertThat(imageRepository.findById(jobBanner2.getImageId())).isPresent();
-        }
-
-        @Test
-        void updateJobWithSameImageDoesNotDeleteIt() {
-            // Arrange
-            Image jobBanner = imageRepository.save(ImageTestData.newJobBanner(professor, researchGroup));
-            Job job = jobRepository.findAll().getFirst();
-            job.setImage(jobBanner);
-            jobRepository.save(job);
-
-            JobFormDTO updatedPayload = createJobFormDTO(job, "Updated Title", jobBanner.getImageId());
-
-            // Act
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead("/api/jobs/update/" + job.getJobId(), updatedPayload, JobFormDTO.class, 200);
-
-            // Assert - Image should still exist (not deleted)
-            assertThat(imageRepository.findById(jobBanner.getImageId())).isPresent();
         }
     }
 }

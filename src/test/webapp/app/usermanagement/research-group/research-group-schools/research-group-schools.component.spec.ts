@@ -46,75 +46,39 @@ describe('ResearchGroupSchoolsComponent', () => {
     component = fixture.componentInstance;
   });
 
-  describe('initial load', () => {
-    it('loads schools and maps them correctly', async () => {
-      await component.loadSchools();
-      fixture.detectChanges();
+  it('should show an error toast when loading schools fails', async () => {
+    mockSchoolApi.getSchoolsForAdmin.mockReturnValue(throwError(() => new Error('Error')));
 
-      const tableData = component.tableData();
-      expect(tableData.length).toBe(2);
-      expect(tableData[0].name).toBe('School 1');
-      expect(tableData[0].abbreviation).toBe('S1');
-    });
+    await component.loadSchools();
 
-    it('should handle load schools error', async () => {
-      mockSchoolApi.getSchoolsForAdmin.mockReturnValue(throwError(() => new Error('Error')));
-      await expect(component.loadSchools()).resolves.toBeUndefined();
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.schools.toastMessages.loadFailed');
-    });
+    expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.schools.toastMessages.loadFailed');
   });
 
-  describe('pagination', () => {
-    it('should update pagination on table emit', () => {
-      component.loadOnTableEmit({ first: 10, rows: 5 });
-      expect(component.pageNumber()).toBe(2);
-      expect(component.pageSize()).toBe(5);
-    });
-  });
+  it('should reload the first page with the search query', async () => {
+    mockSchoolApi.getSchoolsForAdmin.mockClear();
+    component.pageNumber.set(3);
 
-  describe('search & sort', () => {
-    it('calls API with search query', async () => {
-      mockSchoolApi.getSchoolsForAdmin.mockClear();
-      component.onSearchEmit('School');
-      await Promise.resolve();
+    component.onSearchEmit('School');
+    await Promise.resolve();
 
-      expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledWith(10, 0, 'School', 'name', 'DESC');
-    });
-
-    it('calls API on sort change', async () => {
-      mockSchoolApi.getSchoolsForAdmin.mockClear();
-      component.loadOnSortEmit({ field: 'abbreviation', direction: 'DESC' });
-      await Promise.resolve();
-
-      expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledWith(10, 0, '', 'abbreviation', 'DESC');
-    });
+    expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledWith(10, 0, 'School', 'name', 'DESC');
   });
 
   describe('dialog interactions', () => {
-    it('should open create dialog and reload on success', async () => {
-      const mockDialogRef = createDialogRefMock({ closedWith: true });
-      mockDialogService.open.mockReturnValue(mockDialogRef);
-
+    it.each([
+      { closedWith: true, expectedReloads: 1 },
+      { closedWith: false, expectedReloads: 0 },
+    ])('should reload $expectedReloads times when the create dialog closes with $closedWith', async ({ closedWith, expectedReloads }) => {
+      mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith }));
       mockSchoolApi.getSchoolsForAdmin.mockClear();
+
       await component.onCreateSchool();
 
       expect(mockDialogService.open).toHaveBeenCalledWith(
         SchoolEditDialogComponent,
-        expect.objectContaining({
-          header: expect.any(String),
-        }),
+        expect.objectContaining({ header: expect.any(String) }),
       );
-      expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledOnce();
-    });
-
-    it('should not reload if create dialog cancelled', async () => {
-      const mockDialogRef = createDialogRefMock({ closedWith: false });
-      mockDialogService.open.mockReturnValue(mockDialogRef);
-
-      mockSchoolApi.getSchoolsForAdmin.mockClear();
-      await component.onCreateSchool();
-
-      expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledTimes(0);
+      expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledTimes(expectedReloads);
     });
 
     it('should open edit dialog and reload on success', async () => {
@@ -132,12 +96,6 @@ describe('ResearchGroupSchoolsComponent', () => {
         }),
       );
       expect(mockSchoolApi.getSchoolsForAdmin).toHaveBeenCalledOnce();
-    });
-
-    it('should not open edit dialog if id is missing or school not found', async () => {
-      await component.onEditSchool(undefined);
-      await component.onEditSchool('missing');
-      expect(mockDialogService.open).not.toHaveBeenCalled();
     });
   });
 

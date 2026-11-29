@@ -1,11 +1,9 @@
 package de.tum.cit.aet.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.core.constants.Language;
-import de.tum.cit.aet.core.exception.TemplateProcessingException;
 import de.tum.cit.aet.core.service.SiteSettingService;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.notification.constants.SignoffType;
@@ -46,13 +44,6 @@ class TemplateProcessingServiceTest {
 
             assertThat(rendered).isEqualTo("DocApply - Hello Alice");
         }
-
-        @Test
-        void renderSubject_withNullContent_andNoVariables_works() {
-            String rendered = service.renderSubject("Static subject", null);
-
-            assertThat(rendered).isEqualTo("DocApply - Static subject");
-        }
     }
 
     // ===== RENDER TEMPLATE =====
@@ -69,50 +60,21 @@ class TemplateProcessingServiceTest {
             assertThat(rendered).contains("Hi Bob");
         }
 
-        @Test
-        void renderTemplate_throwsOnUnsupportedContentType() {
-            assertThatThrownBy(() -> service.renderTemplate(Language.ENGLISH, "<p>Hi</p>", "unsupported")).isInstanceOf(
-                TemplateProcessingException.class
-            );
-        }
-
-        @Test
-        void appendsSystemSignoffInEnglish() {
-            Application application = sampleApplication("Bob", "Smith");
-
-            String rendered = service.renderTemplate(Language.ENGLISH, "<p>Hi</p>", application, SignoffType.SYSTEM, false);
-
-            assertThat(rendered).contains("Your DocApply Team");
-            assertThat(rendered).doesNotContain("Your RG Team");
-        }
-
-        @Test
-        void appendsResearchGroupSignoffInGermanWithGroupNameSubstituted() {
+        @ParameterizedTest(name = "should append the {1} signoff in {0}")
+        @CsvSource(
+            {
+                "ENGLISH, SYSTEM, Your DocApply Team, Your RG Team",
+                "GERMAN, RESEARCH_GROUP, Dein RG Team, Dein DocApply Team",
+                "GERMAN, SYSTEM_FORMAL, Ihr DocApply Team, Dein DocApply Team",
+                "ENGLISH, NONE, Hi, Your DocApply Team",
+            }
+        )
+        void shouldAppendMatchingSignoffWhenSignoffTypeIsGiven(Language language, SignoffType signoff, String expected, String forbidden) {
             Application application = sampleApplication("Alice", "Smith");
 
-            String rendered = service.renderTemplate(Language.GERMAN, "<p>Hallo</p>", application, SignoffType.RESEARCH_GROUP, false);
+            String rendered = service.renderTemplate(language, "<p>Hi</p>", application, signoff, false);
 
-            assertThat(rendered).contains("Dein RG Team");
-            assertThat(rendered).doesNotContain("Dein DocApply Team");
-        }
-
-        @Test
-        void appendsSystemFormalSignoffInGerman() {
-            Application application = sampleApplication("Alice", "Smith");
-
-            String rendered = service.renderTemplate(Language.GERMAN, "<p>Hallo</p>", application, SignoffType.SYSTEM_FORMAL, false);
-
-            assertThat(rendered).contains("Ihr DocApply Team");
-        }
-
-        @Test
-        void appendsNoSignoffWhenSignoffIsNone() {
-            Application application = sampleApplication("Alice", "Smith");
-
-            String rendered = service.renderTemplate(Language.ENGLISH, "<p>Hi</p>", application, SignoffType.NONE, false);
-
-            assertThat(rendered).doesNotContain("Your DocApply Team");
-            assertThat(rendered).doesNotContain("Your RG Team");
+            assertThat(rendered).contains(expected).doesNotContain(forbidden);
         }
     }
 

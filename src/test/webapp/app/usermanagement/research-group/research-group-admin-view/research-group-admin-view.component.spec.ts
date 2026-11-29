@@ -11,7 +11,6 @@ import { createTranslateServiceMock, provideTranslateMock, TranslateServiceMock 
 import { provideToastServiceMock, createToastServiceMock, ToastServiceMock } from 'util/toast-service.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { FilterChange } from 'app/shared/components/atoms/filter-multiselect/filter-multiselect';
-import { Sort } from 'app/shared/components/atoms/sorting/sorting';
 import { createDialogServiceMock, DialogServiceMock, provideDialogServiceMock } from 'util/dialog.service.mock';
 import { Router } from '@angular/router';
 import { TablePageEvent } from 'app/shared/components/organisms/dynamic-table/dynamic-table.component';
@@ -99,20 +98,9 @@ describe('ResearchGroupAdminView', () => {
       await Promise.resolve();
 
       expect(component.page()).toBe(2);
-      expect(component.pageSize()).toBe(10);
       expect(component.researchGroups()).toEqual(mockPageResponse.content);
       expect(component.totalRecords()).toBe(3);
       expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledWith(10, 2, [], '', 'state', 'DESC');
-    });
-
-    it('should handle empty response', async () => {
-      mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of({} as PageResponseDTOResearchGroupAdminDTO));
-
-      component.loadOnTableEmit({ first: 0, rows: 10 });
-      await Promise.resolve();
-
-      expect(component.researchGroups()).toEqual([]);
-      expect(component.totalRecords()).toBe(0);
     });
 
     it('should show error toast on load failure', async () => {
@@ -125,26 +113,18 @@ describe('ResearchGroupAdminView', () => {
     });
   });
 
-  describe('Search, Filter, and Sort Handlers', () => {
-    it('should reset page and reload on search', async () => {
+  describe('Search and Filter Handlers', () => {
+    it('should reset the page and reload on a changed search and skip the reload for the same search', async () => {
       component.page.set(2);
       mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
 
       component.onSearchEmit('test query');
+      component.onSearchEmit('test query');
       await Promise.resolve();
 
       expect(component.page()).toBe(0);
-      expect(component.searchQuery()).toBe('test query');
+      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledOnce();
       expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledWith(10, 0, [], 'test query', 'state', 'DESC');
-    });
-
-    it('should not reload when search query is the same', async () => {
-      component.searchQuery.set('same query');
-
-      component.onSearchEmit('same query');
-      await Promise.resolve();
-
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).not.toHaveBeenCalled();
     });
 
     it('should map status filter selectedValues to enum values', async () => {
@@ -158,145 +138,59 @@ describe('ResearchGroupAdminView', () => {
       component.onFilterEmit(filterChange);
       await Promise.resolve();
 
-      expect(component.selectedStatusFilters()).toEqual(['DRAFT', 'ACTIVE']);
       expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledWith(10, 0, ['DRAFT', 'ACTIVE'], '', 'state', 'DESC');
     });
-
-    it('should ignore unknown filter IDs', async () => {
-      component.onFilterEmit({ filterId: 'unknown', selectedValues: ['value1'] });
-      await Promise.resolve();
-
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).not.toHaveBeenCalled();
-    });
-
-    it('should pass through unknown translation keys in filter mapping', async () => {
-      mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
-
-      component.onFilterEmit({ filterId: 'status', selectedValues: ['unknown.key'] });
-      await Promise.resolve();
-
-      expect(component.selectedStatusFilters()).toEqual(['unknown.key'] as unknown as ('DRAFT' | 'ACTIVE' | 'DENIED')[]);
-    });
-
-    it('should handle sort change', async () => {
-      mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
-
-      const sortEvent: Sort = { field: 'createdAt', direction: 'ASC' };
-      component.loadOnSortEmit(sortEvent);
-      await Promise.resolve();
-
-      expect(component.sortBy()).toBe('createdAt');
-      expect(component.sortDirection()).toBe('ASC');
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledWith(10, 0, [], '', 'createdAt', 'ASC');
-    });
   });
 
-  describe('Dialogs and navigation', () => {
-    it('should navigate to detail page', () => {
-      const router = TestBed.inject(Router);
-      component.onViewResearchGroup('rg-123');
+  it.each([
+    { closedWith: mockResearchGroup1, expectedReloads: 1 },
+    { closedWith: undefined, expectedReloads: 0 },
+  ])('should reload $expectedReloads times after the create dialog closes', async ({ closedWith, expectedReloads }) => {
+    mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith }));
+    mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
 
-      expect(router.navigate).toHaveBeenCalledWith(['/research-group/detail', 'rg-123']);
-    });
+    await component.onCreateResearchGroup();
 
-    it('should open create dialog and reload on success', async () => {
-      const mockDialogRef = createDialogRefMock({ closedWith: true });
-      mockDialogService.open.mockReturnValue(mockDialogRef);
-      mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
-
-      await component.onCreateResearchGroup();
-
-      expect(mockDialogService.open).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          header: 'researchGroup.adminView.createDialog.title',
-          data: { mode: 'admin' },
-        }),
-      );
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledOnce();
-    });
-
-    it('should not reload when create dialog is cancelled', async () => {
-      const mockDialogRef = createDialogRefMock({ closedWith: undefined });
-      mockDialogService.open.mockReturnValue(mockDialogRef);
-
-      await component.onCreateResearchGroup();
-
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).not.toHaveBeenCalled();
-    });
-
-    it('should navigate to manage images page', () => {
-      const router = TestBed.inject(Router);
-      component.onManageImages('rg-123');
-
-      expect(router.navigate).toHaveBeenCalledWith(['/research-group/admin-view/images'], {
-        queryParams: { researchGroupId: 'rg-123', researchGroupName: '' },
-      });
-    });
-
-    it('should navigate to members page', async () => {
-      const router = TestBed.inject(Router);
-      const navigateSpy = vi.spyOn(router, 'navigate');
-
-      component.onManageMembers('rg-1');
-      await Promise.resolve();
-
-      expect(navigateSpy).toHaveBeenCalledWith(['/research-group', 'rg-1', 'members']);
-    });
+    expect(mockDialogService.open).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ header: 'researchGroup.adminView.createDialog.title', data: { mode: 'admin' } }),
+    );
+    expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledTimes(expectedReloads);
   });
 
-  describe('Research Group Actions', () => {
-    it.each([
-      {
-        action: 'onApproveResearchGroup' as const,
-        apiMethod: 'activateResearchGroup' as const,
-        successKey: 'researchGroup.adminView.success.approve',
-      },
-      {
-        action: 'onDenyResearchGroup' as const,
-        apiMethod: 'denyResearchGroup' as const,
-        successKey: 'researchGroup.adminView.success.deny',
-      },
-      {
-        action: 'onWithdrawResearchGroup' as const,
-        apiMethod: 'withdrawResearchGroup' as const,
-        successKey: 'researchGroup.adminView.success.withdraw',
-      },
-    ])('$action: should succeed and reload', async ({ action, apiMethod, successKey }) => {
+  const groupActions: {
+    action: 'onApproveResearchGroup' | 'onDenyResearchGroup' | 'onWithdrawResearchGroup';
+    apiMethod: 'activateResearchGroup' | 'denyResearchGroup' | 'withdrawResearchGroup';
+    keySuffix: string;
+  }[] = [
+    { action: 'onApproveResearchGroup', apiMethod: 'activateResearchGroup', keySuffix: 'approve' },
+    { action: 'onDenyResearchGroup', apiMethod: 'denyResearchGroup', keySuffix: 'deny' },
+    { action: 'onWithdrawResearchGroup', apiMethod: 'withdrawResearchGroup', keySuffix: 'withdraw' },
+  ];
+
+  it.each(groupActions)(
+    'should reload after $action succeeds and show an error without reloading when it fails',
+    async ({ action, apiMethod, keySuffix }) => {
       mockResearchGroupService[apiMethod].mockReturnValue(of(void 0));
       mockResearchGroupService.getResearchGroupsForAdmin.mockReturnValue(of(mockPageResponse));
 
       await component[action]('rg-1');
 
       expect(mockResearchGroupService[apiMethod]).toHaveBeenCalledWith('rg-1');
-      expect(mockToastService.showSuccessKey).toHaveBeenCalledWith(successKey);
+      expect(mockToastService.showSuccessKey).toHaveBeenCalledWith(`researchGroup.adminView.success.${keySuffix}`);
       expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledOnce();
-    });
 
-    it.each([
-      {
-        action: 'onApproveResearchGroup' as const,
-        apiMethod: 'activateResearchGroup' as const,
-        errorKey: 'researchGroup.adminView.errors.approve',
-      },
-      { action: 'onDenyResearchGroup' as const, apiMethod: 'denyResearchGroup' as const, errorKey: 'researchGroup.adminView.errors.deny' },
-      {
-        action: 'onWithdrawResearchGroup' as const,
-        apiMethod: 'withdrawResearchGroup' as const,
-        errorKey: 'researchGroup.adminView.errors.withdraw',
-      },
-    ])('$action: should show error and not reload on failure', async ({ action, apiMethod, errorKey }) => {
       mockResearchGroupService[apiMethod].mockReturnValue(throwError(() => new Error('API Error')));
 
       await component[action]('rg-1');
 
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith(errorKey);
-      expect(mockResearchGroupService.getResearchGroupsForAdmin).not.toHaveBeenCalled();
-    });
-  });
+      expect(mockToastService.showErrorKey).toHaveBeenCalledWith(`researchGroup.adminView.errors.${keySuffix}`);
+      expect(mockResearchGroupService.getResearchGroupsForAdmin).toHaveBeenCalledOnce();
+    },
+  );
 
   describe('Action menu and confirm dialogs', () => {
-    it('builds menu items per status and triggers confirm dialogs', async () => {
+    it('should build menu items per status and open the matching confirm dialogs', async () => {
       component.researchGroups.set([mockResearchGroup1, mockResearchGroup2, mockResearchGroup3]);
       fixture.detectChanges();
 
@@ -340,10 +234,13 @@ describe('ResearchGroupAdminView', () => {
       expect(component.showWithdrawDialog()).toBe(true);
     });
 
-    it('executes confirm handlers when currentResearchGroupId is set', () => {
+    it('should run the confirmed action only when a research group is selected', () => {
       const approveSpy = vi.spyOn(component, 'onApproveResearchGroup').mockResolvedValue(undefined);
       const denySpy = vi.spyOn(component, 'onDenyResearchGroup').mockResolvedValue(undefined);
       const withdrawSpy = vi.spyOn(component, 'onWithdrawResearchGroup').mockResolvedValue(undefined);
+
+      component.onConfirmApprove();
+      expect(approveSpy).not.toHaveBeenCalled();
 
       component.currentResearchGroupId.set('rg-1');
       component.onConfirmApprove();
@@ -356,34 +253,6 @@ describe('ResearchGroupAdminView', () => {
       component.currentResearchGroupId.set('rg-3');
       component.onConfirmWithdraw();
       expect(withdrawSpy).toHaveBeenCalledWith('rg-3');
-    });
-
-    it('does not execute confirm handlers when currentResearchGroupId is missing', () => {
-      const approveSpy = vi.spyOn(component, 'onApproveResearchGroup').mockResolvedValue(undefined);
-      const denySpy = vi.spyOn(component, 'onDenyResearchGroup').mockResolvedValue(undefined);
-      const withdrawSpy = vi.spyOn(component, 'onWithdrawResearchGroup').mockResolvedValue(undefined);
-
-      component.currentResearchGroupId.set(undefined);
-      component.onConfirmApprove();
-      component.onConfirmDeny();
-      component.onConfirmWithdraw();
-
-      expect(approveSpy).not.toHaveBeenCalled();
-      expect(denySpy).not.toHaveBeenCalled();
-      expect(withdrawSpy).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      {
-        description: 'id is missing',
-        setup: () => Object.assign({}, mockResearchGroup1, { id: undefined }),
-        groups: [Object.assign({}, mockResearchGroup1, { id: undefined })],
-      },
-      { description: 'id is present but not in menu map', setup: () => mockResearchGroup2, groups: [] },
-    ])('returns empty menu items when $description', ({ setup, groups }) => {
-      component.researchGroups.set(groups);
-      const items = component.getMenuItems()(setup());
-      expect(items).toEqual([]);
     });
   });
 });

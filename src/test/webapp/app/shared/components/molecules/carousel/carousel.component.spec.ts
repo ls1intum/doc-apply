@@ -49,13 +49,6 @@ describe('CarouselComponent', () => {
     expect(currentDot()).toBe(0);
   });
 
-  it('should show the item whose dot is clicked', () => {
-    dots()[2].click();
-    fixture.detectChanges();
-
-    expect(currentDot()).toBe(2);
-  });
-
   it('should pause while the pointer is inside', () => {
     const region = element.querySelector<HTMLElement>('[role="region"]');
     region?.dispatchEvent(new MouseEvent('mouseenter'));

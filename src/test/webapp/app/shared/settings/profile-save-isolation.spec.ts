@@ -96,7 +96,7 @@ describe('Profile save isolation', () => {
     });
   });
 
-  it('documents save uses the latest application information saved in another tab', async () => {
+  it('should let documents save use the latest application information saved in another tab', async () => {
     const profileAfterPersonalSave = cloneValue(baseProfile);
     profileAfterPersonalSave.user!.firstName = 'Grace';
     const profileAfterBothSaves = cloneValue(profileAfterPersonalSave);
@@ -151,7 +151,7 @@ describe('Profile save isolation', () => {
     );
   });
 
-  it('keeps stored grading scale limits when documents settings initializes', async () => {
+  it('should keep stored grading scale limits when documents settings initializes', async () => {
     vi.useFakeTimers();
 
     const profileWithManualLimits = cloneValue(baseProfile);
@@ -177,7 +177,7 @@ describe('Profile save isolation', () => {
     vi.useRealTimers();
   });
 
-  it('preserves disabled email field when another application information field changes', async () => {
+  it('should preserve the disabled email field when another application information field changes', async () => {
     const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
     const personalComponent = fixture.componentInstance;
     await personalComponent.loadApplicationInformation();
@@ -191,7 +191,7 @@ describe('Profile save isolation', () => {
     expect(personalComponent.data().firstName).toBe('Grace');
   });
 
-  it('does not batch profile document uploads into document metadata autosave', async () => {
+  it('should not batch profile document uploads into document metadata autosave', async () => {
     const qualificationsComponent = await createQualificationsComponent();
     const bachelorDocuments = qualificationsComponent.bachelorDocuments() ?? [];
 
@@ -203,7 +203,7 @@ describe('Profile save isolation', () => {
     expect(applicantApiMock.updateApplicantDocumentSettings).not.toHaveBeenCalled();
   });
 
-  it('does not batch profile document renames into document metadata autosave', async () => {
+  it('should not batch profile document renames into document metadata autosave', async () => {
     const qualificationsComponent = await createQualificationsComponent();
     const bachelorDocuments = qualificationsComponent.bachelorDocuments();
     expect(bachelorDocuments).toBeDefined();

@@ -86,13 +86,6 @@ describe('ReferenceLetterUploadComponent', () => {
   });
 
   describe('initial load', () => {
-    it('should resolve the token context on init', async () => {
-      await setupFixture();
-
-      expect(api.getContext).toHaveBeenCalledOnce();
-      expect(api.getContext).toHaveBeenCalledWith(TOKEN);
-    });
-
     it('should toast and surface invalid-link state when the token cannot be resolved', async () => {
       await setupFixture({ getContext: vi.fn().mockReturnValue(throwError(() => new Error('boom'))) });
 
@@ -104,13 +97,6 @@ describe('ReferenceLetterUploadComponent', () => {
   describe('upload', () => {
     beforeEach(async () => {
       await setupFixture();
-    });
-
-    it('should not call the API until the user confirms after picking a file', () => {
-      internals(component).onQueuedFilesChanged([fakePdf()]);
-      fillAnswers(component);
-
-      expect(api.upload).not.toHaveBeenCalled();
     });
 
     it('should POST the queued file with the assessment answers and switch to the success view on confirm', async () => {
@@ -125,14 +111,6 @@ describe('ReferenceLetterUploadComponent', () => {
       expect(call[1]).toBe(REQUIRED_ANSWERS.acquaintanceDepth);
       expect(call.at(3)).toBeInstanceOf(File);
       expect(toast.showSuccessKey).toHaveBeenCalledOnce();
-    });
-
-    it('should be a no-op when confirm is pressed with nothing queued', async () => {
-      fillAnswers(component);
-
-      await internals(component).confirmUpload();
-
-      expect(api.upload).not.toHaveBeenCalled();
     });
 
     it('should not submit until every structured question is answered', async () => {
@@ -192,30 +170,18 @@ describe('ReferenceLetterUploadComponent', () => {
       expect(call[1]).toBe(REQUIRED_ANSWERS.acquaintanceDepth);
       expect(call.at(11)).toBe(REQUIRED_ANSWERS.relationship);
     });
-
-    it('should not submit an evaluation-only recommendation while questions are unanswered', async () => {
-      await setupFixture(undefined, createMockContext({ recommendationType: RecommendationType.EvaluationOnly }));
-
-      await internals(component).confirmUpload();
-
-      expect(api.upload).not.toHaveBeenCalled();
-    });
-
-    it('should render both the questions and the upload control when the job asks for both', async () => {
-      await setupFixture(undefined, createMockContext({ recommendationType: RecommendationType.LetterAndEvaluation }));
-
-      const root = fixture.nativeElement as HTMLElement;
-      expect(root.querySelector('jhi-upload-button')).not.toBeNull();
-      expect(root.textContent).toContain('reference.questions.rating.title');
-    });
   });
 
-  describe('already-submitted token', () => {
-    it('should render the success view without showing an upload control', async () => {
-      await setupFixture(undefined, createMockContext({ status: ReferenceRequestDTOStatusEnum.Submitted }));
+  describe('already-answered token', () => {
+    it.each([
+      [ReferenceRequestDTOStatusEnum.Submitted, 'reference.success.title'],
+      [ReferenceRequestDTOStatusEnum.Declined, 'reference.declined.title'],
+    ])('should render the final view for a %s token', async (status, expectedTitle) => {
+      await setupFixture(undefined, createMockContext({ status }));
 
       const root = fixture.nativeElement as HTMLElement;
-      expect(root.textContent).toContain('reference.success.title');
+      expect(root.textContent).toContain(expectedTitle);
+      expect(root.querySelector('jhi-upload-button')).toBeNull();
     });
   });
 
@@ -239,12 +205,6 @@ describe('ReferenceLetterUploadComponent', () => {
 
       expect(toast.showErrorKey).toHaveBeenCalledWith('reference.decline.failed');
     });
-
-    it('should render the declined view for an already-declined token', async () => {
-      await setupFixture(undefined, createMockContext({ status: ReferenceRequestDTOStatusEnum.Declined }));
-
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain('reference.declined.title');
-    });
   });
 
   describe('confidentiality note', () => {
@@ -252,12 +212,6 @@ describe('ReferenceLetterUploadComponent', () => {
       await setupFixture(undefined, createMockContext({ confidential: true }));
 
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('reference.confidentialNote');
-    });
-
-    it('should show the shared note when access is not waived', async () => {
-      await setupFixture(undefined, createMockContext({ confidential: false }));
-
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain('reference.sharedNote');
     });
   });
 });

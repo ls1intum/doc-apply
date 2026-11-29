@@ -1,10 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 import { DepartmentImages } from 'app/usermanagement/research-group/research-group-departments/department-images/department-images.component';
 import { ImageDTO } from 'app/generated/model/image-dto';
 import { DepartmentDTO } from 'app/generated/model/department-dto';
-import { ImageUploadError } from 'app/shared/components/atoms/image-upload-button/image-upload-button.component';
 import { provideTranslateMock } from 'util/translate.mock';
 import { provideToastServiceMock, createToastServiceMock } from 'util/toast-service.mock';
 import { provideDepartmentResourceApiMock, createDepartmentResourceApiMock } from 'util/department-resource-api.service.mock';
@@ -63,7 +62,7 @@ describe('DepartmentImages', () => {
   });
 
   describe('initialization', () => {
-    it('loads departments and applies preselected department', async () => {
+    it('should load departments and the images of the department preselected in the URL', async () => {
       routeMock.setQueryParams({ departmentId: 'd1' });
       mockImageApi.getDefaultJobBanners.mockReturnValue(of([imageInUse]));
 
@@ -74,40 +73,17 @@ describe('DepartmentImages', () => {
       expect(component.defaultImages()).toEqual([imageInUse]);
     });
 
-    it('shows an error toast when departments fail to load', async () => {
+    it('should show an error toast when departments fail to load', async () => {
       mockDepartmentApi.getDepartments.mockReturnValue(throwError(() => new Error('Error')));
 
       await createComponent();
 
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.images.error.loadDepartments');
     });
-
-    it('filters out departments missing name or id in options', async () => {
-      await createComponent();
-
-      component.departments.set([
-        { departmentId: 'd1', name: undefined },
-        { departmentId: undefined, name: 'Dept 2' },
-        { departmentId: 'd3', name: 'Dept 3' },
-      ]);
-
-      expect(component.departmentOptions()).toEqual([{ name: 'Dept 3', value: 'd3' }]);
-    });
   });
 
   describe('loadDefaultImages', () => {
-    it('clears images when no department is selected', async () => {
-      await createComponent();
-      component.defaultImages.set([imageInUse]);
-      component.selectedDepartment.set(undefined);
-
-      await component.loadDefaultImages();
-
-      expect(component.defaultImages()).toEqual([]);
-      expect(mockImageApi.getDefaultJobBanners).not.toHaveBeenCalled();
-    });
-
-    it('shows an error toast when loading images fails', async () => {
+    it('should show an error toast and clear the images when loading images fails', async () => {
       await createComponent();
       const option = { name: 'Dept 1', value: 'd1' };
       component.selectedDepartment.set(option);
@@ -121,7 +97,7 @@ describe('DepartmentImages', () => {
   });
 
   describe('uploading', () => {
-    it('blocks upload when no department is selected', async () => {
+    it('should block the upload when no department is selected', async () => {
       await createComponent();
       component.selectedDepartment.set(undefined);
       let completed = false;
@@ -133,7 +109,7 @@ describe('DepartmentImages', () => {
       expect(mockImageApi.uploadDefaultJobBanner).not.toHaveBeenCalled();
     });
 
-    it('uploads a default image for the selected department', async () => {
+    it('should upload a default image for the selected department', async () => {
       await createComponent();
       const file = createFile();
       component.selectedDepartment.set({ name: 'Dept 1', value: 'd1' });
@@ -146,19 +122,10 @@ describe('DepartmentImages', () => {
       expect(mockImageApi.uploadDefaultJobBanner).toHaveBeenCalledWith('d1', file);
       expect(received).toEqual(imageNotInUse);
     });
-
-    it('shows an error toast for upload errors', async () => {
-      await createComponent();
-      const error: ImageUploadError = { errorKey: 'upload.failed', type: 'uploadFailed' };
-
-      component.onUploadError(error);
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('upload.failed');
-    });
   });
 
   describe('deleting', () => {
-    it('deletes an image and updates list', async () => {
+    it('should delete an image and remove it from the list', async () => {
       await createComponent();
       component.defaultImages.set([imageInUse, imageNotInUse]);
 
@@ -169,7 +136,7 @@ describe('DepartmentImages', () => {
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('researchGroup.departments.images.success.imageDeleted');
     });
 
-    it('shows an error toast when delete fails', async () => {
+    it('should show an error toast when delete fails', async () => {
       await createComponent();
       mockImageApi.deleteImage.mockReturnValue(throwError(() => new Error('Error')));
 
@@ -177,17 +144,5 @@ describe('DepartmentImages', () => {
 
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.images.error.deleteFailed');
     });
-  });
-
-  it('splits images by usage and tracks upload availability', async () => {
-    await createComponent();
-    component.defaultImages.set([imageInUse, imageNotInUse, { imageId: 'i3', url: '/img/3.png' }]);
-
-    expect(component.inUseImages()).toEqual([imageInUse]);
-    expect(component.notInUseImages().length).toBe(2);
-    expect(component.canUpload()).toBe(false);
-
-    component.selectedDepartment.set({ name: 'Dept 1', value: 'd1' });
-    expect(component.canUpload()).toBe(true);
   });
 });

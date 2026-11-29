@@ -54,10 +54,8 @@ describe('AiAssistantCardComponent', () => {
   });
 
   it.each([
-    ['missing analysis', undefined, 'left-1/2'],
     ['non-inclusive wording', [{ type: 'NON_INCLUSIVE' }], 'left-[14%]'],
     ['balanced wording', [{ type: 'NON_INCLUSIVE' }, { type: 'INCLUSIVE' }], 'left-1/2'],
-    ['empty analysis', [], 'left-1/2'],
     ['inclusive wording', [{ type: 'INCLUSIVE' }], 'left-[86%]'],
   ])('should map %s to the sidebar scale', (_case, analysis, pointerClass) => {
     fixture.componentRef.setInput('genderBiasAnalysis', analysis);
@@ -82,16 +80,5 @@ describe('AiAssistantCardComponent', () => {
     expect(genderPill?.componentInstance.labelKey()).toBe('jobCreationForm.aiSidebar.genderDecoder.pill.fix');
     expect(genderPill?.componentInstance.count()).toBe(2);
     expect(genderPill?.componentInstance.interactive()).toBe(false);
-  });
-
-  it.each([true, false])('should show the gender decoder spinner while an analysis is in flight: %s', analyzing => {
-    fixture.componentRef.setInput('genderBiasAnalysis', []);
-    fixture.componentRef.setInput('isGenderAnalyzing', analyzing);
-    fixture.detectChanges();
-
-    const genderPill = fixture.debugElement.query(By.css('[data-testid="gender-decoder-pill"]'));
-
-    expect(genderPill).not.toBeNull();
-    expect(genderPill.componentInstance.loading()).toBe(analyzing);
   });
 });

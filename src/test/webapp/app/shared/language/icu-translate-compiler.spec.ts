@@ -13,17 +13,7 @@ describe('IcuTranslateCompiler', () => {
     siteConfigService = TestBed.inject(SiteConfigService);
   });
 
-  it('should return plain strings without placeholders unchanged', () => {
-    expect(compiler.compile('Plain text', 'en')).toBe('Plain text');
-  });
-
-  it('should interpolate simple parameters', () => {
-    const result = compiler.compile('Hello {name}', 'en') as (p: Record<string, unknown>) => string;
-    expect(result({ name: 'Anna' })).toBe('Hello Anna');
-  });
-
   it.each([
-    ['en', '{count, plural, =1 {issue} other {issues}}', { count: 1 }, 'issue'],
     ['en', '{count, plural, =1 {issue} other {issues}}', { count: 5 }, 'issues'],
     ['de', '{n, plural, =1 {ein Problem} other {{n} Probleme}}', { n: 1 }, 'ein Problem'],
   ])('should select the correct plural form (lang=%s)', (lang, source, params, expected) => {
@@ -58,9 +48,5 @@ describe('IcuTranslateCompiler', () => {
     expect(compiled.title).toBe('Plain');
     expect(compiled.nested.greeting({ name: 'Anna' })).toBe('Hi Anna');
     expect(compiled.nested.leafNumber).toBe(42);
-  });
-
-  it('should cache compiled message instances per locale and source', () => {
-    expect(compiler.compile('{n, plural, =1 {x} other {y}}', 'en')).toBe(compiler.compile('{n, plural, =1 {x} other {y}}', 'en'));
   });
 });

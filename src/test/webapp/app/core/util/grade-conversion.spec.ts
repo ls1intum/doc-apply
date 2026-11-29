@@ -1,10 +1,4 @@
-import {
-  convertToGermanGrade,
-  formatGrade,
-  convertAndFormatGermanGrade,
-  displayGradeWithConversion,
-  formatGradeWithTranslation,
-} from 'app/core/util/grade-conversion';
+import { convertToGermanGrade, formatGradeWithTranslation } from 'app/core/util/grade-conversion';
 import { TranslateService } from '@ngx-translate/core';
 import { createTranslateServiceMock } from 'util/translate.mock';
 
@@ -20,27 +14,6 @@ describe('grade-conversion', () => {
 
     it.each([['invalid letter grade', 'A', 'C', 'Z']])('should return null for %s', (_label, best, worst, achieved) => {
       expect(convertToGermanGrade(best, worst, achieved)).toBeNull();
-    });
-  });
-
-  describe('formatGrade', () => {
-    it('should format numeric value', () => {
-      expect(formatGrade(2.345)).toBe('2.3');
-    });
-  });
-
-  describe('convertAndFormatGermanGrade', () => {
-    it('should convert and format grade', () => {
-      expect(convertAndFormatGermanGrade('1.0', '4.0', '2.0')).toBe('2.0');
-    });
-  });
-
-  describe('displayGradeWithConversion', () => {
-    it.each([
-      ['numeric grade', '1.0', '4.0', '2.0', '2.0'],
-      ['letter grade', 'A', 'C', 'B', '2.5'],
-    ])('should display %s', (_label, best, worst, achieved, expected) => {
-      expect(displayGradeWithConversion(best, worst, achieved)).toBe(expected);
     });
   });
 

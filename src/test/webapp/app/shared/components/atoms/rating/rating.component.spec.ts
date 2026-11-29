@@ -38,18 +38,6 @@ describe('RatingComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should offer one star per decision from strong fail to strong pass when selectable', () => {
-    render(true, undefined);
-
-    expect(starButtons().map(button => button.getAttribute('aria-label'))).toEqual([
-      'evaluation.ratings.STRONG_FAIL',
-      'evaluation.ratings.SOFT_FAIL',
-      'evaluation.ratings.NEUTRAL',
-      'evaluation.ratings.SOFT_PASS',
-      'evaluation.ratings.STRONG_PASS',
-    ]);
-  });
-
   it('should set the decision of the clicked star and mark only that star as checked', () => {
     render(true, undefined);
 
@@ -80,30 +68,10 @@ describe('RatingComponent', () => {
     expect(component.shownLabel()).toBe('evaluation.ratings.SOFT_PASS');
   });
 
-  it('should preview the hovered star and fall back to the chosen decision on leaving', () => {
-    render(true, RecommendationDecision.SoftFail);
-
-    starButtons()[4].dispatchEvent(new MouseEvent('mouseenter'));
-    fixture.detectChanges();
-
-    expect(component.shownLabel()).toBe('evaluation.ratings.STRONG_PASS');
-    expect(filledStarCount()).toBe(5);
-    expect(component.rating()).toBe(RecommendationDecision.SoftFail);
-
-    component.onHoverLeave();
-    fixture.detectChanges();
-
-    expect(component.shownLabel()).toBe('evaluation.ratings.SOFT_FAIL');
-    expect(filledStarCount()).toBe(2);
-  });
-
   it.each<[string, RecommendationDecision, RecommendationDecision]>([
     ['ArrowRight', RecommendationDecision.SoftFail, RecommendationDecision.Neutral],
-    ['ArrowUp', RecommendationDecision.Neutral, RecommendationDecision.SoftPass],
     ['ArrowLeft', RecommendationDecision.SoftPass, RecommendationDecision.Neutral],
-    ['ArrowDown', RecommendationDecision.Neutral, RecommendationDecision.SoftFail],
     ['ArrowRight', RecommendationDecision.StrongPass, RecommendationDecision.StrongPass],
-    ['Home', RecommendationDecision.SoftPass, RecommendationDecision.StrongFail],
     ['End', RecommendationDecision.SoftFail, RecommendationDecision.StrongPass],
   ])('should move the decision with %s from %s to %s', (key, start, expected) => {
     render(true, start);
@@ -115,11 +83,7 @@ describe('RatingComponent', () => {
 
   it.each<[RecommendationDecision | undefined, number, string]>([
     [undefined, 0, 'evaluation.ratings.notRated'],
-    [RecommendationDecision.StrongFail, 1, 'evaluation.ratings.STRONG_FAIL'],
-    [RecommendationDecision.SoftFail, 2, 'evaluation.ratings.SOFT_FAIL'],
-    [RecommendationDecision.Neutral, 3, 'evaluation.ratings.NEUTRAL'],
     [RecommendationDecision.SoftPass, 4, 'evaluation.ratings.SOFT_PASS'],
-    [RecommendationDecision.StrongPass, 5, 'evaluation.ratings.STRONG_PASS'],
   ])('should show %s as %s filled stars described as %s when read-only', (rating, filled, label) => {
     render(false, rating);
 

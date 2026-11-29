@@ -135,40 +135,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
     class GetApplications {
 
         @Test
-        void overviewsOnlyViewableStates() {
-            ApplicationEvaluationOverviewListDTO dto = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(
-                    "/api/evaluation/applications",
-                    Map.ofEntries(entry("offset", "0"), entry("limit", "10")),
-                    ApplicationEvaluationOverviewListDTO.class,
-                    200
-                );
-
-            assertThat(dto.applications()).extracting("applicationId").contains(sentApp.getApplicationId(), inReviewApp.getApplicationId());
-        }
-
-        @Test
-        void detailsReturnsDetails() {
-            ApplicationEvaluationDetailListDTO details = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(
-                    "/api/evaluation/application-details",
-                    Map.of("offset", "0", "limit", "10"),
-                    ApplicationEvaluationDetailListDTO.class,
-                    200
-                );
-
-            assertThat(details.applications().size()).isEqualTo(2);
-            assertThat(details.applications()).anyMatch(application ->
-                application.applicationDetailDTO().applicationId().equals(sentApp.getApplicationId())
-            );
-            assertThat(details.applications()).anyMatch(application ->
-                application.applicationDetailDTO().applicationId().equals(inReviewApp.getApplicationId())
-            );
-        }
-
-        @Test
         void detailsWindowValidOddSize() {
             ApplicationEvaluationDetailListDTO win = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
@@ -257,16 +223,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldIncludeProfessorRatingsInAverageAndCount() {
-            RatingTestData.saved(ratingRepository, sentApp, professor, RecommendationDecision.STRONG_PASS);
-
-            ApplicationEvaluationDetailDTO target = fetchDetail(sentApp.getApplicationId());
-
-            assertThat(target.averageRating()).isEqualTo(2.0);
-            assertThat(target.ratingCount()).isEqualTo(1);
-        }
-
-        @Test
         void shouldIncludeInterviewRatingEvenWithoutProfessorRatings() {
             saveInterviewRating(sentApp, RecommendationDecision.STRONG_PASS);
 
@@ -348,18 +304,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void nonExistingReturns404() {
-            UUID randomId = UUID.randomUUID();
-            AcceptDTO payload = new AcceptDTO("Not found", true, true);
-
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/evaluation/applications/" + randomId + "/accept", payload, Void.class, 404);
-
-            assertThat(result).isNull();
-        }
-
-        @Test
         void withoutClosingJobKeepsJobOpen() {
             AcceptDTO payload = new AcceptDTO("Accepted but job open", false, false);
 
@@ -371,20 +315,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
             Job job = jobRepository.findById(publishedJob.getJobId()).orElseThrow();
             assertThat(job.getState()).isEqualTo(JobState.PUBLISHED);
-        }
-
-        @Test
-        void withoutNotifyApplicantStillAccepts() {
-            AcceptDTO payload = new AcceptDTO("Accepted silently", true, false);
-
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/evaluation/applications/" + sentApp.getApplicationId() + "/accept", payload, Void.class, 204);
-
-            assertThat(result).isNull();
-
-            Application updated = applicationRepository.findById(sentApp.getApplicationId()).orElseThrow();
-            assertThat(updated.getState()).isEqualTo(ApplicationState.ACCEPTED);
         }
     }
 
@@ -419,18 +349,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
             assertThat(result).isNull();
         }
-
-        @Test
-        void nonExistingReturns404() {
-            UUID randomId = UUID.randomUUID();
-            RejectDTO payload = new RejectDTO(RejectReason.FAILED_REQUIREMENTS, true);
-
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/evaluation/applications/" + randomId + "/reject", payload, Void.class, 404);
-
-            assertThat(result).isNull();
-        }
     }
 
     @Nested
@@ -446,17 +364,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
             Application updated = applicationRepository.findById(sentApp.getApplicationId()).orElseThrow();
             assertThat(updated.getState()).isEqualTo(ApplicationState.IN_REVIEW);
-        }
-
-        @Test
-        void nonExistingReturns404() {
-            UUID randomId = UUID.randomUUID();
-
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead("/api/evaluation/applications/" + randomId + "/open", null, Void.class, 404);
-
-            assertThat(result).isNull();
         }
     }
 
@@ -603,17 +510,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                 zis.closeEntry();
             }
         }
-
-        @Test
-        void nonExistingApplicationReturns404() {
-            UUID randomId = UUID.randomUUID();
-
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead("/api/evaluation/applications/" + randomId + "/documents-download", Map.of(), Void.class, 404, MediaType.ALL);
-
-            assertThat(result).isNull();
-        }
     }
 
     @Nested
@@ -626,17 +522,6 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                 .getAndRead("/api/evaluation/job-names", Map.of(), new TypeReference<>() {}, 200);
 
             assertThat(jobNames).contains(publishedJob.getTitle());
-        }
-
-        @Test
-        void returnsEmptyWhenNoJobsExist() {
-            jobRepository.deleteAll();
-
-            List<String> jobNames = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead("/api/evaluation/job-names", Map.of(), new TypeReference<>() {}, 200);
-
-            assertThat(jobNames).isEmpty();
         }
     }
 

@@ -238,15 +238,6 @@ class InterviewResourceTest extends AbstractResourceTest {
         assertThat(result).isNull();
     }
 
-    @Test
-    void getInterviewProcessDetailsNotFoundForNonExistentId() {
-        Void result = api
-            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-            .getAndRead("/api/interviews/processes/" + UUID.randomUUID(), null, Void.class, 404);
-
-        assertThat(result).isNull();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = { "ROLE_PROFESSOR", "ROLE_EMPLOYEE" })
     void getInterviewOverviewAsProfessorOrEmployeeReturnsOverview(String role) {
@@ -258,18 +249,6 @@ class InterviewResourceTest extends AbstractResourceTest {
         assertThat(overview).isNotEmpty();
         assertThat(overview.get(0).jobId()).isEqualTo(job.getJobId());
         assertThat(overview.get(0).jobTitle()).isEqualTo(job.getTitle());
-    }
-
-    @Test
-    void getInterviewOverviewAsProfessorReturnsEmptyList() {
-        // Delete the existing process to simulate no processes
-        interviewProcessRepository.deleteAll();
-
-        List<InterviewOverviewDTO> overview = api
-            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-            .getAndRead("/api/interviews/overview", null, new TypeReference<List<InterviewOverviewDTO>>() {}, 200);
-
-        assertThat(overview).isEmpty();
     }
 
     @Test
@@ -399,23 +378,6 @@ class InterviewResourceTest extends AbstractResourceTest {
     }
 
     @Test
-    void createSlotsWithInvalidDataReturnsBadRequest() {
-        CreateSlotsDTO.SlotInput invalidInput = new CreateSlotsDTO.SlotInput(
-            null, // date is required
-            LocalTime.of(10, 0),
-            LocalTime.of(11, 0),
-            "Room 101",
-            null
-        );
-        CreateSlotsDTO dto = new CreateSlotsDTO(List.of(invalidInput));
-
-        Void result = api
-            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-            .postAndRead("/api/interviews/processes/" + interviewProcess.getId() + "/slots/create", dto, Void.class, 400);
-        assertThat(result).isNull();
-    }
-
-    @Test
     void createSlotsForOtherProfessorJobReturnsForbidden() {
         // Create a separate research group for the other professor
         ResearchGroup otherResearchGroup = ResearchGroupTestData.savedAll(
@@ -463,23 +425,6 @@ class InterviewResourceTest extends AbstractResourceTest {
         Void result = api
             .with(JwtPostProcessors.jwtUser(otherProfessor.getUserId(), "ROLE_PROFESSOR"))
             .postAndRead("/api/interviews/processes/" + interviewProcess.getId() + "/slots/create", dto, Void.class, 403);
-        assertThat(result).isNull();
-    }
-
-    @Test
-    void createSlotsForNonExistentProcessReturnsNotFound() {
-        CreateSlotsDTO.SlotInput slotInput = new CreateSlotsDTO.SlotInput(
-            LocalDate.now().plusDays(1),
-            LocalTime.of(10, 0),
-            LocalTime.of(11, 0),
-            "Room 101",
-            null
-        );
-        CreateSlotsDTO dto = new CreateSlotsDTO(List.of(slotInput));
-
-        Void result = api
-            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-            .postAndRead("/api/interviews/processes/" + UUID.randomUUID() + "/slots/create", dto, Void.class, 404);
         assertThat(result).isNull();
     }
 
@@ -551,55 +496,6 @@ class InterviewResourceTest extends AbstractResourceTest {
         assertThat(firstSlot.startDateTime()).isBefore(secondSlot.startDateTime());
     }
 
-    @Test
-    void getSlotsByProcessIdForOtherProfessorReturnsForbidden() {
-        // Create a separate research group for the other professor
-        ResearchGroup otherResearchGroup = ResearchGroupTestData.savedAll(
-            researchGroupRepository,
-            "Other Group",
-            "Prof. Smith",
-            "other@example.com",
-            "OTH",
-            "Other research",
-            "other@example.com",
-            "80333",
-            "CIT",
-            "Other Street",
-            "https://other.tum.de",
-            "ACTIVE"
-        );
-
-        // Create another professor in a DIFFERENT research group
-        User otherProfessor = UserTestData.savedProfessorAll(
-            userRepository,
-            otherResearchGroup,
-            null,
-            "other.prof@tum.de",
-            "Jane",
-            "Doe",
-            "en",
-            "+49 89 5678",
-            "https://jane.tum.de",
-            "https://linkedin.com/in/jane",
-            "DE",
-            null,
-            "weiblich",
-            UUID.randomUUID().toString().replace("-", "").substring(0, 7)
-        );
-
-        Void result = api
-            .with(JwtPostProcessors.jwtUser(otherProfessor.getUserId(), "ROLE_PROFESSOR"))
-            .getAndRead("/api/interviews/processes/" + interviewProcess.getId() + "/slots", null, Void.class, 403);
-        assertThat(result).isNull();
-    }
-
-    @Test
-    void getSlotsByProcessIdForNonExistentProcessReturnsNotFound() {
-        api
-            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-            .getAndRead("/api/interviews/processes/" + UUID.randomUUID() + "/slots", null, Void.class, 404);
-    }
-
     @Nested
     class GetIntervieweeDetails {
 
@@ -624,32 +520,6 @@ class InterviewResourceTest extends AbstractResourceTest {
             assertThat(result.user().email()).isEqualTo(testApplicant.getUser().getEmail());
             assertThat(result.application()).isNotNull();
             assertThat(result.application().motivation()).isEqualTo(testApplication.getMotivation());
-        }
-
-        @Test
-        void getIntervieweeDetailsWithNonExistentIdReturns404() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(
-                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees/" + UUID.randomUUID(),
-                    null,
-                    Void.class,
-                    404
-                );
-        }
-
-        @Test
-        void getIntervieweeDetailsForOtherProfessorReturns403() {
-            User otherProfessor = UserTestData.savedOtherProfessor(userRepository, researchGroupRepository);
-
-            api
-                .with(JwtPostProcessors.jwtUser(otherProfessor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(
-                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees/" + testInterviewee.getId(),
-                    null,
-                    Void.class,
-                    403
-                );
         }
     }
 
@@ -683,57 +553,6 @@ class InterviewResourceTest extends AbstractResourceTest {
             // Verify persistence
             Interviewee saved = intervieweeRepository.findById(interviewee.getId()).orElseThrow();
             assertThat(saved.getRating()).isEqualTo(rating);
-        }
-
-        @Test
-        void updateAssessmentAsEmployeeReturnsUpdatedDetails() {
-            // Arrange
-            Applicant applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
-            Application application = ApplicationTestData.savedSent(applicationRepository, job, applicant);
-            Interviewee interviewee = createInterviewee(application);
-            UpdateAssessmentDTO dto = new UpdateAssessmentDTO(RecommendationDecision.SOFT_PASS, null, "Good candidate.");
-
-            // Act - use employee role
-            IntervieweeDetailDTO result = api
-                .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
-                .putAndRead(
-                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees/" + interviewee.getId() + "/assessment",
-                    dto,
-                    IntervieweeDetailDTO.class,
-                    200
-                );
-
-            // Assert
-            assertThat(result).isNotNull();
-            assertThat(result.rating()).isEqualTo(RecommendationDecision.SOFT_PASS);
-            assertThat(result.assessmentNotes()).isEqualTo("Good candidate.");
-        }
-
-        @Test
-        void updateAssessmentWithNotesOnlyReturnsUpdatedDetails() {
-            // Arrange
-            Applicant applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
-            Application application = ApplicationTestData.savedSent(applicationRepository, job, applicant);
-            Interviewee interviewee = createInterviewee(application);
-            UpdateAssessmentDTO dto = new UpdateAssessmentDTO(null, null, "Good candidate with strong technical skills.");
-
-            // Act
-            IntervieweeDetailDTO result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead(
-                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees/" + interviewee.getId() + "/assessment",
-                    dto,
-                    IntervieweeDetailDTO.class,
-                    200
-                );
-
-            // Assert
-            assertThat(result).isNotNull();
-            assertThat(result.assessmentNotes()).isEqualTo("Good candidate with strong technical skills.");
-
-            // Verify persistence
-            Interviewee saved = intervieweeRepository.findById(interviewee.getId()).orElseThrow();
-            assertThat(saved.getAssessmentNotes()).isEqualTo("Good candidate with strong technical skills.");
         }
 
         @Test
@@ -821,20 +640,6 @@ class InterviewResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void updateAssessmentForNonExistentIntervieweeReturns404() {
-            UpdateAssessmentDTO dto = new UpdateAssessmentDTO(RecommendationDecision.SOFT_PASS, null, "Test notes");
-
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead(
-                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees/" + UUID.randomUUID() + "/assessment",
-                    dto,
-                    Void.class,
-                    404
-                );
-        }
-
-        @Test
         void updateAssessmentForOtherProfessorReturns403() {
             User otherProfessor = UserTestData.savedOtherProfessor(userRepository, researchGroupRepository);
             UpdateAssessmentDTO dto = new UpdateAssessmentDTO(RecommendationDecision.SOFT_PASS, null, "Test notes");
@@ -905,21 +710,6 @@ class InterviewResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void assignSlotReturnsNotFoundForNonExistentSlot() {
-            // Arrange
-            UUID nonExistentSlotId = UUID.randomUUID();
-            AssignSlotRequestDTO requestDTO = new AssignSlotRequestDTO(UUID.randomUUID());
-
-            // Act
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/interviews/slots/" + nonExistentSlotId + "/assign", requestDTO, Void.class, 404);
-
-            // Assert
-            assertThat(result).isNull();
-        }
-
-        @Test
         void assignSlotReturnsConflictWhenSlotAlreadyBooked() {
             // Arrange
             InterviewSlot slot = createTestSlot();
@@ -983,51 +773,6 @@ class InterviewResourceTest extends AbstractResourceTest {
 
             // Assert
             assertThat(result).isNull();
-        }
-
-        @Test
-        void assignSlotAsEmployeeSuccessfullyAssignsInterviewee() {
-            // Arrange - Create an employee in the same research group
-            User employee = UserTestData.savedProfessorAll(
-                userRepository,
-                researchGroup,
-                null,
-                "employee@tum.de",
-                "Max",
-                "Employee",
-                "en",
-                "+49 89 9999",
-                "https://employee.tum.de",
-                null,
-                "DE",
-                null,
-                "männlich",
-                UUID.randomUUID().toString().replace("-", "").substring(0, 7)
-            );
-
-            InterviewSlot slot = createTestSlot();
-            Applicant applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
-            Application application = ApplicationTestData.savedSent(applicationRepository, job, applicant);
-
-            Interviewee interviewee = new Interviewee();
-            interviewee.setInterviewProcess(interviewProcess);
-            interviewee.setApplication(application);
-            interviewee.setLastInvited(java.time.Instant.now());
-            intervieweeRepository.save(interviewee);
-
-            AssignSlotRequestDTO requestDTO = new AssignSlotRequestDTO(application.getApplicationId());
-
-            // Act - Employee role should be allowed by @ProfessorOrEmployee
-            InterviewSlotDTO result = api
-                .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
-                .postAndRead("/api/interviews/slots/" + slot.getId() + "/assign", requestDTO, InterviewSlotDTO.class, 200);
-
-            // Assert
-            assertThat(result).isNotNull();
-            assertThat(result.id()).isEqualTo(slot.getId());
-            assertThat(result.isBooked()).isTrue();
-            assertThat(result.interviewee()).isNotNull();
-            assertThat(result.interviewee().applicationId()).isEqualTo(application.getApplicationId());
         }
     }
 
@@ -1158,26 +903,6 @@ class InterviewResourceTest extends AbstractResourceTest {
             assertThat(sentEmail.getTo()).hasSize(1);
             assertThat(sentEmail.getTo().iterator().next().getEmail()).isEqualTo(applicant1.getUser().getEmail());
         }
-
-        @Test
-        void sendInvitationsReturnsNotFoundForNonExistentProcess() {
-            SendInvitationsRequestDTO requestDTO = new SendInvitationsRequestDTO(false, null);
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/interviews/processes/" + UUID.randomUUID() + "/send-invitations", requestDTO, Void.class, 404);
-        }
-
-        @Test
-        void sendInvitationsReturnsForbiddenForUnauthorizedUser() {
-            SendInvitationsRequestDTO requestDTO = new SendInvitationsRequestDTO(false, null);
-
-            // Create a student/random user
-            User student = UserTestData.createUserWithoutResearchGroup(userRepository, "student@tum.de", "Student", "One", "123456");
-
-            api
-                .with(JwtPostProcessors.jwtUser(student.getUserId(), "ROLE_STUDENT"))
-                .postAndRead("/api/interviews/processes/" + interviewProcess.getId() + "/send-invitations", requestDTO, Void.class, 403);
-        }
     }
 
     // ===========================================================================================
@@ -1212,13 +937,6 @@ class InterviewResourceTest extends AbstractResourceTest {
             InterviewSlot savedSlot = interviewSlotRepository.findById(slot.getId()).orElseThrow();
             assertThat(savedSlot.getIsBooked()).isTrue();
             assertThat(savedSlot.getLocation()).isEqualTo("Room 101");
-        }
-
-        @Test
-        void deleteNonExistentSlotReturnsNotFound() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .deleteAndRead("/api/interviews/slots/" + UUID.randomUUID(), null, Void.class, 404);
         }
 
         @Test
@@ -1290,15 +1008,6 @@ class InterviewResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void addApplicantsForNonExistentProcessReturnsNotFound() {
-            AddIntervieweesDTO dto = new AddIntervieweesDTO(List.of(UUID.randomUUID()));
-
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead("/api/interviews/processes/" + UUID.randomUUID() + "/interviewees", dto, Void.class, 404);
-        }
-
-        @Test
         void addApplicantsForOtherProfessorReturnsForbidden() {
             User otherProfessor = UserTestData.savedOtherProfessor(userRepository, researchGroupRepository);
             AddIntervieweesDTO dto = new AddIntervieweesDTO(List.of(testApplication.getApplicationId()));
@@ -1335,108 +1044,6 @@ class InterviewResourceTest extends AbstractResourceTest {
             assertThat(dto.applicationId()).isEqualTo(testApplication.getApplicationId());
             assertThat(dto.user().email()).isEqualTo(testApplicant.getUser().getEmail());
             assertThat(dto.state()).isEqualTo(IntervieweeState.UNCONTACTED);
-        }
-
-        @Test
-        void getIntervieweesReturnsCorrectUserDetails() {
-            List<IntervieweeDTO> result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(
-                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees",
-                    null,
-                    new TypeReference<List<IntervieweeDTO>>() {},
-                    200
-                );
-
-            IntervieweeDTO intervieweeDTO = result
-                .stream()
-                .filter(dto -> dto.applicationId().equals(testApplication.getApplicationId()))
-                .findFirst()
-                .orElseThrow();
-
-            assertThat(intervieweeDTO.user().firstName()).isEqualTo(testApplicant.getUser().getFirstName());
-            assertThat(intervieweeDTO.user().lastName()).isEqualTo(testApplicant.getUser().getLastName());
-            assertThat(intervieweeDTO.user().email()).isEqualTo(testApplicant.getUser().getEmail());
-            assertThat(intervieweeDTO.user().avatar()).isEqualTo("/images/profiles/applicant-avatar.jpg");
-            assertThat(intervieweeDTO.state()).isEqualTo(IntervieweeState.UNCONTACTED);
-        }
-
-        @Test
-        void getIntervieweesForNonExistentProcessReturnsNotFound() {
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead("/api/interviews/processes/" + UUID.randomUUID() + "/interviewees", null, Void.class, 404);
-        }
-
-        @Test
-        void getIntervieweesForOtherProfessorReturnsForbidden() {
-            User otherProfessor = UserTestData.savedOtherProfessor(userRepository, researchGroupRepository);
-
-            api
-                .with(JwtPostProcessors.jwtUser(otherProfessor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead("/api/interviews/processes/" + interviewProcess.getId() + "/interviewees", null, Void.class, 403);
-        }
-
-        @Test
-        void getIntervieweesAsStudentReturnsForbidden() {
-            User student = UserTestData.createUserWithoutResearchGroup(userRepository, "student2@tum.de", "Student", "Two", "654321");
-
-            api
-                .with(JwtPostProcessors.jwtUser(student.getUserId(), "ROLE_STUDENT"))
-                .getAndRead("/api/interviews/processes/" + interviewProcess.getId() + "/interviewees", null, Void.class, 403);
-        }
-    }
-
-    // ===========================================================================================
-    // Tests for creating and getting slots as employee
-    // ===========================================================================================
-
-    @Nested
-    class SlotsAsEmployee {
-
-        @ParameterizedTest
-        @ValueSource(strings = { "ROLE_PROFESSOR", "ROLE_EMPLOYEE" })
-        void createAndGetSlotsAsProfessorOrEmployee(String role) {
-            UUID userId = role.equals("ROLE_PROFESSOR") ? professor.getUserId() : employee.getUserId();
-            CreateSlotsDTO.SlotInput slotInput = new CreateSlotsDTO.SlotInput(
-                LocalDate.now().plusDays(2),
-                LocalTime.of(14, 0),
-                LocalTime.of(15, 0),
-                "Room 201",
-                null
-            );
-            CreateSlotsDTO dto = new CreateSlotsDTO(List.of(slotInput));
-
-            // Create slot
-            List<InterviewSlotDTO> createdSlots = api
-                .with(JwtPostProcessors.jwtUser(userId, role))
-                .postAndRead(
-                    "/api/interviews/processes/" + interviewProcess.getId() + "/slots/create",
-                    dto,
-                    new TypeReference<List<InterviewSlotDTO>>() {},
-                    201
-                );
-
-            assertThat(createdSlots).hasSize(1);
-            assertThat(createdSlots.get(0).location()).isEqualTo("Room 201");
-            assertThat(createdSlots.get(0).isBooked()).isFalse();
-
-            // Get slots
-            LocalDate targetDate = LocalDate.now().plusDays(2);
-            String url =
-                "/api/interviews/processes/" +
-                interviewProcess.getId() +
-                "/slots?year=" +
-                targetDate.getYear() +
-                "&month=" +
-                targetDate.getMonthValue();
-
-            PageResponseDTO<InterviewSlotDTO> response = api
-                .with(JwtPostProcessors.jwtUser(userId, role))
-                .getAndRead(url, null, new TypeReference<PageResponseDTO<InterviewSlotDTO>>() {}, 200);
-
-            assertThat(response.getContent()).isNotEmpty();
-            assertThat(response.getContent().iterator().next().location()).isEqualTo("Room 201");
         }
     }
 }

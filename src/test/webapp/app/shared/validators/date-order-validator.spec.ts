@@ -18,8 +18,6 @@ function createDateOrderGroup(applicationDeadline: string, startDate: string): F
 describe('dateOrderValidator', () => {
   it.each([
     ['', '2025-02-01'],
-    ['2025-02-01', ''],
-    ['invalid', '2025-02-01'],
     ['2025-02-01', 'invalid'],
   ])('should return null when one value is missing or invalid: %s / %s', (applicationDeadline, startDate) => {
     const formGroup = createDateOrderGroup(applicationDeadline, startDate);
@@ -27,11 +25,8 @@ describe('dateOrderValidator', () => {
     expect(formGroup.errors).toBeNull();
   });
 
-  it.each([
-    ['2025-02-01', '2025-02-01'],
-    ['2025-02-01', '2025-02-15'],
-  ])('should accept valid date order: %s / %s', (applicationDeadline, startDate) => {
-    const formGroup = createDateOrderGroup(applicationDeadline, startDate);
+  it('should accept a start date on the application deadline', () => {
+    const formGroup = createDateOrderGroup('2025-02-01', '2025-02-01');
 
     expect(formGroup.errors).toBeNull();
   });

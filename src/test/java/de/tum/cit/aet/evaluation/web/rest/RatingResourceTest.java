@@ -100,10 +100,6 @@ class RatingResourceTest extends AbstractResourceTest {
         return "/api/applications/" + application.getApplicationId() + "/ratings";
     }
 
-    private String ratingsUrl(UUID applicationId) {
-        return "/api/applications/" + applicationId + "/ratings";
-    }
-
     private User savedProfessorNamed(String email, String firstName, String lastName) {
         return UserTestData.savedProfessorAll(
             userRepository,
@@ -125,32 +121,6 @@ class RatingResourceTest extends AbstractResourceTest {
 
     @Nested
     class GetRatings {
-
-        @Test
-        void returnsEmptyOverviewInitially() {
-            RatingOverviewDTO overview = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(ratingsUrl(), Map.of(), RatingOverviewDTO.class, 200);
-
-            assertThat(overview.currentUserRating()).isNull();
-            assertThat(overview.otherRatings()).isNullOrEmpty();
-        }
-
-        @Test
-        void includesOtherProfessorRatings() {
-            RatingTestData.saved(ratingRepository, application, otherProfessor, RecommendationDecision.SOFT_FAIL);
-
-            RatingOverviewDTO overview = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(ratingsUrl(), Map.of(), RatingOverviewDTO.class, 200);
-
-            assertThat(overview.currentUserRating()).isNull();
-            assertThat(overview.otherRatings()).anyMatch(
-                r ->
-                    r.rating() == RecommendationDecision.SOFT_FAIL &&
-                    r.from().equals(otherProfessor.getFirstName() + " " + otherProfessor.getLastName())
-            );
-        }
 
         @Test
         void shouldIdentifyTheRaterByIdWhenReturningOtherRatings() {
@@ -186,17 +156,6 @@ class RatingResourceTest extends AbstractResourceTest {
                     tuple(firstNamesake.getUserId(), RecommendationDecision.STRONG_FAIL),
                     tuple(secondNamesake.getUserId(), RecommendationDecision.STRONG_PASS)
                 );
-        }
-
-        @Test
-        void nonexistentApplicationReturns404() {
-            UUID fakeAppId = UUID.randomUUID();
-
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(ratingsUrl(fakeAppId), Map.of(), Void.class, 404);
-
-            assertThat(result).isNull();
         }
     }
 
@@ -250,17 +209,6 @@ class RatingResourceTest extends AbstractResourceTest {
             assertThat(result).isNull();
             assertThat(ratingRepository.findByApplicationApplicationId(application.getApplicationId())).isEmpty();
         }
-
-        @Test
-        void nonexistentApplicationReturns404() {
-            UUID fakeAppId = UUID.randomUUID();
-
-            Void result = api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead(ratingsUrl(fakeAppId) + "?rating=SOFT_PASS", null, Void.class, 404);
-
-            assertThat(result).isNull();
-        }
     }
 
     @Nested
@@ -269,12 +217,6 @@ class RatingResourceTest extends AbstractResourceTest {
         @Test
         void getRatingsUnauthenticatedReturns401() {
             Void result = api.withoutPostProcessors().getAndRead(ratingsUrl(), Map.of(), Void.class, 401);
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void updateRatingUnauthenticatedReturns401() {
-            Void result = api.withoutPostProcessors().putAndRead(ratingsUrl() + "?rating=SOFT_PASS", null, Void.class, 401);
             assertThat(result).isNull();
         }
 

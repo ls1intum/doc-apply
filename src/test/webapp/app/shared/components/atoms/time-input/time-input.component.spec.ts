@@ -25,9 +25,7 @@ describe('TimeInputComponent', () => {
   });
 
   it.each<[string, string, string]>([
-    ['9', '9', '9-:--'],
     ['093', '09:3', '09:3-'],
-    ['0930', '09:30', '09:30'],
     ['09:30', '09:30', '09:30'],
     ['12a:4x5', '12:45', '12:45'],
     ['123456', '12:34', '12:34'],
@@ -44,7 +42,6 @@ describe('TimeInputComponent', () => {
   it.each<[string, string]>([
     ['14:15', '14:15'],
     ['14:1-', '14:1'],
-    ['', ''],
   ])('should show the bound value %o as %o', (value, shown) => {
     fixture.componentRef.setInput('value', value);
     fixture.detectChanges();

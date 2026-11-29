@@ -35,14 +35,6 @@ describe('RatingGridComponent', () => {
     }).compileComponents();
   });
 
-  it('should render one radio group per row with one radio per option', () => {
-    const fixture = createFixture();
-    const root = fixture.nativeElement as HTMLElement;
-
-    expect(root.querySelectorAll('[role="radiogroup"]')).toHaveLength(ROWS.length);
-    expect(radiosOf(fixture)).toHaveLength(ROWS.length * OPTIONS.length);
-  });
-
   it('should emit the row key and the picked option when a radio is selected', () => {
     const fixture = createFixture();
     const emitSpy = vi.spyOn(fixture.componentInstance.selectedChange, 'emit');

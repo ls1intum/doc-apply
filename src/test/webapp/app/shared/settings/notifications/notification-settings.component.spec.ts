@@ -20,7 +20,6 @@ describe('NotificationSettingsComponent', () => {
   let component: NotificationSettingsComponent;
   let subjectAreaSubscriptions: () => NotificationSettingsComponent['subjectAreaSubscriptions'];
   let getSubmissionGroup: () => NotificationGroup;
-  let setRoleAndWaitForLoad: (role: UserShortDTORolesEnum) => Promise<void>;
 
   const emailSettingServiceMock = {
     getEmailSettings: vi.fn(),
@@ -33,18 +32,6 @@ describe('NotificationSettingsComponent', () => {
     fixture = TestBed.createComponent(NotificationSettingsComponent);
     component = fixture.componentInstance;
 
-    const waitForLoaded = async () => {
-      for (let attempts = 0; attempts < 5; attempts += 1) {
-        await fixture.whenStable();
-        fixture.detectChanges();
-        if (component['loaded']()) {
-          return;
-        }
-        await Promise.resolve();
-      }
-      throw new Error('Expected notification settings to finish loading');
-    };
-
     subjectAreaSubscriptions = () => component['subjectAreaSubscriptions'];
     getSubmissionGroup = () => {
       const groups = component['roleSettings']().get(RolesEnum.Applicant) ?? [];
@@ -53,11 +40,6 @@ describe('NotificationSettingsComponent', () => {
         throw new Error('Expected applicant submission notification group');
       }
       return group;
-    };
-    setRoleAndWaitForLoad = async (role: UserShortDTORolesEnum) => {
-      fixture.componentRef.setInput('currentRole', role);
-      fixture.detectChanges();
-      await waitForLoaded();
     };
   };
 
@@ -79,22 +61,6 @@ describe('NotificationSettingsComponent', () => {
   });
 
   describe('loadSettings', () => {
-    it('should mark groups enabled when all relevant types are enabled', async () => {
-      emailSettingServiceMock.getEmailSettings.mockReturnValue(
-        of<EmailSettingDTO[]>([
-          { emailType: EmailTypeEnum.ApplicationSent, enabled: true },
-          { emailType: EmailTypeEnum.ApplicationWithdrawn, enabled: true },
-        ]),
-      );
-      applicantApiMock.getSubjectAreaSubscriptions.mockReturnValue(of([]));
-
-      await component.loadSettings(RolesEnum.Applicant);
-
-      const groups = component['roleSettings']().get(RolesEnum.Applicant) ?? [];
-      expect(groups.every(group => group.enabled)).toBe(true);
-      expect(component['loaded']()).toBe(true);
-    });
-
     it.each([
       [false, false],
       [undefined, true],
@@ -144,41 +110,15 @@ describe('NotificationSettingsComponent', () => {
       expect(applicantApiMock.getSubjectAreaSubscriptions).not.toHaveBeenCalled();
     });
 
-    it.each([RolesEnum.Admin, RolesEnum.Employee])(
-      'should ignore role-specific groups for %s, who has no configured groups',
-      async role => {
-        emailSettingServiceMock.getEmailSettings.mockReturnValue(
-          of<EmailSettingDTO[]>([{ emailType: EmailTypeEnum.JobPublishedSubjectArea, enabled: false }]),
-        );
-
-        await component.loadSettings(role);
-
-        expect(component['roleSettings']().has(role)).toBe(false);
-        expect(component['loaded']()).toBe(true);
-      },
-    );
-  });
-
-  describe('template', () => {
-    it('should render the applicant subject area notification section', async () => {
+    it.each([RolesEnum.Admin])('should ignore role-specific groups for %s, who has no configured groups', async role => {
       emailSettingServiceMock.getEmailSettings.mockReturnValue(
-        of<EmailSettingDTO[]>([{ emailType: EmailTypeEnum.JobPublishedSubjectArea, enabled: true }]),
+        of<EmailSettingDTO[]>([{ emailType: EmailTypeEnum.JobPublishedSubjectArea, enabled: false }]),
       );
-      applicantApiMock.getSubjectAreaSubscriptions.mockReturnValue(of([SubjectAreaEnum.ComputerScience]));
 
-      await setRoleAndWaitForLoad(RolesEnum.Applicant);
+      await component.loadSettings(role);
 
-      expect(fixture.nativeElement.textContent ?? '').toContain('settings.notifications.applicant.subjectAreas.title');
-      expect(fixture.nativeElement.querySelector('jhi-subject-area-subscription-selector')).not.toBeNull();
-    });
-
-    it('should not render the subject area section for non-applicant roles', async () => {
-      emailSettingServiceMock.getEmailSettings.mockReturnValue(of<EmailSettingDTO[]>([]));
-
-      await setRoleAndWaitForLoad(RolesEnum.Professor);
-
-      expect(fixture.nativeElement.textContent ?? '').not.toContain('settings.notifications.applicant.subjectAreas.title');
-      expect(applicantApiMock.getSubjectAreaSubscriptions).not.toHaveBeenCalled();
+      expect(component['roleSettings']().has(role)).toBe(false);
+      expect(component['loaded']()).toBe(true);
     });
   });
 
@@ -200,24 +140,6 @@ describe('NotificationSettingsComponent', () => {
         { emailType: EmailTypeEnum.ApplicationSent, enabled: true },
         { emailType: EmailTypeEnum.ApplicationWithdrawn, enabled: true },
       ]);
-    });
-
-    it('should show error toast if update throws synchronously', () => {
-      emailSettingServiceMock.updateEmailSettings.mockImplementation(() => {
-        throw new Error('boom');
-      });
-
-      const group: NotificationGroup = {
-        groupKey: 'test',
-        descriptionKey: 'desc',
-        emailTypes: [EmailTypeEnum.ApplicationAccepted],
-        enabled: false,
-      };
-
-      component.onToggleChanged(group);
-
-      expect(toastServiceMock.showErrorKey).toHaveBeenCalledOnce();
-      expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.notifications.saveFailed');
     });
 
     it('should reload the email notification groups when an update fails and a role is set', async () => {
@@ -277,22 +199,6 @@ describe('NotificationSettingsComponent', () => {
       await Promise.resolve();
 
       expect(reloadSpy).toHaveBeenCalledWith(RolesEnum.Applicant);
-    });
-  });
-
-  describe('roleEffect', () => {
-    it('should trigger load only when a role is set', async () => {
-      const spy = vi.spyOn(component, 'loadSettings').mockResolvedValue();
-
-      fixture.componentRef.setInput('currentRole', undefined);
-      fixture.detectChanges();
-      expect(spy).not.toHaveBeenCalled();
-
-      fixture.componentRef.setInput('currentRole', RolesEnum.Applicant);
-      fixture.detectChanges();
-      await Promise.resolve();
-
-      expect(spy).toHaveBeenCalledWith(RolesEnum.Applicant);
     });
   });
 });

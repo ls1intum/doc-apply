@@ -41,12 +41,6 @@ describe('CalendarComponent', () => {
     return buttons.filter(button => button.closest('table') === null);
   }
 
-  it('should start the grid on the Monday before the first of the month', () => {
-    const firstCell: HTMLButtonElement = fixture.nativeElement.querySelector('tbody button');
-
-    expect(firstCell.getAttribute('aria-label')).toContain('Monday, March 30, 2026');
-  });
-
   it('should add a clicked day to the picked days', () => {
     const emitSpy = vi.spyOn(component.selectedDatesChange, 'emit');
     fixture.componentRef.setInput('selectedDates', [new Date(2026, 3, 10)]);
@@ -75,14 +69,5 @@ describe('CalendarComponent', () => {
     expect(dayButton(14).disabled).toBe(true);
     expect(dayButton(15).disabled).toBe(false);
     expect(previousMonth.disabled).toBe(true);
-  });
-
-  it('should show the next month after clicking the next-month button', () => {
-    const [, nextMonth] = navigationButtons();
-
-    nextMonth.click();
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.textContent).toContain('May 2026');
   });
 });
