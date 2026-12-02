@@ -15,7 +15,9 @@ export MSYS_NO_PATHCONV=1
 #      → Example: src/main/resources/testdata/usermanagement/01_users.sql
 #
 #   2. Run this script via terminal or Git Bash:
-#      ./import-testdata.sh
+#      ./import-testdata.sh              asks whether to reset the database first
+#      ./import-testdata.sh --reset      empties all tables, then imports
+#      ./import-testdata.sh --no-reset   imports into the existing data
 #
 # 🔐 DB Connection:
 #   - Compose service: postgres (docker/local-setup/services.yml)
@@ -29,6 +31,30 @@ export MSYS_NO_PATHCONV=1
 #   - The Docker services are running (docker compose -f docker/local-setup/services.yml up -d)
 #   - The server has been started once so Liquibase has created the schema
 ###############################################################################
+
+usage() {
+  echo "Usage: $0 [--reset | --no-reset]"
+  echo "  --reset     empty all tables (00_drop_all_tables.sql) before importing"
+  echo "  --no-reset  import into the existing data"
+  echo "Without a flag, the script asks in an interactive terminal."
+}
+
+RESET_DB=""
+for arg in "$@"; do
+  case "$arg" in
+    --reset) RESET_DB="y" ;;
+    --no-reset) RESET_DB="n" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg"
+      usage
+      exit 1
+      ;;
+  esac
+done
 
 # Configuration variables
 DB_NAME="docapply"
@@ -60,30 +86,47 @@ if [ -z "$(docker compose -f "$COMPOSE_FILE" ps -q postgres 2>/dev/null)" ]; the
   exit 1
 fi
 
-# Ask user if they want to reset the DB (run drop script)
-while true; do
-  echo "Do you want to reset the database (run 00_drop_all_tables.sql)? (y/n)"
-  read -p "Do you want to reset the database? (y/n): " RESET_DB
-  if [[ "$RESET_DB" == "y" || "$RESET_DB" == "Y" ]]; then
-    DROP_FILE="$SQL_PATH/00_drop_all_tables.sql"
-    if [ -f "$DROP_FILE" ]; then
-      echo "Resetting database..."
-      if ! run_psql < "$DROP_FILE"; then
-        echo "ERROR while resetting the database"
-        exit 1
-      fi
-    else
-      echo "Reset script not found at: $DROP_FILE"
+# Without a flag, ask in an interactive terminal; without a terminal there is nobody to answer, so stop instead of looping
+if [ -z "$RESET_DB" ]; then
+  if [ ! -t 0 ]; then
+    echo "No terminal to ask whether to reset the database. Pass --reset or --no-reset."
+    usage
+    exit 1
+  fi
+  while true; do
+    if ! read -r -p "Do you want to reset the database (run 00_drop_all_tables.sql)? (y/n): " RESET_DB; then
+      echo
+      echo "No answer given. Pass --reset or --no-reset."
       exit 1
     fi
-    break
-  elif [[ "$RESET_DB" == "n" || "$RESET_DB" == "N" ]]; then
-    echo "Skipping database reset."
-    break
-  else
-    echo "Invalid input. Please enter y or n."
+    case "$RESET_DB" in
+      y | Y)
+        RESET_DB="y"
+        break
+        ;;
+      n | N)
+        RESET_DB="n"
+        break
+        ;;
+      *) echo "Invalid input. Please enter y or n." ;;
+    esac
+  done
+fi
+
+if [ "$RESET_DB" == "y" ]; then
+  DROP_FILE="$SQL_PATH/00_drop_all_tables.sql"
+  if [ ! -f "$DROP_FILE" ]; then
+    echo "Reset script not found at: $DROP_FILE"
+    exit 1
   fi
-done
+  echo "Resetting database..."
+  if ! run_psql < "$DROP_FILE"; then
+    echo "ERROR while resetting the database"
+    exit 1
+  fi
+else
+  echo "Skipping database reset."
+fi
 
 # Copy the sample documents into the configured storage root, so 08a_documents.sql references readable files
 if [ -d "$DOCUMENTS_SRC" ]; then
