@@ -105,6 +105,7 @@
       "applicationMotivation": "Motivation",
       "applicationSkills": "Fähigkeiten",
       "applicationProjects": "Projekte",
+      "degreeStatusExplanationTooltip": "Die bewerbende Person hat angegeben, dass sie keinen Bachelor- oder Masterabschluss hat. In diesem Feld erklärt sie, warum, zum Beispiel weil sie ihn noch abschließt.",
       "applied": "Beworben am",
       "start": "Frühestmöglicher Eintrittstermin",
       "documentTitle": "Dokumente",

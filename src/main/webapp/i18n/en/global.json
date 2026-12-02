@@ -418,7 +418,8 @@
         "masterGradeUpperLimit": "Enter the highest achievable grade in your Master's degree grading system (e.g. 1.0 in Germany).",
         "masterGradeLowerLimit": "Enter the lowest passing grade in your Master's degree grading system (e.g. 4.0 in Germany)",
         "masterGrade": "Enter your final Master's Grade according to your institution's grading system.",
-        "filenamePrivacy": "File names stay private and are not visible during the application process."
+        "filenamePrivacy": "File names stay private and are not visible during the application process.",
+        "degreeStatusExplanation": "Explain why you do not have the degree you ticked, for example because you are still finishing it or your program led straight to a higher degree. The reviewers see this explanation instead of the degree."
       }
     },
     "applicationPage3": {

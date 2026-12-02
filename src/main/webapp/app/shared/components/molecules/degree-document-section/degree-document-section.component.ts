@@ -91,6 +91,7 @@ export class DegreeDocumentSectionComponent {
   readonly noBachelorDegreeLabelKey = 'entity.applicationPage2.label.noBachelorDegree';
   readonly noMasterDegreeLabelKey = 'entity.applicationPage2.label.noMasterDegree';
   readonly degreeStatusExplanationLabelKey = 'entity.applicationPage2.label.degreeStatusExplanation';
+  readonly degreeStatusExplanationTooltipKey = 'entity.applicationPage2.tooltip.degreeStatusExplanation';
   readonly changeScaleKey = 'entity.applicationPage2.helperText.changeScale';
 
   readonly bachelorDisabled = computed(() => this.isAiExtracting() || this.noBachelorDegree());

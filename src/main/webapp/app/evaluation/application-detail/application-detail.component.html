@@ -194,7 +194,7 @@
       </div>
       <div class="w-full">
         <div class="grid xl:gap-16 grid-cols-1 xl:grid-cols-[14fr_7fr]">
-          <div>
+          <div class="min-w-0">
             <!-- Education -->
             <jhi-section titleKey="evaluation.education.title" icon="graduation-cap">
               @if (masterSummary().notHeld) {
@@ -247,8 +247,11 @@
                 }
               </jhi-sub-section>
               @if (degreeStatusExplanation(); as degreeStatusExplanation) {
-                <jhi-sub-section titleKey="entity.detail_card.degreeStatusExplanation">
-                  <p class="whitespace-pre-wrap break-words">{{ degreeStatusExplanation }}</p>
+                <jhi-sub-section
+                  titleKey="entity.detail_card.degreeStatusExplanation"
+                  tooltip="evaluation.details.degreeStatusExplanationTooltip"
+                >
+                  <p class="text-sm whitespace-pre-wrap wrap-anywhere">{{ degreeStatusExplanation }}</p>
                 </jhi-sub-section>
               }
             </jhi-section>

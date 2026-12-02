@@ -5,6 +5,9 @@
       @if (required()) {
         <span class="required">*</span>
       }
+      @if (tooltipText()) {
+        <jhi-info-icon [tooltip]="displayTooltipText()" />
+      }
     </label>
   }
 

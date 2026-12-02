@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular';
+import { InfoIconComponent } from 'app/shared/components/atoms/info-icon/info-icon.component';
 import { startWith, switchMap } from 'rxjs';
 
 import { BaseInputDirective } from '../base-input/base-input.component';
@@ -14,7 +15,7 @@ import { BaseInputDirective } from '../base-input/base-input.component';
   selector: 'jhi-text-area',
   templateUrl: './text-area.component.html',
   standalone: true,
-  imports: [ReactiveFormsModule, TumAetUiInputDirective],
+  imports: [ReactiveFormsModule, TumAetUiInputDirective, InfoIconComponent],
 })
 export class TextAreaComponent extends BaseInputDirective<string> {
   /** The most characters the field accepts. */

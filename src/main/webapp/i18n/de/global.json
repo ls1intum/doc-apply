@@ -418,7 +418,8 @@
         "masterGradeUpperLimit": "Gib die bestmögliche Note in deinem Master-Notensystem an (z. B. 1,0 in Deutschland).",
         "masterGradeLowerLimit": "Gib die niedrigste Note zum Bestehen in deinem Master-Notensystem an (z. B. 4,0 in Deutschland).",
         "masterGrade": "Gib deine Abschlussnote laut der Notenskala deiner Universität an.",
-        "filenamePrivacy": "Dateinamen bleiben privat und werden im Bewerbungsprozess nicht angezeigt."
+        "filenamePrivacy": "Dateinamen bleiben privat und werden im Bewerbungsprozess nicht angezeigt.",
+        "degreeStatusExplanation": "Erkläre, warum du den angekreuzten Abschluss nicht hast, zum Beispiel weil du ihn noch abschließt oder dein Studiengang direkt zu einem höheren Abschluss geführt hat. Die Prüfenden sehen diese Erklärung anstelle des Abschlusses."
       }
     },
     "applicationPage3": {
