@@ -65,6 +65,7 @@ export class AuthIdpButtons {
         variant: 'outlined',
         disabled: false,
         fullWidth: true,
+        loading: this.authFacadeService.redirectingToKeycloakLogin(),
         onClick: () => {
           void this.authFacadeService.loginWithProvider(IdpProvider.TUM, this.orchestrator.redirectUri() ?? undefined);
         },

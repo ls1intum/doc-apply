@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { DocumentCacheService } from 'app/service/document-cache.service';
 import { AuthSessionInfoDTO } from 'app/generated/model/auth-session-info-dto';
@@ -45,6 +45,12 @@ export class AuthFacadeService {
     UserShortDTORolesEnum.Employee,
   ];
 
+  /**
+   * True from a click on a Keycloak login until the browser leaves for Keycloak. The redirect waits on
+   * Keycloak's configuration and its login page, so the clicked button shows it is working meanwhile.
+   */
+  readonly redirectingToKeycloakLogin = computed(() => this.redirectingToKeycloakLoginState());
+
   private readonly serverAuthenticationService = inject(ServerAuthenticationService);
   private readonly keycloakAuthenticationService = inject(KeycloakAuthenticationService);
   private readonly accountService = inject(AccountService);
@@ -57,6 +63,7 @@ export class AuthFacadeService {
   private readonly translationKey = 'auth.common.toast';
   private readonly REGISTRATION_KEY = 'pendingIdpRegistration';
 
+  private readonly redirectingToKeycloakLoginState = signal(false);
   private authMethod: AuthMethod = 'none';
   /** Set once the user has been told their session ended, so the next failure stays quiet. */
   private sessionExpiryAnnounced = false;
@@ -356,19 +363,28 @@ export class AuthFacadeService {
    * @param isRegistration if true, sends a registration email after login
    */
   async loginWithProvider(provider: IdpProvider, redirectUri?: string, isRegistration = false): Promise<void> {
+    // 1) Show the redirect as in progress until the browser leaves the page
     if (isRegistration) {
       localStorage.setItem(this.REGISTRATION_KEY, 'true');
     }
-    return this.runAuthAction(
-      async () => {
-        await this.keycloakAuthenticationService.loginWithProvider(provider, redirectUri);
-        this.setAuthMethod('keycloak');
-      },
-      {
-        summary: this.translate.instant(`${this.translationKey}.providerLoginFailed.summary`),
-        detail: this.translate.instant(`${this.translationKey}.providerLoginFailed.detail`),
-      },
-    );
+    this.redirectingToKeycloakLoginState.set(true);
+    window.addEventListener('pageshow', event => this.clearKeycloakRedirectOnReturn(event), { once: true });
+
+    // 2) Hand over to Keycloak, and stop showing progress when the redirect did not happen
+    try {
+      return await this.runAuthAction(
+        async () => {
+          await this.keycloakAuthenticationService.loginWithProvider(provider, redirectUri);
+          this.setAuthMethod('keycloak');
+        },
+        {
+          summary: this.translate.instant(`${this.translationKey}.providerLoginFailed.summary`),
+          detail: this.translate.instant(`${this.translationKey}.providerLoginFailed.detail`),
+        },
+      );
+    } finally {
+      this.redirectingToKeycloakLoginState.set(false);
+    }
   }
 
   /**
@@ -555,6 +571,18 @@ export class AuthFacadeService {
    * Any thrown error will be surfaced via the orchestrator and rethrown for callers that care, except a
    * declined browser prompt, which is the person's own decision and returns quietly.
    */
+  /**
+   * Stops showing the Keycloak redirect as in progress when the browser shows this page again from its
+   * back-forward cache, which restores the page as it was when the user left for Keycloak.
+   *
+   * @param event the page show event
+   */
+  private clearKeycloakRedirectOnReturn(event: PageTransitionEvent): void {
+    if (event.persisted) {
+      this.redirectingToKeycloakLoginState.set(false);
+    }
+  }
+
   private async runAuthAction<T>(
     action: () => Promise<T>,
     errorMessage: ToastMessageInput = {
