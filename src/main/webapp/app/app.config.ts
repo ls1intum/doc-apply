@@ -81,7 +81,7 @@ export async function initializeApp(): Promise<void> {
   await authFacade.initAuth();
 }
 
-export function initializeSiteNameSync(): void {
+function initializeSiteNameSync(): void {
   inject(SiteNameTranslationSync);
 }
 

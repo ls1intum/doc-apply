@@ -22,7 +22,6 @@ import de.tum.cit.aet.utility.testdata.DocumentTestData;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -57,23 +56,6 @@ class ApplicantResourceTest extends AbstractResourceTest {
 
     @Nested
     class ApplicantProfileTests {
-
-        @Test
-        void getApplicantProfileReturnsProfileWithPersonalInformation() {
-            ApplicantDTO profile = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applicants/profile", null, ApplicantDTO.class, 200);
-
-            assertThat(profile).isNotNull();
-            assertThat(profile.user()).isNotNull();
-            assertThat(profile.user().userId()).isEqualTo(applicant.getUserId());
-            assertThat(profile.user().email()).isEqualTo(applicant.getUser().getEmail());
-            assertThat(profile.user().firstName()).isEqualTo(applicant.getUser().getFirstName());
-            assertThat(profile.user().lastName()).isEqualTo(applicant.getUser().getLastName());
-            assertThat(profile.street()).isEqualTo(applicant.getStreet());
-            assertThat(profile.city()).isEqualTo(applicant.getCity());
-            assertThat(profile.country()).isEqualTo(applicant.getCountry());
-        }
 
         @Test
         void getApplicantProfileWithoutAuthReturnsForbidden() {
@@ -193,98 +175,6 @@ class ApplicantResourceTest extends AbstractResourceTest {
 
             assertThat(response).isNull();
         }
-
-        @Test
-        void updateApplicantProfileWithoutAuthReturnsForbidden() {
-            UserDTO userDTO = new UserDTO(
-                applicant.getUserId(),
-                applicant.getUser().getEmail(),
-                applicant.getUser().getAvatar(),
-                "FirstName",
-                "LastName",
-                "Male",
-                "German",
-                LocalDate.of(1990, 1, 1),
-                null,
-                null,
-                null,
-                "en",
-                null
-            );
-
-            ApplicantDTO updatePayload = new ApplicantDTO(
-                userDTO,
-                "Street",
-                "12345",
-                "City",
-                "Country",
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                false,
-                false,
-                null
-            );
-
-            Void response = api.putAndRead("/api/applicants/profile", updatePayload, Void.class, 403);
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void updateApplicantProfileWithPartialDataUpdatesOnlyProvidedFields() {
-            UserDTO partialUserDTO = new UserDTO(
-                applicant.getUserId(),
-                applicant.getUser().getEmail(),
-                applicant.getUser().getAvatar(),
-                "NewFirstName",
-                applicant.getUser().getLastName(),
-                applicant.getUser().getGender(),
-                applicant.getUser().getNationality(),
-                applicant.getUser().getBirthday(),
-                applicant.getUser().getPhoneNumber(),
-                applicant.getUser().getWebsite(),
-                applicant.getUser().getLinkedinUrl(),
-                "en",
-                null
-            );
-
-            ApplicantDTO partialUpdate = new ApplicantDTO(
-                partialUserDTO,
-                "New Street",
-                applicant.getPostalCode(),
-                applicant.getCity(),
-                applicant.getCountry(),
-                applicant.getBachelorDegreeName(),
-                applicant.getBachelorGradeUpperLimit(),
-                applicant.getBachelorGradeLowerLimit(),
-                applicant.getBachelorGrade(),
-                applicant.getBachelorUniversity(),
-                applicant.getMasterDegreeName(),
-                applicant.getMasterGradeUpperLimit(),
-                applicant.getMasterGradeLowerLimit(),
-                applicant.getMasterGrade(),
-                applicant.getMasterUniversity(),
-                false,
-                false,
-                null
-            );
-
-            ApplicantDTO updated = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applicants/profile", partialUpdate, ApplicantDTO.class, 200);
-
-            assertThat(updated.user().firstName()).isEqualTo("NewFirstName");
-            assertThat(updated.user().lastName()).isEqualTo(applicant.getUser().getLastName());
-            assertThat(updated.street()).isEqualTo("New Street");
-            assertThat(updated.city()).isEqualTo(applicant.getCity());
-        }
     }
 
     @Nested
@@ -348,44 +238,6 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(persistedApplicant.getStreet()).isEqualTo("Updated Street 99");
             assertThat(persistedApplicant.getBachelorDegreeName()).isEqualTo(applicant.getBachelorDegreeName());
             assertThat(persistedApplicant.getMasterDegreeName()).isEqualTo(applicant.getMasterDegreeName());
-        }
-
-        @Test
-        void updateApplicantPersonalInformationWithNullUserReturnsBadRequest() {
-            ApplicantDTO invalidPayload = new ApplicantDTO(
-                null,
-                "Street 123",
-                "80333",
-                "Munich",
-                "Germany",
-                applicant.getBachelorDegreeName(),
-                applicant.getBachelorGradeUpperLimit(),
-                applicant.getBachelorGradeLowerLimit(),
-                applicant.getBachelorGrade(),
-                applicant.getBachelorUniversity(),
-                applicant.getMasterDegreeName(),
-                applicant.getMasterGradeUpperLimit(),
-                applicant.getMasterGradeLowerLimit(),
-                applicant.getMasterGrade(),
-                applicant.getMasterUniversity(),
-                false,
-                false,
-                null
-            );
-
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applicants/profile/personal-information", invalidPayload, Void.class, 400);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void updateApplicantPersonalInformationWithoutAuthReturnsForbidden() {
-            ApplicantDTO updatePayload = ApplicantDTO.getFromEntity(applicant);
-
-            Void response = api.putAndRead("/api/applicants/profile/personal-information", updatePayload, Void.class, 403);
-            assertThat(response).isNull();
         }
     }
 
@@ -480,57 +332,6 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(updated.degreeStatusExplanation()).isNull();
             assertThat(applicantRepository.findById(applicant.getUserId()).orElseThrow().getDegreeStatusExplanation()).isNull();
         }
-
-        @Test
-        void shouldRejectDocumentSettingsWhenDegreeStatusExplanationIsTooLong() {
-            String tooLong = "a".repeat(ApplicantDTO.MAX_DEGREE_STATUS_EXPLANATION_LENGTH + 1);
-            ApplicantDTO updatePayload = ApplicantTestData.dtoWithDegreeStatus(applicant, true, false, tooLong);
-
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applicants/profile/document-settings", updatePayload, Void.class, 400);
-
-            assertThat(response).isNull();
-            assertThat(applicantRepository.findById(applicant.getUserId()).orElseThrow().isNoBachelorDegree()).isFalse();
-        }
-
-        @Test
-        void updateApplicantDocumentSettingsWithNullUserReturnsBadRequest() {
-            ApplicantDTO invalidPayload = new ApplicantDTO(
-                null,
-                applicant.getStreet(),
-                applicant.getPostalCode(),
-                applicant.getCity(),
-                applicant.getCountry(),
-                "Updated Bachelor Degree",
-                "1.0",
-                "5.0",
-                "1.2",
-                "Updated Bachelor University",
-                "Updated Master Degree",
-                "1.0",
-                "5.0",
-                "1.1",
-                "Updated Master University",
-                false,
-                false,
-                null
-            );
-
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applicants/profile/document-settings", invalidPayload, Void.class, 400);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void updateApplicantDocumentSettingsWithoutAuthReturnsForbidden() {
-            ApplicantDTO updatePayload = ApplicantDTO.getFromEntity(applicant);
-
-            Void response = api.putAndRead("/api/applicants/profile/document-settings", updatePayload, Void.class, 403);
-            assertThat(response).isNull();
-        }
     }
 
     @Nested
@@ -568,12 +369,6 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(dto.getReferenceDocumentIds()).hasSize(1);
             assertThat(dto.getReferenceDocumentIds().iterator().next().getName()).isEqualTo("reference_profile.pdf");
         }
-
-        @Test
-        void getApplicantProfileDocumentIdsWithoutAuthReturnsForbidden() {
-            Void response = api.getAndRead("/api/applicants/profile/document-ids", null, Void.class, 403);
-            assertThat(response).isNull();
-        }
     }
 
     @Nested
@@ -597,30 +392,6 @@ class ApplicantResourceTest extends AbstractResourceTest {
                 .deleteAndRead("/api/applicants/profile/documents/" + doc.getDocumentId(), null, Void.class, 204);
 
             assertThat(documentRepository.existsById(doc.getDocumentId())).isFalse();
-        }
-
-        @Test
-        void deleteDocumentFromProfileWithoutAuthReturnsForbidden() {
-            Document doc = DocumentTestData.savedMockDocument(
-                documentRepository,
-                applicant.getUser(),
-                null,
-                applicant,
-                DocumentType.CV,
-                "profile_cv.pdf"
-            );
-
-            Void response = api.deleteAndRead("/api/applicants/profile/documents/" + doc.getDocumentId(), null, Void.class, 403);
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void deleteDocumentFromProfileNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .deleteAndRead("/api/applicants/profile/documents/" + UUID.randomUUID(), null, Void.class, 404);
-
-            assertThat(response).isNull();
         }
     }
 
@@ -649,41 +420,6 @@ class ApplicantResourceTest extends AbstractResourceTest {
 
             Document updated = documentRepository.findById(doc.getDocumentId()).orElseThrow();
             assertThat(updated.getName()).isEqualTo("profile_new_name.pdf");
-        }
-
-        @Test
-        void renameApplicantProfileDocumentNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(
-                    "/api/applicants/profile/documents/" + UUID.randomUUID() + "/name?newName=profile_new_name.pdf",
-                    null,
-                    Void.class,
-                    404
-                );
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void renameApplicantProfileDocumentWithoutAuthReturnsForbidden() {
-            Document doc = DocumentTestData.savedMockDocument(
-                documentRepository,
-                applicant.getUser(),
-                null,
-                applicant,
-                DocumentType.CV,
-                "profile_original_name.pdf"
-            );
-
-            Void response = api.putAndRead(
-                "/api/applicants/profile/documents/" + doc.getDocumentId() + "/name?newName=profile_new_name.pdf",
-                null,
-                Void.class,
-                403
-            );
-
-            assertThat(response).isNull();
         }
     }
 

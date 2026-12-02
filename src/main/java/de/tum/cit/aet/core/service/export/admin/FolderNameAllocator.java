@@ -10,7 +10,7 @@ import java.util.UUID;
  * across runs) or leaves it as a clean human-readable slug while transparently
  * de-duplicating colliding slugs by appending a numeric suffix.
  *
- * <p>Each strategy creates a fresh allocator per logical scope (e.g. one for
+ * Each strategy creates a fresh allocator per logical scope (e.g. one for
  * the top-level jobs folder, a new one for the applications inside each job)
  * so collision detection is local and stable.
  */
@@ -26,12 +26,15 @@ final class FolderNameAllocator {
     /**
      * Returns a folder-name fragment for the given human label and entity id,
      * deduplicated within this allocator. Does not include any leading or
-     * trailing slashes.
+     * trailing slashes. With a UUID suffix the name is already unique, so no counter is added.
+     *
+     * @param humanLabel the human-readable label to slugify
+     * @param id         the entity id
+     * @return the folder-name fragment
      */
     String allocate(String humanLabel, UUID id) {
         String base = AdminExportNaming.slug(humanLabel);
         if (includeUuid) {
-            // UUID suffix already guarantees uniqueness; no dedupe needed.
             return base + "_" + AdminExportNaming.shortId(id);
         }
         int count = seen.merge(base, 1, Integer::sum);

@@ -30,7 +30,7 @@ import TranslateDirective from 'app/shared/language/translate.directive';
 import { BaseInputDirective } from '../base-input/base-input.component';
 
 /** Shorter queries match too many places; the server ignores them as well. */
-export const ADDRESS_QUERY_MIN_LENGTH = 3;
+const ADDRESS_QUERY_MIN_LENGTH = 3;
 
 /** How long typing has to pause before suggestions are requested, so not every keystroke reaches the server. */
 export const ADDRESS_QUERY_DEBOUNCE_MS = 300;

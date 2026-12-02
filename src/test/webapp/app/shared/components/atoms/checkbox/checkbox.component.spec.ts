@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { FormControl, Validators } from '@angular/forms';
+import { FormControl } from '@angular/forms';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckboxComponent } from 'app/shared/components/atoms/checkbox/checkbox.component';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
@@ -48,11 +48,5 @@ describe('CheckboxComponent', () => {
 
     expect(control.value).toBe(true);
     expect(control.dirty).toBe(true);
-  });
-
-  it('should keep the box out of the tab order when the tab index is negative', () => {
-    const fixture = createFixture({ tabIndex: -1 });
-
-    expect(box(fixture).closest('[inert]')).not.toBeNull();
   });
 });

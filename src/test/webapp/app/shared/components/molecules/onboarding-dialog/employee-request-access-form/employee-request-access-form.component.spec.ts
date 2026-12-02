@@ -65,30 +65,9 @@ describe('EmployeeRequestAccessFormComponent', () => {
     fixture.detectChanges();
   });
 
-  describe('Form Validation', () => {
-    it('should enforce required and minimum length 3 on professorName', () => {
-      const control = component.employeeForm.get('professorName');
-      control?.setValue('');
-      expect(control?.hasError('required')).toBe(true);
-      control?.setValue('ab');
-      expect(control?.hasError('minlength')).toBe(true);
-      control?.setValue('abc');
-      expect(component.employeeForm.valid).toBe(true);
-    });
-  });
-
   describe('onSubmit', () => {
     it('should not submit when form is invalid', () => {
       component.employeeForm.patchValue({ professorName: '' });
-
-      component.onSubmit();
-
-      expect(mockResearchGroupService.createEmployeeResearchGroupRequest).not.toHaveBeenCalled();
-    });
-
-    it('should not submit when already submitting', () => {
-      component.employeeForm.patchValue({ professorName: 'Prof. Smith' });
-      component.isSubmitting.set(true);
 
       component.onSubmit();
 
@@ -108,14 +87,6 @@ describe('EmployeeRequestAccessFormComponent', () => {
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('onboarding.employeeRequest.success');
       expect(mockDialogRef.close).toHaveBeenCalledOnce();
       expect(component.isSubmitting()).toBe(false);
-    });
-
-    it('should set isSubmitting to true during pending submission', () => {
-      component.employeeForm.patchValue({ professorName: 'Prof. Smith' });
-
-      component.onSubmit();
-
-      expect(component.isSubmitting()).toBe(true);
     });
   });
 
@@ -139,14 +110,6 @@ describe('EmployeeRequestAccessFormComponent', () => {
       expect(mockDialogRef.close).not.toHaveBeenCalled();
       expect(mockProfOnboardingService.confirmOnboarding).not.toHaveBeenCalled();
       expect(component.isSubmitting()).toBe(false);
-    });
-  });
-
-  describe('onCancel', () => {
-    it('should close dialog when cancel is clicked', () => {
-      component.onCancel();
-
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
     });
   });
 

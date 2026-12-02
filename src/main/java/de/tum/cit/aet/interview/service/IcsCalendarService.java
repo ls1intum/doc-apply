@@ -47,7 +47,6 @@ public class IcsCalendarService {
 
         boolean hasStreamLink = slot.getStreamLink() != null && !slot.getStreamLink().isBlank();
 
-        // Build description
         StringBuilder description = new StringBuilder();
         description.append("Interview for: ").append(job.getTitle());
         if (hasStreamLink) {

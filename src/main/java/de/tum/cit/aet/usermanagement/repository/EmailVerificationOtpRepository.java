@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 public interface EmailVerificationOtpRepository extends DocApplyJpaRepository<EmailVerificationOtp, UUID> {
     /**
      * Returns the most recent active OTP for the given email.
-     * <p>
+     *
      * An OTP is considered active if used=false and expiresAt > now.
      *
      * @param email normalized email to search for (trimmed, lower-cased)
@@ -39,7 +39,7 @@ public interface EmailVerificationOtpRepository extends DocApplyJpaRepository<Em
 
     /**
      * Invalidates all unused OTPs for the given email by setting {@code used=true}.
-     * <p>
+     *
      * Call this before creating a new OTP to enforce a single-active-code policy. Note that the update does
      * not check expiresAt; therefore, it will also mark previously expired but unused OTPs as used,
      * which is acceptable and simplifies cleanup.
@@ -63,7 +63,7 @@ public interface EmailVerificationOtpRepository extends DocApplyJpaRepository<Em
 
     /**
      * Atomically increments the {@code attempts} counter for the given OTP if it is still active.
-     * <p>
+     *
      * If the post-increment value would reach maxAttempts (i.e., attempts + 1 >= maxAttempts),
      * the OTP is burned in the same statement by setting used=true. This avoids races between
      * parallel verifications.

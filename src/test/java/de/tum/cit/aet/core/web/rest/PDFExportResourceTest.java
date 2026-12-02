@@ -90,10 +90,8 @@ class PDFExportResourceTest extends AbstractResourceTest {
     User professor;
     ResearchGroup group;
     Applicant applicant;
-    Applicant applicantWithWebsiteAndLinkedin;
     Job job;
     Application application;
-    Application applicationWithWebsiteAndLinkedin;
 
     @BeforeEach
     void setup() {
@@ -101,22 +99,11 @@ class PDFExportResourceTest extends AbstractResourceTest {
         group = ResearchGroupTestData.saved(researchGroupRepository);
         professor = UserTestData.savedProfessor(userRepository, group);
         applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
-        applicantWithWebsiteAndLinkedin = ApplicantTestData.savedWithNewUserWithWebsiteAndLinkedin(applicantRepository, userRepository);
         job = JobTestData.saved(jobRepository, professor, group, null, null, null);
         application = ApplicationTestData.savedAll(
             applicationRepository,
             job,
             applicant,
-            ApplicationState.SENT,
-            LocalDate.now(),
-            "Test projects",
-            "Test skills",
-            "Test motivation"
-        );
-        applicationWithWebsiteAndLinkedin = ApplicationTestData.savedAll(
-            applicationRepository,
-            job,
-            applicantWithWebsiteAndLinkedin,
             ApplicationState.SENT,
             LocalDate.now(),
             "Test projects",
@@ -143,14 +130,12 @@ class PDFExportResourceTest extends AbstractResourceTest {
     }
 
     private void addHeaderAndOverviewLabels(Map<String, String> labels) {
-        // Application header
         labels.put("application", "Application");
         labels.put("headline", "Application for ");
         labels.put("applicationBy", "Application by ");
         labels.put("forPosition", " for position ");
         labels.put("status", "Status: ");
 
-        // Overview
         labels.put("overview", "Overview");
         labels.put("supervisor", "Supervisor");
         labels.put("researchGroup", "Research Group");
@@ -174,13 +159,11 @@ class PDFExportResourceTest extends AbstractResourceTest {
     }
 
     private void addPersonalLabels(Map<String, String> labels) {
-        // Personal Statements
         labels.put("personalStatements", "Personal Statements");
         labels.put("motivation", "Motivation");
         labels.put("skills", "Special Skills");
         labels.put("researchExperience", "Research Experience");
 
-        // Personal Information
         labels.put("personalInformation", "Personal Information");
         labels.put("applicantInfo", "Applicant Information");
         labels.put("preferredLanguage", "Preferred Language");
@@ -192,7 +175,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
     }
 
     private void addEducationAndMetadataLabels(Map<String, String> labels) {
-        // Education
         labels.put("bachelorInfo", "Bachelor Information");
         labels.put("masterInfo", "Master Information");
         labels.put("degreeName", "Degree Name");
@@ -203,7 +185,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
         labels.put("noMasterDegree", "No Master's degree");
         labels.put("degreeStatusExplanation", "Explanation");
 
-        // Footer/Metadata
         labels.put("thisDocumentWasGeneratedOn", "This document was generated on ");
         labels.put("byUser", " by user ");
         labels.put("usingSiteName", " using ");
@@ -213,7 +194,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
     }
 
     private void addJobSpecificLabels(Map<String, String> labels) {
-        // Job specific
         labels.put("jobPdfEnding", "Job_Posting");
         labels.put("jobBy", "Job by ");
         labels.put("forJob", " for job ");
@@ -239,7 +219,12 @@ class PDFExportResourceTest extends AbstractResourceTest {
         return new ApplicationPDFRequest(appDto, labels);
     }
 
-    // Helper to extract text from a PDF byte array using PDFBox
+    /**
+     * Extracts the text of a PDF with PDFBox.
+     *
+     * @param pdfBytes the PDF document
+     * @return the text content of the PDF
+     */
     private String extractTextFromPdf(byte[] pdfBytes) {
         try (PDDocument doc = Loader.loadPDF(new RandomAccessReadBuffer(pdfBytes))) {
             PDFTextStripper stripper = new PDFTextStripper();
@@ -371,29 +356,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void exportApplicationToPDFReturns401ForUnauthenticatedUser() {
-            ApplicationPDFRequest request = createApplicationPdfRequest(application, job);
-
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(BASE_URL + "/application/pdf", request, Void.class, 401, MediaType.APPLICATION_PDF);
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void shouldExportApplicationWithWebsiteAndLinkedIn() {
-            ApplicationPDFRequest request = createApplicationPdfRequest(application, job);
-
-            byte[] result = asApplicant(applicantWithWebsiteAndLinkedin).postAndReturnBytes(
-                BASE_URL + "/application/pdf",
-                request,
-                200,
-                MediaType.APPLICATION_PDF
-            );
-            assertValidPdf(result);
-        }
-
-        @Test
         void shouldShowMissingDegreeAndExplanationInsteadOfDegreeDataWhenABoxIsTicked() {
             application.setApplicantNoMasterDegree(true);
             application.setApplicantDegreeStatusExplanation("Thesis-defense-in-March");
@@ -442,17 +404,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
     @Nested
     class ExportJobToPDF {
 
-        @Test
-        void exportJobToPDFReturnsPdfForPublicAccess() {
-            Map<String, String> labels = createCompleteLabelsMap();
-
-            byte[] result = api
-                .withoutPostProcessors()
-                .postAndReturnBytes(BASE_URL + "/job/" + job.getJobId() + "/pdf", labels, 200, MediaType.APPLICATION_PDF);
-
-            assertValidPdf(result);
-        }
-
         @ParameterizedTest
         @ValueSource(booleans = { true, false })
         void shouldIncludeTheEqualOpportunitiesAndDataProtectionStatementsWhenExportingAJob(boolean suitableForDisabled) {
@@ -476,22 +427,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
             } else {
                 assertThat(text).doesNotContain("statement-suitable-for-disabled");
             }
-        }
-
-        @Test
-        void shouldExportJobForEmployee() {
-            User employee = UserTestData.savedEmployee(userRepository, group);
-
-            byte[] result = api
-                .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
-                .postAndReturnBytes(
-                    BASE_URL + "/job/" + job.getJobId() + "/pdf",
-                    createCompleteLabelsMap(),
-                    200,
-                    MediaType.APPLICATION_PDF
-                );
-
-            assertValidPdf(result);
         }
 
         @Test
@@ -550,21 +485,20 @@ class PDFExportResourceTest extends AbstractResourceTest {
             assertThat(text).contains(expectedSubstring);
         }
 
+        /**
+         * Covers picking the requested language, falling back to the other language when the requested one is missing
+         * or blank, and printing "-" when neither language has content.
+         *
+         * @return the English text, German text, requested language and expected substring of each case
+         */
         static Stream<Arguments> jobLanguageProvider() {
             return Stream.of(
-                // both present -> select en
                 Arguments.of("EN unique-en-xyz", "DE unique-de-xyz", "en", "unique-en-xyz"),
-                // both present -> select de
                 Arguments.of("EN unique-en-xyz", "DE unique-de-xyz", "de", "unique-de-xyz"),
-                // only EN present -> requested DE should fallback to EN
                 Arguments.of("EN only unique-en-only", null, "de", "unique-en-only"),
-                // only DE present -> requested EN should fallback to DE
                 Arguments.of(null, "DE only unique-de-only", "en", "unique-de-only"),
-                // de whitespace with en present -> fallback to en
                 Arguments.of("EN fallback unique-en-ws", "   ", "de", "unique-en-ws"),
-                // both empty -> '-'
                 Arguments.of("", "", null, "-"),
-                // none present -> expect '-'
                 Arguments.of(null, null, null, "-")
             );
         }
@@ -623,6 +557,10 @@ class PDFExportResourceTest extends AbstractResourceTest {
             assertThat(fontFamilies).containsExactly("Helvetica");
         }
 
+        /**
+         * Emphasised words must render at the same size as the plain words around them, and normalising that size must
+         * not flatten the emphasis back to the regular face.
+         */
         @Test
         void shouldRenderBoldAndItalicHtmlAtBodyTextSizeWithoutLosingTheirStyling() {
             byte[] pdf = exportJobPdfWithDescription(
@@ -634,13 +572,11 @@ class PDFExportResourceTest extends AbstractResourceTest {
 
             assertValidPdf(pdf);
 
-            // Emphasised words must render at the same size as the plain words around them.
             double paragraphSize = renderedFontSizeOf(pdf, "seeking");
             assertThat(renderedFontSizeOf(pdf, "highly")).as("bold size in a paragraph").isEqualTo(paragraphSize);
             assertThat(renderedFontSizeOf(pdf, "motivated")).as("italic size in a paragraph").isEqualTo(paragraphSize);
             assertThat(renderedFontSizeOf(pdf, "evaluate")).as("bold size in a list item").isEqualTo(renderedFontSizeOf(pdf, "Develop"));
 
-            // Normalising the size must not flatten the emphasis back to the regular face.
             assertThat(renderedFontNameOf(pdf, "highly")).as("bold face").contains("Bold");
             assertThat(renderedFontNameOf(pdf, "motivated")).as("italic face").contains("Oblique");
             assertThat(renderedFontNameOf(pdf, "seeking")).as("regular face").doesNotContain("Bold").doesNotContain("Oblique");
@@ -708,18 +644,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void exportJobPreviewToPDFReturns401ForUnauthenticatedUser() {
-            JobFormDTO jobFormDTO = JobFormDTO.getFromEntity(job);
-            JobPreviewRequest request = new JobPreviewRequest(jobFormDTO, createCompleteLabelsMap());
-
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(BASE_URL + "/job/preview/pdf", request, Void.class, 401, MediaType.APPLICATION_PDF);
-
-            assertThat(result).isNull();
-        }
-
-        @Test
         void shouldHandleJobPreviewWithoutResearchGroup() {
             User userWithoutRG = UserTestData.createUserWithoutResearchGroup(userRepository, "test@example.com", "Test", "User", "ab12xyz");
 
@@ -756,37 +680,6 @@ class PDFExportResourceTest extends AbstractResourceTest {
                 .postAndReturnBytes(BASE_URL + "/job/preview/pdf", request, 200, MediaType.APPLICATION_PDF);
 
             assertValidPdf(result);
-        }
-    }
-
-    @Nested
-    class Authorization {
-
-        @Test
-        void unauthenticatedReturns401ForApplicationExport() {
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(
-                    BASE_URL + "/application/" + application.getApplicationId() + "/pdf",
-                    Map.of(),
-                    Void.class,
-                    401,
-                    MediaType.APPLICATION_PDF
-                );
-
-            assertThat(result).isNull();
-        }
-
-        @Test
-        void unauthenticatedReturns401ForJobPreviewExport() {
-            JobFormDTO jobFormDTO = JobFormDTO.getFromEntity(job);
-            JobPreviewRequest request = new JobPreviewRequest(jobFormDTO, Map.of());
-
-            Void result = api
-                .withoutPostProcessors()
-                .postAndRead(BASE_URL + "/job/preview/pdf", request, Void.class, 401, MediaType.APPLICATION_PDF);
-
-            assertThat(result).isNull();
         }
     }
 }

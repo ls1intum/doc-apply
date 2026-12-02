@@ -36,14 +36,10 @@ import org.springframework.web.bind.annotation.RestController;
  * for status until the file is ready, then downloads it as a normal HTTP file
  * transfer:
  *
- * <ul>
- *   <li>{@code POST /api/admin/exports/{type}} — start a new export, returns the
- *       task id and initial {@code IN_PROGRESS} state.</li>
- *   <li>{@code GET /api/admin/exports/status/{taskId}} — poll for current status
- *       and live progress counts.</li>
- *   <li>{@code GET /api/admin/exports/download/{taskId}} — stream the built ZIP
- *       once the task is {@code READY}.</li>
- * </ul>
+ * - {@code POST /api/admin/exports/{type}}: start a new export, returns the task id and initial
+ *   {@code IN_PROGRESS} state.
+ * - {@code GET /api/admin/exports/status/{taskId}}: poll for current status and live progress counts.
+ * - {@code GET /api/admin/exports/download/{taskId}}: stream the built ZIP once the task is {@code READY}.
  */
 @Slf4j
 @RestController
@@ -60,6 +56,9 @@ public class AdminExportResource {
      * and returns the freshly created task. The client should immediately start
      * polling {@link #getStatus} with the returned task id.
      *
+     * When another export is already running for this admin, it returns 409 with the existing task, so
+     * the client can resume polling it instead of starting a duplicate build.
+     *
      * @param type which kind of admin export to produce
      * @return HTTP 202 with the new task in {@code IN_PROGRESS} state
      */
@@ -71,9 +70,6 @@ public class AdminExportResource {
             AdminExportTask task = adminDataExportService.startExport(type, adminId);
             return ResponseEntity.accepted().body(toDto(task));
         } catch (AdminDataExportService.ExportAlreadyRunningException e) {
-            // Another export is already running for this admin — return 409
-            // with the existing task so the client can resume polling it
-            // instead of kicking off a duplicate build.
             return ResponseEntity.status(HttpStatus.CONFLICT).body(toDto(e.existing()));
         }
     }
@@ -81,7 +77,7 @@ public class AdminExportResource {
     /**
      * Returns every admin export task the current user has in flight
      * (including already-ready ones that haven't been downloaded / expired
-     * yet). Used by the frontend to hydrate its UI after a page refresh —
+     * yet). Used by the client to hydrate its UI after a page refresh —
      * the browser-side task id is lost on reload, but the server-side task
      * is still tracked here.
      *
@@ -115,15 +111,17 @@ public class AdminExportResource {
      * if the task does not exist (or its file has been cleaned up) and 409 if
      * the task exists but is not yet {@code READY}.
      *
-     * <p>Supports HTTP {@code Range} requests (RFC 7233) so the frontend can
+     * Supports HTTP {@code Range} requests (RFC 7233) so the client can
      * download the ZIP in smaller chunks instead of a single multi-minute
      * request. This matters for large admin exports (~GB scale): a single
      * long-lived HTTP response can hit nginx's {@code proxy_max_temp_file_size}
      * (default 1 GB), proxy read timeouts, or client-side memory limits.
      * Chunked range requests sidestep all of these — each chunk is a fresh
-     * request that finishes quickly.
+     * request that finishes quickly. Only a single byte range is honoured, because multi-part responses
+     * add complexity the client never needs. A malformed or unsatisfiable range gets 416 with a
+     * {@code Content-Range} that states the full file size (RFC 7233 section 4.4).
      *
-     * <p>The bytes are written straight to the {@link HttpServletResponse}
+     * The bytes are written straight to the {@link HttpServletResponse}
      * output stream rather than returned as a {@link ResponseEntity} body.
      * Spring's {@code HttpMessageConverter} lookup for {@code ResponseEntity<?>}
      * resolves the generic parameter to {@code Object.class}, which
@@ -171,8 +169,6 @@ public class AdminExportResource {
         }
         String filename = adminDataExportService.fileNameFor(task.type());
 
-        // Parse Range header. We only honour a single byte range — multi-part
-        // responses add complexity the frontend never needs.
         long start = 0;
         long end = contentLength - 1;
         boolean partial = false;
@@ -186,8 +182,6 @@ public class AdminExportResource {
                     partial = true;
                 }
             } catch (IllegalArgumentException e) {
-                // Malformed or unsatisfiable range — RFC 7233 §4.4 says reply
-                // with 416 and a Content-Range that states the full file size.
                 response.setStatus(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value());
                 response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes */" + contentLength);
                 return;
@@ -205,9 +199,6 @@ public class AdminExportResource {
         }
 
         try (InputStream in = Files.newInputStream(path); OutputStream out = response.getOutputStream()) {
-            // Skip to the start of the requested range. InputStream.skip can
-            // return fewer bytes than requested, so loop until we've reached
-            // the offset or skip stops making progress.
             long skipped = 0;
             while (skipped < start) {
                 long s = in.skip(start - skipped);

@@ -56,23 +56,18 @@ import tools.jackson.databind.ObjectMapper;
  * Builds the jobs portion of an admin bulk export. Handles the four job-centric
  * cases that share the same folder structure but differ in their job filter:
  *
- * <ul>
- *   <li>{@link AdminExportType#JOBS_OPEN} – {@code PUBLISHED} with deadline in the
- *       future or null.</li>
- *   <li>{@link AdminExportType#JOBS_EXPIRED} – {@code PUBLISHED} with deadline in the
- *       past.</li>
- *   <li>{@link AdminExportType#JOBS_CLOSED} – {@code CLOSED} or {@code APPLICANT_FOUND}.</li>
- *   <li>{@link AdminExportType#JOBS_DRAFT} – {@code DRAFT}. A job can be flipped
- *       back from {@code PUBLISHED} to draft and may still have real applications
- *       attached, so submitted applications are included the same way as in the
- *       other per-type exports.</li>
- * </ul>
+ * - {@link AdminExportType#JOBS_OPEN}: {@code PUBLISHED} with deadline in the future or null.
+ * - {@link AdminExportType#JOBS_EXPIRED}: {@code PUBLISHED} with deadline in the past.
+ * - {@link AdminExportType#JOBS_CLOSED}: {@code CLOSED} or {@code APPLICANT_FOUND}.
+ * - {@link AdminExportType#JOBS_DRAFT}: {@code DRAFT}. A job can be flipped back from {@code PUBLISHED}
+ *   to draft and may still have real applications attached, so submitted applications are included
+ *   the same way as in the other per-type exports.
  *
- * <p>All four cases drop {@code SAVED} and {@code WITHDRAWN} applications
+ * All four cases drop {@code SAVED} and {@code WITHDRAWN} applications
  * because these exports are handed to external research groups, where those
  * states are noise the recipients can't act on.
  *
- * <p>This strategy is also reused by {@link FullAdminExportStrategy} via the
+ * This strategy is also reused by {@link FullAdminExportStrategy} via the
  * {@link #writeJobsInto(ZipOutputStream, String, List, boolean, boolean, boolean, ExportManifest)}
  * entry point so the same folder layout is produced under
  * {@code research_groups/<rg>/jobs/}.
@@ -87,13 +82,11 @@ public class JobsExportStrategy {
      * facing exports ({@code JOBS_OPEN}, {@code JOBS_EXPIRED}, {@code JOBS_CLOSED}).
      * These states represent applications the research group has nothing to
      * act on:
-     * <ul>
-     *   <li>{@code SAVED} — draft, never submitted</li>
-     *   <li>{@code JOB_CLOSED_DRAFT} — draft on a job that was closed before submission</li>
-     *   <li>{@code WITHDRAWN} — applicant pulled out of the process</li>
-     * </ul>
+     * - {@code SAVED}: draft, never submitted
+     * - {@code JOB_CLOSED_DRAFT}: draft on a job that was closed before submission
+     * - {@code WITHDRAWN}: applicant pulled out of the process
      *
-     * <p>The full admin export ({@code FULL_ADMIN}) keeps every state because
+     * The full admin export ({@code FULL_ADMIN}) keeps every state because
      * it is a comprehensive backup, not a handover.
      */
     private static final Set<ApplicationState> STATES_EXCLUDED_FROM_RESEARCH_GROUP_EXPORTS = EnumSet.of(
@@ -121,25 +114,14 @@ public class JobsExportStrategy {
      * the full admin export's per-rg structure) but contains only the relevant
      * job-state bucket and omits all JSON / UUID noise — the per-type exports
      * are handed to research groups directly, who don't need re-importable data.
-     *
-     * <pre>
-     * jobs_&lt;case&gt;/
-     * ├── README_*.txt
-     * ├── &lt;abbrev&gt;/                 (one folder per research group)
-     * │   ├── members_overview.xlsx
-     * │   └── jobs/
-     * │       ├── jobs_overview.xlsx
-     * │       └── job_&lt;slug&gt;/
-     * │           ├── job_details.pdf
-     * │           ├── applications_overview.xlsx
-     * │           └── applications/
-     * │               └── &lt;lastname_firstname&gt;/
-     * │                   ├── application_details.pdf
-     * │                   ├── interview/
-     * │                   │   └── interview_summary.pdf
-     * │                   └── documents/cv.pdf, ...
-     * └── orphans/jobs/...           (jobs without a research group, rare)
-     * </pre>
+     * The archive contains one folder per research group (named after its full title, which collides
+     * less than the abbreviation) with {@code members_overview.xlsx} and a {@code jobs/} folder holding
+     * {@code jobs_overview.xlsx} and one {@code job_[slug]/} folder per job. Each job folder has
+     * {@code job_details.pdf}, {@code applications_overview.xlsx} and one folder per application with
+     * {@code application_details.pdf}, an optional {@code interview/interview_summary.pdf} and the
+     * {@code documents/}. Jobs without a research group go into {@code orphans/jobs/}; healthy data
+     * leaves this empty. Drafts ({@code SAVED}) and withdrawn applications are filtered out, because
+     * they are noise for anyone reviewing the bucket.
      *
      * @param zos      open ZIP output stream rooted at the top of the export
      * @param type     which jobs-only case to apply ({@code JOBS_OPEN}, {@code JOBS_EXPIRED} or {@code JOBS_CLOSED})
@@ -147,10 +129,6 @@ public class JobsExportStrategy {
      */
     public void exportJobs(ZipOutputStream zos, AdminExportType type, ExportManifest manifest) {
         List<Job> matchingJobs = filterJobs(jobRepository.findAll(), type);
-        // All three per-type exports are handed to external research groups,
-        // so drafts (SAVED) and withdrawn applications are filtered out —
-        // they are noise for anyone reviewing the bucket. The full admin
-        // export keeps every state and goes through FullAdminExportStrategy.
         boolean includeAllStates = false;
 
         Map<UUID, List<Job>> jobsByRg = matchingJobs
@@ -158,8 +136,6 @@ public class JobsExportStrategy {
             .filter(j -> j.getResearchGroup() != null)
             .collect(Collectors.groupingBy(j -> j.getResearchGroup().getResearchGroupId()));
 
-        // Iterate research groups in name order, but only include those that have
-        // at least one matching job — otherwise we'd produce empty folders.
         List<ResearchGroup> groups = researchGroupRepository
             .findAll()
             .stream()
@@ -172,11 +148,8 @@ public class JobsExportStrategy {
 
         FolderNameAllocator rgAllocator = new FolderNameAllocator(false);
         for (ResearchGroup rg : groups) {
-            // Use the full research group title; abbreviations collide too easily
-            // ("AET", null, …) and the slug() helper trims it to a safe length.
             String rgFolder = rgAllocator.allocate(rg.getName(), rg.getResearchGroupId()) + "/";
             try {
-                // Members XLSX only — no JSON dumps for the human-readable per-type exports.
                 researchGroupsExportStrategy.writeGroupFolder(zos, rgFolder, rg, false);
                 manifest.exported(ExportManifest.Category.RESEARCH_GROUP);
             } catch (StreamAbortedException sae) {
@@ -188,8 +161,6 @@ public class JobsExportStrategy {
             writeJobsInternal(zos, rgFolder + "jobs/", jobsByRg.get(rg.getResearchGroupId()), includeAllStates, false, false, manifest);
         }
 
-        // Defensive: jobs that match the filter but have no research group go
-        // into orphans/. Healthy data should leave this empty.
         List<Job> orphanJobs = matchingJobs
             .stream()
             .filter(j -> j.getResearchGroup() == null)
@@ -197,12 +168,6 @@ public class JobsExportStrategy {
         if (!orphanJobs.isEmpty()) {
             writeJobsInternal(zos, "orphans/jobs/", orphanJobs, includeAllStates, false, false, manifest);
         }
-
-        // TODO(post-export-go-live): dispatch JOB_EXPORT_NOTIFICATION to all
-        // members of each job.researchGroup, and (only for JOBS_OPEN) dispatch
-        // DRAFT_APPLICATION_REMINDER to applicants who currently hold a SAVED
-        // application against any job in `matchingJobs`. Recipient computation
-        // belongs here so the actual sending is a one-line change later.
     }
 
     /**
@@ -234,6 +199,18 @@ public class JobsExportStrategy {
         writeJobsInternal(zos, basePath, jobs, includeAllStates, includeUuids, includeJsonDumps, manifest);
     }
 
+    /**
+     * Writes one folder per job plus the jobs overview. One bad job (for example a corrupt entity or a
+     * missing relation) never aborts the surrounding ZIP; it gets an error placeholder instead.
+     *
+     * @param zos              open ZIP output stream
+     * @param basePath         prefix inside the ZIP, ending in {@code "/"} or empty
+     * @param jobs             jobs to write
+     * @param includeAllStates whether to include every application state
+     * @param includeUuids     whether to suffix folder names with the entity's short UUID
+     * @param includeJsonDumps whether to write {@code _machine_readable/} JSON files
+     * @param manifest         export-wide audit trail
+     */
     private void writeJobsInternal(
         ZipOutputStream zos,
         String basePath,
@@ -253,8 +230,6 @@ public class JobsExportStrategy {
                 manifest.failed(ExportManifest.Category.JOB, job.getJobId(), job.getTitle(), sae);
                 throw sae;
             } catch (Exception e) {
-                // Defensive: one bad job (e.g. corrupt entity, missing relation) must
-                // never abort the surrounding ZIP. Drop a placeholder and continue.
                 log.error("Failed to write job folder for job {} ({}): {}", job.getJobId(), job.getTitle(), e.getMessage(), e);
                 manifest.failed(ExportManifest.Category.JOB, job.getJobId(), job.getTitle(), e);
                 rethrowIfStreamBroken(e);
@@ -268,8 +243,6 @@ public class JobsExportStrategy {
             }
         }
     }
-
-    // ----------------------------- filtering -----------------------------
 
     /**
      * Filters a list of jobs to those matching the given admin export type, in the
@@ -289,22 +262,39 @@ public class JobsExportStrategy {
             .toList();
     }
 
+    /**
+     * Checks whether a job belongs to the given export bucket. The full admin export accepts every job;
+     * {@code USERS_AND_ORGS} and {@code APPLICATIONS_ONLY} never use this filter, but the switch must be
+     * exhaustive.
+     *
+     * @param job   the job to check
+     * @param type  the export bucket
+     * @param today the reference date for deadline checks
+     * @return whether the job matches the bucket
+     */
     private boolean matchesType(Job job, AdminExportType type, LocalDate today) {
         return switch (type) {
             case JOBS_OPEN -> job.getState() == JobState.PUBLISHED && (job.getEndDate() == null || !job.getEndDate().isBefore(today));
             case JOBS_EXPIRED -> job.getState() == JobState.PUBLISHED && job.getEndDate() != null && job.getEndDate().isBefore(today);
             case JOBS_CLOSED -> EnumSet.of(JobState.CLOSED, JobState.APPLICANT_FOUND).contains(job.getState());
             case JOBS_DRAFT -> job.getState() == JobState.DRAFT;
-            // Full admin export funnels every job through here too, with no extra filter.
-            // USERS_AND_ORGS and APPLICATIONS_ONLY do not use this filter at
-            // all — their strategies ignore jobs entirely — but the switch
-            // must be exhaustive.
             case FULL_ADMIN, USERS_AND_ORGS, APPLICATIONS_ONLY -> true;
         };
     }
 
-    // ----------------------------- per-job tree -----------------------------
-
+    /**
+     * Writes the folder of one job. Applications are fetched with an explicit query, because the lazy
+     * collection or the second-level cache can return a stale subset of the rows. The per-type exports
+     * drop states the research group cannot act on, while the full admin export keeps every state.
+     *
+     * @param zos              open ZIP output stream
+     * @param folder           the job folder inside the ZIP, ending in {@code "/"}
+     * @param job              the job to write
+     * @param includeAllStates whether to include every application state
+     * @param includeUuids     whether to suffix folder names with the entity's short UUID
+     * @param includeJsonDumps whether to write {@code _machine_readable/} JSON files
+     * @param manifest         export-wide audit trail
+     */
     private void writeJobFolder(
         ZipOutputStream zos,
         String folder,
@@ -314,7 +304,7 @@ public class JobsExportStrategy {
         boolean includeJsonDumps,
         ExportManifest manifest
     ) {
-        // 1. Job details PDF (reuses existing public job-export PDF)
+        // 1) Job details PDF, reusing the public job-export PDF
         try {
             Resource pdf = pdfExportService.exportJobToPDF(job.getJobId(), AdminPdfLabels.forJob(siteSettingService.getSiteName()));
             zipExportService.addFileToZip(zos, folder + "job_details.pdf", pdf.getInputStream());
@@ -326,11 +316,7 @@ public class JobsExportStrategy {
             writeTextEntry(zos, folder + "job_details.pdf.error.txt", "Failed to render PDF: " + e.getMessage());
         }
 
-        // 2. Fetch applications via an explicit query (avoids lazy-collection /
-        // second-level-cache quirks that can return a stale subset of the rows)
-        // and filter according to the includeAllStates flag: the three per-type
-        // exports drop SAVED + WITHDRAWN (states the research group can't act
-        // on), while FULL_ADMIN keeps every state.
+        // 2) Fetch the applications and filter them by state
         List<Application> rawApps = applicationRepository.findAllByJobId(job.getJobId());
         List<Application> apps = rawApps
             .stream()
@@ -348,14 +334,14 @@ public class JobsExportStrategy {
             );
         }
 
-        // 3. Per-job overview xlsx + (optionally) machine-readable JSON dumps.
+        // 3) Per-job overview xlsx + (optionally) machine-readable JSON dumps.
         writeApplicationsOverviewSheet(zos, folder + "applications_overview.xlsx", apps, includeJsonDumps);
         if (includeJsonDumps) {
             writeJsonEntry(zos, folder + "_machine_readable/job.json", toJobDto(job));
             writeJsonEntry(zos, folder + "_machine_readable/applications.json", apps.stream().map(this::toApplicationDto).toList());
         }
 
-        // 4. One folder per application — fresh allocator scoped to this job
+        // 4) One folder per application, with a fresh allocator scoped to this job
         manifest.expect(ExportManifest.Category.APPLICATION, apps.size());
         FolderNameAllocator appAllocator = new FolderNameAllocator(includeUuids);
         for (Application app : apps) {
@@ -368,6 +354,23 @@ public class JobsExportStrategy {
         }
     }
 
+    /**
+     * Writes the folder of one application. The application counts as exported once its
+     * {@code application_details.pdf} is in the ZIP; documents and the interview PDF are tracked
+     * separately, so a missing CV does not mark the whole application as failed. Document filenames
+     * come from the document type rather than the free-form name column, which is unreliable and can
+     * produce names like {@code pdf.pdf}. Each document is read fully into memory before it touches
+     * the ZIP stream: a partial write would leave the deflater between {@code putNextEntry} and
+     * {@code closeEntry} and corrupt the central directory, so buffering keeps a failure isolated to
+     * that one document.
+     *
+     * @param zos              open ZIP output stream
+     * @param folder           the application folder inside the ZIP, ending in {@code "/"}
+     * @param app              the application to write
+     * @param job              the job the application belongs to
+     * @param includeJsonDumps whether to write {@code _machine_readable/} JSON files
+     * @param manifest         export-wide audit trail
+     */
     private void writeApplicationFolder(
         ZipOutputStream zos,
         String folder,
@@ -376,12 +379,8 @@ public class JobsExportStrategy {
         boolean includeJsonDumps,
         ExportManifest manifest
     ) {
-        // The unit of "application exported" is the application_details.pdf —
-        // if the PDF makes it into the ZIP, the application is counted as
-        // exported. Documents and the interview PDF are tracked separately so
-        // a missing CV doesn't make the whole application "failed".
         boolean appPdfWritten = false;
-        // 1. Application details PDF (reuses existing per-applicant PDF)
+        // 1) Application details PDF, reusing the per-applicant PDF
         try {
             ApplicationDetailDTO dto = ApplicationDetailDTO.getFromEntity(app, job);
             Resource pdf = pdfExportService.exportApplicationToPDF(dto, AdminPdfLabels.forApplication(siteSettingService.getSiteName()));
@@ -396,8 +395,6 @@ public class JobsExportStrategy {
             );
             throw sae;
         } catch (Exception e) {
-            // Log full stack trace so future PDF rendering bugs are diagnosable
-            // (we previously only had `e.getMessage()` which masked NPEs).
             log.warn("Failed to write application_details.pdf for {}", app.getApplicationId(), e);
             manifest.failed(
                 ExportManifest.Category.APPLICATION,
@@ -412,14 +409,12 @@ public class JobsExportStrategy {
             manifest.exported(ExportManifest.Category.APPLICATION);
         }
 
-        // 2. Machine-readable JSON (review, ratings, comments). Skipped for the
-        // human-readable per-type exports — interview data still gets its own
-        // PDF in the subfolder below.
+        // 2) Machine-readable JSON (review, ratings, comments), only for the full admin export
         if (includeJsonDumps) {
             writeJsonEntry(zos, folder + "_machine_readable/application.json", toApplicationDto(app));
         }
 
-        // 3. Interview subfolder, only when interview data exists for this application.
+        // 3) Interview subfolder, only when interview data exists for this application.
         Interviewee interviewee = lookupInterviewee(app);
         if (interviewee != null) {
             if (includeJsonDumps) {
@@ -446,14 +441,7 @@ public class JobsExportStrategy {
             }
         }
 
-        // 4. Applicant documents (binary files). Filenames are derived from the
-        // DocumentType enum (cv, bachelor_transcript, …) rather than from the
-        // free-form name column — that column is unreliable in test data and
-        // sometimes literally just says "PDF", which produced double-extension
-        // names like "pdf.pdf". A FolderNameAllocator deduplicates if the same
-        // applicant has multiple files of the same type (cv.pdf, cv_2.pdf, …).
-        // Catch every exception per file so a missing/corrupted blob never
-        // aborts the surrounding ZIP stream.
+        // 4) Applicant documents, each caught separately so a missing or corrupted blob never aborts the ZIP
         Set<ApplicationDocument> appDocs = app.getApplicationDocuments() == null ? Set.of() : app.getApplicationDocuments();
         manifest.expect(ExportManifest.Category.DOCUMENT, appDocs.size());
         FolderNameAllocator docAllocator = new FolderNameAllocator(false);
@@ -461,12 +449,6 @@ public class JobsExportStrategy {
             String typeLabel = doc.getDocumentType() == null ? "document" : doc.getDocumentType().name().toLowerCase(java.util.Locale.ROOT);
             String baseName = docAllocator.allocate(typeLabel, doc.getDocumentId());
             String filename = baseName + AdminExportNaming.extensionForMime(doc.getMimeType());
-            // Read the binary FULLY into memory before touching the ZIP stream:
-            // a partial write (truncated read, broken pipe, missing file mid-stream)
-            // would otherwise leave the deflater between putNextEntry and closeEntry,
-            // producing an EBADMSG-corrupt central directory that macOS Archive
-            // Utility refuses to open. Buffering keeps the failure isolated to this
-            // single document and the catch block writes a placeholder instead.
             try {
                 Resource resource = documentService.downloadDocument(doc.getDocumentId());
                 byte[] bytes;
@@ -490,8 +472,6 @@ public class JobsExportStrategy {
             }
         }
     }
-
-    // ----------------------------- overview sheets -----------------------------
 
     private void writeJobsOverviewSheet(ZipOutputStream zos, String entryPath, List<Job> jobs, boolean includeIds) {
         List<String> headers = new ArrayList<>();
@@ -667,8 +647,6 @@ public class JobsExportStrategy {
         return value.length() > max ? value.substring(0, max) + "…" : value;
     }
 
-    // ----------------------------- DTO conversion -----------------------------
-
     AdminJobExportDTO toJobDto(Job job) {
         return new AdminJobExportDTO(
             JobFormDTO.getFromEntity(job),
@@ -678,6 +656,15 @@ public class JobsExportStrategy {
         );
     }
 
+    /**
+     * Converts an application into its export DTO. Document paths mirror the filename allocation in
+     * {@link #writeApplicationFolder}, so each path matches the file inside the ZIP. Interview data is
+     * not inlined; it lives in its own {@code interview/interview.json} so it can be browsed and
+     * re-imported independently.
+     *
+     * @param app the application to convert
+     * @return the export DTO
+     */
     AdminApplicationExportDTO toApplicationDto(Application app) {
         ApplicationReviewDTO reviewDto = ApplicationReviewDTO.getFromEntity(app.getApplicationReview());
 
@@ -692,8 +679,6 @@ public class JobsExportStrategy {
                 ? List.of()
                 : app.getInternalComments().stream().map(InternalCommentDetailDTO::getFromEntity).toList();
 
-        // Mirrors the filename allocation in writeApplicationFolder so the JSON's
-        // zipPath matches the actual file on disk inside the ZIP.
         Set<ApplicationDocument> appDocs = app.getApplicationDocuments() == null ? Set.of() : app.getApplicationDocuments();
         FolderNameAllocator docPathAllocator = new FolderNameAllocator(false);
         List<DocumentRefDTO> docRefs = appDocs
@@ -713,9 +698,6 @@ public class JobsExportStrategy {
             })
             .toList();
 
-        // Interview data is intentionally NOT inlined here — it lives in its own
-        // sibling file at <applicant_folder>/interview/interview.json so it can
-        // be browsed and re-imported independently.
         return new AdminApplicationExportDTO(
             app.getApplicationId(),
             app.getJob() == null ? null : app.getJob().getJobId(),
@@ -740,11 +722,17 @@ public class JobsExportStrategy {
         return InterviewDTO.getFromEntity(interviewee);
     }
 
+    /**
+     * Finds the interviewee of an application. Each job has at most one interview process, and an
+     * applicant joins it as one interviewee at most.
+     *
+     * @param app the application
+     * @return the interviewee, or {@code null} when the applicant has none for this job
+     */
     private Interviewee lookupInterviewee(Application app) {
         if (app.getJob() == null) {
             return null;
         }
-        // Each job has at most one InterviewProcess; an applicant joins it as one Interviewee at most.
         return intervieweeRepository
             .findByApplicantUserIdWithDetails(app.getApplicant().getUser().getUserId())
             .stream()
@@ -753,8 +741,6 @@ public class JobsExportStrategy {
             .findFirst()
             .orElse(null);
     }
-
-    // ----------------------------- low-level helpers -----------------------------
 
     private void writeJsonEntry(ZipOutputStream zos, String entryPath, Object payload) {
         try {
@@ -765,14 +751,19 @@ public class JobsExportStrategy {
         }
     }
 
+    /**
+     * Writes a text entry, used for error placeholders. Writing is best-effort: when it fails, the
+     * stream is almost certainly broken, so the failure is surfaced and the outer loops abort instead of
+     * failing on thousands of further entries.
+     *
+     * @param zos       open ZIP output stream
+     * @param entryPath the entry path inside the ZIP
+     * @param content   the text to write
+     */
     private void writeTextEntry(ZipOutputStream zos, String entryPath, String content) {
         try {
             zipExportService.addFileToZip(zos, entryPath, content.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            // The error placeholder is best-effort: if it can't be written, the
-            // stream is almost certainly already broken. Surface that fact so the
-            // outer loops abort instead of looping for thousands of failing
-            // entries (which is what produced the corrupt ZIP / EBADMSG).
             log.warn("Failed to write text entry {}: {}", entryPath, e.getMessage());
             rethrowIfStreamBroken(e);
         }
@@ -785,6 +776,8 @@ public class JobsExportStrategy {
      * closed by the container) and Java's {@code Deflater has been closed} —
      * once those happen, every subsequent write will fail with the same error,
      * so we save the server (and the logs) by stopping right away.
+     *
+     * @param e the failure to inspect, including its causes
      */
     static void rethrowIfStreamBroken(Throwable e) {
         Throwable cur = e;

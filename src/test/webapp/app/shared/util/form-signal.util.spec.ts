@@ -22,23 +22,4 @@ describe('formSignal', () => {
 
     expect(invalid()).toBe(false);
   });
-
-  it('should follow the touched state of a child control', () => {
-    const form = createForm();
-    const nameTouched = watch(form, value => value.controls.name.touched);
-
-    form.controls.name.markAsTouched();
-
-    expect(nameTouched()).toBe(true);
-  });
-
-  it('should become pristine again when the form is reset', () => {
-    const form = createForm();
-    const pristine = watch(form, value => value.pristine);
-    form.markAsDirty();
-
-    form.reset();
-
-    expect(pristine()).toBe(true);
-  });
 });

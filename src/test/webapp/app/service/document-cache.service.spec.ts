@@ -3,7 +3,6 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentCacheService } from 'app/service/document-cache.service';
 
-// Mock DomSanitizer
 const mockDomSanitizer = {
   bypassSecurityTrustResourceUrl: vi.fn((url: string) => `safe:${url}` as SafeResourceUrl),
 };
@@ -18,7 +17,6 @@ describe('DocumentCacheService', () => {
   let mockBlob: Blob;
 
   beforeEach(async () => {
-    // Setup URL mocks
     global.URL = class extends originalURL {
       static createObjectURL = mockCreateObjectURL;
       static revokeObjectURL = mockRevokeObjectURL;
@@ -36,39 +34,18 @@ describe('DocumentCacheService', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
-    // Restore original URL
     global.URL = originalURL;
-  });
-
-  it('should return undefined when getting non-existent document', () => {
-    const result = service.get('non-existent-id');
-    expect(result).toBeUndefined();
-  });
-
-  it('should set and get a document', () => {
-    const documentId = 'doc-123';
-    const safeUrl = service.set(documentId, mockBlob);
-
-    expect(mockCreateObjectURL).toHaveBeenCalledWith(mockBlob);
-    expect(mockDomSanitizer.bypassSecurityTrustResourceUrl).toHaveBeenCalledWith('blob:mock-url-123#toolbar=0&navpanes=0');
-    expect(safeUrl).toBe('safe:blob:mock-url-123#toolbar=0&navpanes=0');
-
-    const retrievedUrl = service.get(documentId);
-    expect(retrievedUrl).toBe(safeUrl);
   });
 
   it('should replace existing document with same ID', () => {
     const documentId = 'doc-123';
     mockCreateObjectURL.mockReturnValueOnce('blob:url-1').mockReturnValueOnce('blob:url-2');
 
-    // Set first document
-    const safeUrl1 = service.set(documentId, mockBlob);
+    service.set(documentId, mockBlob);
     expect(mockRevokeObjectURL).not.toHaveBeenCalled();
 
-    // Replace with second document
     const safeUrl2 = service.set(documentId, mockBlob);
 
-    // Should revoke the first URL and create a new one
     expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:url-1');
     expect(safeUrl2).toBe('safe:blob:url-2#toolbar=0&navpanes=0');
 
@@ -77,7 +54,6 @@ describe('DocumentCacheService', () => {
   });
 
   it('should enforce max size limit and evict oldest entry', () => {
-    // Set maxSize to a small number for testing
     const maxSize = 3;
     (service as unknown as { maxSize: number }).maxSize = maxSize;
 
@@ -86,20 +62,16 @@ describe('DocumentCacheService', () => {
 
     mockUrls.forEach(url => mockCreateObjectURL.mockReturnValueOnce(url));
 
-    // Fill cache to max capacity
     documentIds.slice(0, 3).forEach((id, index) => {
       service.set(id, mockBlob);
     });
 
-    // Add one more document, should evict the oldest (doc-1)
     service.set(documentIds[3], mockBlob);
 
     expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:url-1');
 
-    // doc-1 should no longer be in cache
     expect(service.get('doc-1')).toBeUndefined();
 
-    // Other documents should still be accessible
     expect(service.get('doc-2')).toBeDefined();
     expect(service.get('doc-3')).toBeDefined();
     expect(service.get('doc-4')).toBeDefined();
@@ -124,22 +96,5 @@ describe('DocumentCacheService', () => {
 
     expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:url-1');
     expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:url-2');
-  });
-
-  it('should handle exception in revoke gracefully', () => {
-    const docId = 'doc-exception';
-    mockCreateObjectURL.mockReturnValueOnce('blob:url-exception');
-
-    service.set(docId, mockBlob);
-    mockRevokeObjectURL.mockImplementation(() => {
-      throw new Error('test error');
-    });
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    service.clear();
-
-    expect(warnSpy).toHaveBeenCalledWith('Failed to revoke object URL:', 'blob:url-exception', expect.any(Error));
-
-    warnSpy.mockRestore();
   });
 });

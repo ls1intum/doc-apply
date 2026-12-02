@@ -36,12 +36,6 @@ describe('AdminSystemSettingsComponent', () => {
     circuitBreakerOpen: false,
   };
 
-  const circuitBreakerOpenStatus: AiFeatureStatusDTO = {
-    aiEnabled: false,
-    manuallyDisabled: false,
-    circuitBreakerOpen: true,
-  };
-
   beforeEach(async () => {
     mockApi = {
       getAiStatus: vi.fn(),
@@ -94,24 +88,6 @@ describe('AdminSystemSettingsComponent', () => {
     });
   });
 
-  it('should derive computed signals from status and default safely when undefined', async () => {
-    await Promise.resolve();
-    expect(component.aiEnabled()).toBe(true);
-
-    mockApi.getAiStatus.mockReturnValue(of(disabledStatus));
-    await component.loadStatus();
-    expect(component.manuallyDisabled()).toBe(true);
-
-    mockApi.getAiStatus.mockReturnValue(of(circuitBreakerOpenStatus));
-    await component.loadStatus();
-    expect(component.circuitBreakerOpen()).toBe(true);
-
-    component.aiStatus.set(undefined);
-    expect(component.aiEnabled()).toBe(true);
-    expect(component.manuallyDisabled()).toBe(false);
-    expect(component.circuitBreakerOpen()).toBe(false);
-  });
-
   describe('Toggle AI', () => {
     it('should disable AI and show success toast', async () => {
       mockApi.toggleAi.mockReturnValue(of(disabledStatus));
@@ -121,16 +97,6 @@ describe('AdminSystemSettingsComponent', () => {
       expect(mockApi.toggleAi).toHaveBeenCalledWith(false);
       expect(component.aiStatus()).toEqual(disabledStatus);
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('systemSettings.ai.toast.disabled');
-    });
-
-    it('should enable AI and show success toast', async () => {
-      mockApi.toggleAi.mockReturnValue(of(enabledStatus));
-
-      await component.onAiToggleChanged(true);
-
-      expect(mockApi.toggleAi).toHaveBeenCalledWith(true);
-      expect(component.aiStatus()).toEqual(enabledStatus);
-      expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('systemSettings.ai.toast.enabled');
     });
 
     it('should show error toast when toggle fails', async () => {

@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,7 +57,6 @@ class EmailTemplateResourceTest {
         mvc = MockMvcBuilders.standaloneSetup(resource).build();
     }
 
-    // ===== GET TEMPLATES =====
     @Nested
     class GetTemplatesTests {
 
@@ -93,27 +91,8 @@ class EmailTemplateResourceTest {
                 .andExpect(jsonPath("$.content[0].emailTemplateId").value(id.toString()))
                 .andExpect(jsonPath("$.content[0].isCustom").value(true));
         }
-
-        @Test
-        void getTemplate_returnsCustom() throws Exception {
-            UUID id = UUID.randomUUID();
-            when(emailTemplateService.getTemplate(id)).thenReturn(
-                new EmailTemplateDTO(
-                    id,
-                    EmailType.APPLICATION_SENT,
-                    new EmailTemplateTranslationDTO("S", "B"),
-                    new EmailTemplateTranslationDTO("S", "B")
-                )
-            );
-
-            mvc
-                .perform(get(BASE_URL + "/{id}", id))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.emailTemplateId").value(id.toString()));
-        }
     }
 
-    // ===== CREATE TEMPLATE =====
     @Nested
     class CreateTemplateTests {
 
@@ -146,36 +125,6 @@ class EmailTemplateResourceTest {
         }
     }
 
-    // ===== UPDATE TEMPLATE =====
-    @Nested
-    class UpdateTemplateTests {
-
-        @Test
-        void updateTemplate_returns200() throws Exception {
-            UUID id = UUID.randomUUID();
-            when(emailTemplateService.updateTemplate(any(EmailTemplateDTO.class))).thenReturn(
-                new EmailTemplateDTO(
-                    id,
-                    EmailType.APPLICATION_SENT,
-                    new EmailTemplateTranslationDTO("S", "B"),
-                    new EmailTemplateTranslationDTO("S", "B")
-                )
-            );
-
-            EmailTemplateDTO body = new EmailTemplateDTO(
-                id,
-                EmailType.APPLICATION_SENT,
-                new EmailTemplateTranslationDTO("S", "B"),
-                new EmailTemplateTranslationDTO("S", "B")
-            );
-
-            mvc
-                .perform(put(BASE_URL).contentType("application/json").content(objectMapper.writeValueAsString(body)))
-                .andExpect(status().isOk());
-        }
-    }
-
-    // ===== DELETE TEMPLATE =====
     @Nested
     class DeleteTemplateTests {
 

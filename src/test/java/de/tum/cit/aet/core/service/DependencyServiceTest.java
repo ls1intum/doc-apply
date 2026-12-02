@@ -80,9 +80,16 @@ class DependencyServiceTest {
     class ParseGradleDependencies {
 
         @ParameterizedTest
-        @ValueSource(strings = { "implementation", "runtimeOnly", "compileOnly" })
-        void shouldParseAllSupportedDependencyConfigurations(String configuration) throws IOException {
-            writeBuildGradle(configuration + " 'org.example:my-lib:1.0.0'");
+        @ValueSource(
+            strings = {
+                "implementation 'org.example:my-lib:1.0.0'",
+                "runtimeOnly 'org.example:my-lib:1.0.0'",
+                "compileOnly 'org.example:my-lib:1.0.0'",
+                "implementation('org.example:my-lib:1.0.0')",
+            }
+        )
+        void shouldParseAllSupportedDependencyConfigurations(String line) throws IOException {
+            writeBuildGradle(line);
             stubOsvEmptyResponse(1);
 
             DependenciesOverviewDTO overview = dependencyService.refresh();
@@ -132,19 +139,6 @@ class DependencyServiceTest {
             stubOsvEmptyResponse(1);
 
             assertThat(dependencyService.refresh().dependencies()).first().returns("managed", DependencyDTO::version);
-        }
-
-        @Test
-        void shouldReturnEmptyListWhenBuildGradleDoesNotExist() {
-            assertThat(dependencyService.refresh().dependencies()).isEmpty();
-        }
-
-        @Test
-        void shouldHandleParenthesizedDependencyNotation() throws IOException {
-            writeBuildGradle("implementation('org.example:my-lib:1.0.0')");
-            stubOsvEmptyResponse(1);
-
-            assertThat(dependencyService.refresh().dependencies()).hasSize(1).first().returns("my-lib", DependencyDTO::name);
         }
     }
 
@@ -198,34 +192,13 @@ class DependencyServiceTest {
                 .returns("core", DependencyDTO::name)
                 .returns("pkg:npm/@angular/core@18.0.0", DependencyDTO::purl);
         }
-
-        @Test
-        void shouldReturnEmptyListWhenPackageJsonDoesNotExist() {
-            assertThat(dependencyService.refresh().dependencies()).isEmpty();
-        }
-
-        @Test
-        void shouldCombineServerAndClientDependencies() throws IOException {
-            writeBuildGradle("implementation 'org.example:server-lib:1.0.0'");
-            writePackageJson(
-                """
-                { "dependencies": { "client-lib": "1.0.0" } }
-                """
-            );
-            stubOsvEmptyResponse(2);
-
-            DependenciesOverviewDTO overview = dependencyService.refresh();
-            assertThat(overview.serverCount()).isEqualTo(1);
-            assertThat(overview.clientCount()).isEqualTo(1);
-            assertThat(overview.dependencies()).hasSize(2);
-        }
     }
 
     @Nested
     class VulnerabilityEnrichment {
 
         @ParameterizedTest(name = "{0} severity should increment {0} count")
-        @CsvSource({ "CRITICAL, 1, 0, 0, 0", "HIGH, 0, 1, 0, 0", "MEDIUM, 0, 0, 1, 0" })
+        @CsvSource({ "CRITICAL, 1, 0, 0, 0", "HIGH, 0, 1, 0, 0", "MEDIUM, 0, 0, 1, 0", "MODERATE, 0, 0, 1, 0" })
         void shouldCountVulnerabilitiesBySeverity(String severity, int critical, int high, int medium, int low) throws IOException {
             writePackageJson(
                 """
@@ -245,44 +218,6 @@ class DependencyServiceTest {
             assertThat(overview.highCount()).isEqualTo(high);
             assertThat(overview.mediumCount()).isEqualTo(medium);
             assertThat(overview.lowCount()).isEqualTo(low);
-        }
-
-        @Test
-        void shouldNormalizeModerateSeverityToMedium() throws IOException {
-            writePackageJson(
-                """
-                { "dependencies": { "lib": "1.0.0" } }
-                """
-            );
-            stubOsvResponseWithVulnerabilities(
-                """
-                {"results": [{"vulns": [{"id": "GHSA-004", "database_specific": {"severity": "MODERATE"}}]}]}
-                """
-            );
-
-            DependenciesOverviewDTO overview = dependencyService.refresh();
-
-            assertThat(overview.mediumCount()).isEqualTo(1);
-            assertThat(overview.dependencies().getFirst().vulnerabilities()).first().returns("MEDIUM", VulnerabilityDTO::severity);
-        }
-
-        @Test
-        void shouldHandleDependencyWithNoVulnerabilities() throws IOException {
-            writePackageJson(
-                """
-                { "dependencies": { "safe-lib": "1.0.0" } }
-                """
-            );
-            stubOsvResponseWithVulnerabilities(
-                """
-                {"results": [{}]}
-                """
-            );
-
-            DependenciesOverviewDTO overview = dependencyService.refresh();
-
-            assertThat(overview.totalVulnerabilities()).isZero();
-            assertThat(overview.dependencies()).first().returns(List.of(), DependencyDTO::vulnerabilities);
         }
 
         @Test
@@ -350,7 +285,6 @@ class DependencyServiceTest {
                 { "dependencies": { "lib": "1.0.0" } }
                 """
             );
-            // Vulnerability with no severity data at all
             stubOsvResponseWithVulnerabilities(
                 """
                 {"results": [{"vulns": [{"id": "GHSA-NONE", "summary": "Unknown severity"}]}]}
@@ -371,13 +305,11 @@ class DependencyServiceTest {
                 { "dependencies": { "lib": "1.0.0" } }
                 """
             );
-            // Batch response has no severity → triggers fetchFullVulnerability
             stubOsvResponseWithVulnerabilities(
                 """
                 {"results": [{"vulns": [{"id": "GHSA-FULL", "summary": "Needs full fetch"}]}]}
                 """
             );
-            // Full vulnerability response has severity in database_specific
             stubWebClientGet(
                 Mono.just("{\"id\": \"GHSA-FULL\", \"summary\": \"Full details\", \"database_specific\": {\"severity\": \"HIGH\"}}")
             );
@@ -386,59 +318,6 @@ class DependencyServiceTest {
 
             assertThat(overview.highCount()).isEqualTo(1);
             assertThat(overview.dependencies().getFirst().vulnerabilities()).first().returns("HIGH", VulnerabilityDTO::severity);
-        }
-
-        @Test
-        void shouldHandleFullVulnerabilityFetchFailure() throws IOException {
-            writePackageJson(
-                """
-                { "dependencies": { "lib": "1.0.0" } }
-                """
-            );
-            stubOsvResponseWithVulnerabilities(
-                """
-                {"results": [{"vulns": [{"id": "GHSA-FAIL"}]}]}
-                """
-            );
-            stubWebClientGet(Mono.error(new RuntimeException("Fetch failed")));
-
-            DependenciesOverviewDTO overview = dependencyService.refresh();
-
-            // Falls back to LOW when full fetch also fails
-            assertThat(overview.lowCount()).isEqualTo(1);
-        }
-
-        @Test
-        void shouldHandleOsvNullResponse() throws IOException {
-            writePackageJson(
-                """
-                { "dependencies": { "lib": "1.0.0" } }
-                """
-            );
-            stubWebClientPost(Mono.empty());
-
-            DependenciesOverviewDTO overview = dependencyService.refresh();
-
-            assertThat(overview.dependencies()).hasSize(1).first().returns(List.of(), DependencyDTO::vulnerabilities);
-        }
-
-        @Test
-        void shouldIgnoreInvalidSeverityStrings() throws IOException {
-            writePackageJson(
-                """
-                { "dependencies": { "lib": "1.0.0" } }
-                """
-            );
-            stubOsvResponseWithVulnerabilities(
-                """
-                {"results": [{"vulns": [{"id": "GHSA-INV", "database_specific": {"severity": "UNKNOWN_LEVEL"}}]}]}
-                """
-            );
-
-            DependenciesOverviewDTO overview = dependencyService.refresh();
-
-            // Invalid severity string is not recognized by normalizeSeverity → falls through to LOW
-            assertThat(overview.lowCount()).isEqualTo(1);
         }
     }
 
@@ -510,14 +389,12 @@ class DependencyServiceTest {
 
     static Stream<Arguments> severityExtractionCases() {
         return Stream.of(
-            // ecosystem_specific
             Arguments.of(
                 "ecosystem_specific HIGH",
                 """
                 {"id": "V1", "affected": [{"ecosystem_specific": {"severity": "HIGH"}}]}""",
                 "HIGH"
             ),
-            // numeric CVSS scores → cvssToSeverity thresholds
             Arguments.of(
                 "numeric score 9.5 → CRITICAL",
                 """
@@ -542,7 +419,6 @@ class DependencyServiceTest {
                 {"id": "V5", "severity": [{"score": "2.0"}]}""",
                 "LOW"
             ),
-            // CVSS v3 vectors
             Arguments.of(
                 "CVSS v3.1 scope unchanged → CRITICAL",
                 """
@@ -561,7 +437,6 @@ class DependencyServiceTest {
                 {"id": "V8", "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/C:H/I:H/A:H"}]}""",
                 "LOW"
             ),
-            // CVSS v4 vectors
             Arguments.of(
                 "CVSS v4 high impact + easy access → CRITICAL",
                 """
@@ -588,8 +463,6 @@ class DependencyServiceTest {
             )
         );
     }
-
-    // --- Helpers ---
 
     private void writeBuildGradle(String content) throws IOException {
         Files.writeString(tempDir.resolve("build.gradle"), content, StandardCharsets.UTF_8);

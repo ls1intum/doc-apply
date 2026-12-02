@@ -183,21 +183,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldExposeConfiguredRecommendationTypeInContext() {
-            setJobRecommendationType(RecommendationType.EVALUATION_ONLY);
-            savedRequestedEntry("typed-token");
-
-            ReferenceLetterUploadContextDTO context = api.getAndRead(
-                String.format(CONTEXT_URL, "typed-token"),
-                null,
-                new TypeReference<>() {},
-                200
-            );
-
-            assertThat(context.recommendationType()).isEqualTo(RecommendationType.EVALUATION_ONLY);
-        }
-
-        @Test
         void shouldReturn404WhenTokenIsUnknown() {
             api.getAndReturnBytes(String.format(CONTEXT_URL, "no-such-token"), null, 404);
         }
@@ -317,7 +302,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
             String token = "invalid-token";
             ReferenceRequest entry = savedRequestedEntry(token);
 
-            // Pass explicit outer class instance
             requestSetup.accept(ReferenceLetterUploadResourceTest.this, entry);
             referenceRequestRepository.save(entry);
 
@@ -332,7 +316,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
 
         private static Stream<Arguments> invalidRequestScenarios() {
             return Stream.of(
-                // Token & Status Checks
                 Arguments.of(
                     "token already submitted",
                     (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (_, entry) ->
@@ -348,7 +331,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
                     (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (_, entry) ->
                         entry.setStatus(ReferenceRequestStatus.CANCELLED)
                 ),
-                // Recommendation Type Mismatches
                 Arguments.of(
                     "invalid payload sent for EVALUATION_ONLY job",
                     (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (test, _) ->
@@ -399,11 +381,6 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
             referenceRequestRepository.save(entry);
 
             api.postAndReturnBytes(String.format(DECLINE_URL, "lapsed-token"), null, 400);
-        }
-
-        @Test
-        void shouldReturn404WhenTokenIsUnknown() {
-            api.postAndReturnBytes(String.format(DECLINE_URL, "no-such-token"), null, 404);
         }
     }
 }

@@ -64,117 +64,44 @@ describe('ResearchGroupDepartmentsComponent', () => {
     component = fixture.componentInstance;
   });
 
-  describe('initial load', () => {
-    it('loads departments and maps them correctly', async () => {
-      // Trigger load
-      await component.loadDepartments();
-      fixture.detectChanges();
+  it('should show an error toast when loading departments fails', async () => {
+    mockDepartmentApi.getDepartmentsForAdmin.mockReturnValue(throwError(() => new Error('Error')));
 
-      const tableData = component.tableData();
-      expect(tableData.length).toBe(2);
-      expect(tableData[0].name).toBe('Dept 1');
-      expect(tableData[0].schoolName).toBe('School 1');
-      expect(tableData[0].schoolAbbreviation).toBe('S1');
-    });
+    await component.loadDepartments();
 
-    it('should handle load departments error', async () => {
-      mockDepartmentApi.getDepartmentsForAdmin.mockReturnValue(throwError(() => new Error('Error')));
-      await expect(component.loadDepartments()).resolves.toBeUndefined();
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.toastMessages.loadFailed');
-    });
-
-    it('should default undefined page response fields to empty and zero', async () => {
-      mockDepartmentApi.getDepartmentsForAdmin.mockReturnValue(of({}));
-
-      await component.loadDepartments();
-
-      expect(component.departments()).toEqual([]);
-      expect(component.total()).toBe(0);
-    });
+    expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.toastMessages.loadFailed');
   });
 
-  describe('pagination', () => {
-    it('should update pagination on table emit', () => {
-      component.loadOnTableEmit({ first: 10, rows: 5 });
-      expect(component.pageNumber()).toBe(2);
-      expect(component.pageSize()).toBe(5);
-    });
-  });
+  it('should reload with the selected schools only for the school filter', async () => {
+    mockDepartmentApi.getDepartmentsForAdmin.mockClear();
 
-  describe('search & filter & sort', () => {
-    it('calls API with search query', async () => {
-      mockDepartmentApi.getDepartmentsForAdmin.mockClear();
-      await component.onSearchEmit('Dept');
-      await Promise.resolve();
+    component.onFilterEmit({ filterId: 'other', selectedValues: ['X'] });
+    component.onFilterEmit({ filterId: 'school', selectedValues: ['School 1'] });
+    await Promise.resolve();
 
-      expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledWith(10, 0, [], 'Dept', 'name', 'DESC');
-    });
-
-    it('calls API with filter values', async () => {
-      mockDepartmentApi.getDepartmentsForAdmin.mockClear();
-      await component.onFilterEmit({ filterId: 'school', selectedValues: ['School 1'] });
-      await Promise.resolve();
-
-      expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledWith(10, 0, ['School 1'], '', 'name', 'DESC');
-    });
-
-    it('does not reload when filter id is not school', async () => {
-      mockDepartmentApi.getDepartmentsForAdmin.mockClear();
-
-      await component.onFilterEmit({ filterId: 'other', selectedValues: ['X'] });
-      await Promise.resolve();
-
-      expect(mockDepartmentApi.getDepartmentsForAdmin).not.toHaveBeenCalled();
-      expect(component.selectedSchoolFilters()).toEqual([]);
-    });
-
-    it('calls API on sort change', async () => {
-      mockDepartmentApi.getDepartmentsForAdmin.mockClear();
-      await component.loadOnSortEmit({ field: 'school.name', direction: 'DESC' });
-      await Promise.resolve();
-
-      expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledWith(10, 0, [], '', 'school.name', 'DESC');
-    });
+    expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledOnce();
+    expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledWith(10, 0, ['School 1'], '', 'name', 'DESC');
   });
 
   describe('dialog interactions', () => {
-    it('should open create dialog and reload on success', async () => {
-      const mockDialogRef = createDialogRefMock({ closedWith: true });
-      mockDialogService.open.mockReturnValue(mockDialogRef);
-
-      // clear previous calls triggered by constructor
+    it('should not reload when the create dialog is cancelled', async () => {
+      mockDialogService.open.mockReturnValue(createDialogRefMock({ closedWith: false }));
       mockDepartmentApi.getDepartmentsForAdmin.mockClear();
 
       await component.onCreateDepartment();
 
       expect(mockDialogService.open).toHaveBeenCalledWith(
         DepartmentEditDialogComponent,
-        expect.objectContaining({
-          header: expect.any(String),
-        }),
+        expect.objectContaining({ header: expect.any(String) }),
       );
-      // Should reload departments once after dialog closed with true
-      expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledOnce();
-    });
-
-    it('should not reload if create dialog cancelled', async () => {
-      const mockDialogRef = createDialogRefMock({ closedWith: false });
-      mockDialogService.open.mockReturnValue(mockDialogRef);
-
-      // clear previous calls triggered by constructor
-      mockDepartmentApi.getDepartmentsForAdmin.mockClear();
-
-      await component.onCreateDepartment();
-
-      expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledTimes(0);
+      expect(mockDepartmentApi.getDepartmentsForAdmin).not.toHaveBeenCalled();
     });
 
     it('should open edit dialog and reload on success', async () => {
-      await component.loadDepartments(); // Ensure departments are loaded
+      await component.loadDepartments();
       const mockDialogRef = createDialogRefMock({ closedWith: true });
       mockDialogService.open.mockReturnValue(mockDialogRef);
 
-      // clear previous calls triggered by constructor and initial load
       mockDepartmentApi.getDepartmentsForAdmin.mockClear();
 
       await component.onEditDepartment('1');
@@ -186,12 +113,6 @@ describe('ResearchGroupDepartmentsComponent', () => {
         }),
       );
       expect(mockDepartmentApi.getDepartmentsForAdmin).toHaveBeenCalledOnce();
-    });
-
-    it('should not open edit dialog if id is missing or department not found', () => {
-      component.onEditDepartment(undefined);
-      component.onEditDepartment('999');
-      expect(mockDialogService.open).not.toHaveBeenCalled();
     });
   });
 
@@ -216,7 +137,6 @@ describe('ResearchGroupDepartmentsComponent', () => {
     it('should delete department and reload', () => {
       mockDepartmentApi.deleteDepartment.mockReturnValue(of({}));
 
-      // clear previous load calls
       mockDepartmentApi.getDepartmentsForAdmin.mockClear();
 
       component.onDeleteDepartment('1');

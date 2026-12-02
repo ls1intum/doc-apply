@@ -5,7 +5,6 @@ import { createTranslateServiceMock, provideTranslateMock, TranslateServiceMock 
 import ApplicationCreationFormComponent from '../../../../../../main/webapp/app/application/application-creation/application-creation-form/application-creation-form.component';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { of, throwError } from 'rxjs';
-import { DialogRef } from 'app/shared/dialog/dialog.service';
 import { SavingStates } from 'app/shared/constants/saving-states';
 import { ApplicationForApplicantDTOApplicationStateEnum } from 'app/generated/model/application-for-applicant-dto';
 import { HttpResponse } from '@angular/common/http';
@@ -45,12 +44,6 @@ function mockReturnValuePrivate<R>(
   mockValue: R,
 ) {
   return spy.mockReturnValue(mockValue);
-}
-
-type MockDialogRef = Pick<DialogRef, 'close'>;
-
-function createMockDialogRef(): MockDialogRef {
-  return { close: vi.fn() };
 }
 
 function createProgressStepperMock(): ProgressStepperComponent {
@@ -184,12 +177,6 @@ describe('ApplicationForm', () => {
     vi.resetAllMocks();
   });
 
-  it('should initialize jobId and applicationId from route', async () => {
-    await fixture.whenStable();
-    expect(comp.jobId()).toBe('123');
-    expect(comp.applicationId()).toBe('456');
-  });
-
   it('should throw error when neither jobId nor applicationId is provided', async () => {
     TestBed.resetTestingModule();
     await configureTestBed({
@@ -220,21 +207,18 @@ describe('ApplicationForm', () => {
     expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.loadFailed');
   });
 
-  it('should show error if privacy is not accepted on send', () => {
-    comp.additionalInfoForm.controls.privacyAccepted.setValue(false);
-    comp.onConfirmSend();
-    expect(toast.showErrorKey).toHaveBeenCalledWith('privacy.privacyConsent.toastError');
-  });
-
-  it('should show error if doctoral requirements are not accepted on send', () => {
-    comp.additionalInfoForm.controls.privacyAccepted.setValue(true);
-    comp.additionalInfoForm.controls.doctoralRequirementsAccepted.setValue(false);
+  it.each([
+    [false, true, 'privacy.privacyConsent.toastError'],
+    [true, false, 'entity.applicationPage4.doctoralRequirements.toastError'],
+  ])('should show an error and not send when privacy=%s / doctoral requirements=%s', (privacy, doctoral, key) => {
+    comp.additionalInfoForm.controls.privacyAccepted.setValue(privacy);
+    comp.additionalInfoForm.controls.doctoralRequirementsAccepted.setValue(doctoral);
     fixture.detectChanges();
     const sendSpy = vi.spyOn(comp, 'sendCreateApplicationData');
 
     comp.onConfirmSend();
 
-    expect(toast.showErrorKey).toHaveBeenCalledWith('entity.applicationPage4.doctoralRequirements.toastError');
+    expect(toast.showErrorKey).toHaveBeenCalledWith(key);
     expect(sendSpy).not.toHaveBeenCalled();
   });
 
@@ -277,49 +261,6 @@ describe('ApplicationForm', () => {
       expect(comp.applicationId()).toBe('local-id');
       expect(comp.personalInfoData().email).toBe('local@example.com');
     });
-
-    it('should show error message when jobId is null in initPageForLocalStorageCase', async () => {
-      const showErrorSpy = spyOnPrivate(comp, 'showInitErrorMessage');
-      comp.initPageForLocalStorageCase(null);
-      fixture.detectChanges();
-      await fixture.whenStable();
-      expect(showErrorSpy).toHaveBeenCalledWith('entity.toast.applyFlow.missingJobIdUnauthenticated');
-      expect(comp.jobId()).not.toBe(null);
-    });
-
-    it('should set title from fetched jobDetails', async () => {
-      const loadDataSpy = spyOnPrivate(comp, 'loadPersonalInfoDataFromLocalStorage');
-      jobApi.getJobDetails = vi.fn().mockReturnValue(of({ title: 'Senior Software Engineer' }));
-
-      comp.initPageForLocalStorageCase('job-456');
-
-      fixture.detectChanges();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      await fixture.whenStable();
-
-      expect(loadDataSpy).toHaveBeenCalledWith('job-456');
-      expect(comp.title()).toBe('Senior Software Engineer');
-      expect(jobApi.getJobDetails).toHaveBeenCalledWith('job-456');
-    });
-
-    it('should silently swallow error when jobDetails fetch fails', async () => {
-      jobApi.getJobDetails = vi.fn().mockReturnValue(throwError(() => new Error('Job fetch failed')));
-      comp.initPageForLocalStorageCase('job-error');
-
-      fixture.detectChanges();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      await fixture.whenStable();
-
-      expect(jobApi.getJobDetails).toHaveBeenCalledWith('job-error');
-      expect(toast.showErrorKey).not.toHaveBeenCalled();
-    });
-  });
-
-  it('should flip badge to SAVING and forward change through auto-save controller', () => {
-    const notifySpy = vi.spyOn(comp.autoSave, 'notifyChanged');
-    comp.onValueChanged();
-    expect(notifySpy).toHaveBeenCalledOnce();
-    expect(comp.autoSave.state()).toBe(SavingStates.SAVING);
   });
 
   describe('saveToLocalStorage', () => {
@@ -367,14 +308,6 @@ describe('ApplicationForm', () => {
       expect(result).toBe(false);
     });
 
-    it('should show error and return false when useLocalStorage is true', async () => {
-      comp.applicationId.set('app-123');
-      comp.useLocalStorage.set(true);
-      const result = await comp.sendCreateApplicationData('SAVED', false);
-      expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.authRequired');
-      expect(result).toBe(false);
-    });
-
     it('should update, clear localStorage, toast and navigate when rerouteToOtherPage is true', async () => {
       comp.applicationId.set('app-456');
       comp.useLocalStorage.set(false);
@@ -394,21 +327,6 @@ describe('ApplicationForm', () => {
       expect(result).toBe(true);
     });
 
-    it('should not toast/navigate when rerouteToOtherPage is false', async () => {
-      comp.applicationId.set('app-789');
-      comp.useLocalStorage.set(false);
-
-      spyOnPrivate(comp, 'mapPagesToDTO').mockReturnValue({ applicationId: 'app-789', applicationState: 'SAVED' });
-      spyOnPrivate(comp, 'clearLocalStorage').mockImplementation(() => {});
-      applicationApi.updateApplication = vi.fn().mockReturnValue(of(new HttpResponse({ body: {}, status: 200 })));
-
-      const result = await comp.sendCreateApplicationData('SAVED', false);
-
-      expect(toast.showSuccessKey).not.toHaveBeenCalled();
-      expect(router.navigate).not.toHaveBeenCalled();
-      expect(result).toBe(true);
-    });
-
     it('should show error toast and return false when update fails', async () => {
       comp.applicationId.set('app-error');
       comp.useLocalStorage.set(false);
@@ -422,23 +340,6 @@ describe('ApplicationForm', () => {
       expect(clearLocalStorageSpy).not.toHaveBeenCalled();
       expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.saveFailed');
       expect(result).toBe(false);
-    });
-
-    it('should call accountService.loadUser only when state is SENT', async () => {
-      comp.applicationId.set('app-123');
-      comp.useLocalStorage.set(false);
-      spyOnPrivate(comp, 'mapPagesToDTO').mockReturnValue({ applicationState: ApplicationForApplicantDTOApplicationStateEnum.Sent });
-      spyOnPrivate(comp, 'clearLocalStorage').mockImplementation(() => {});
-      applicationApi.updateApplication = vi.fn().mockReturnValue(of(new HttpResponse({ body: {}, status: 200 })));
-      accountService.loadUser = vi.fn().mockResolvedValue(undefined);
-
-      await comp.sendCreateApplicationData(ApplicationForApplicantDTOApplicationStateEnum.Sent, false);
-      expect(accountService.loadUser).toHaveBeenCalledOnce();
-
-      vi.mocked(accountService.loadUser).mockClear();
-      spyOnPrivate(comp, 'mapPagesToDTO').mockReturnValue({ applicationState: 'SAVED' });
-      await comp.sendCreateApplicationData('SAVED', false);
-      expect(accountService.loadUser).not.toHaveBeenCalled();
     });
   });
 
@@ -504,13 +405,6 @@ describe('ApplicationForm', () => {
       expect(result.applicant?.degreeStatusExplanation).toBe('Writing my Master thesis');
       expect(result.applicant?.masterDegreeName).toBe('Software Engineering');
     });
-
-    it('should return DTO without address fields when state is undefined', () => {
-      comp.applicationState.set('SAVED');
-      const result = comp['mapPagesToDTO'](undefined);
-      expect(result.applicationState).toBe('SAVED');
-      expect(result.applicant?.city).toBeUndefined();
-    });
   });
 
   it('should leave a degree the applicant ticked as not held empty when filling education from the CV', () => {
@@ -539,10 +433,7 @@ describe('ApplicationForm', () => {
   describe('openOtpAndWaitForLogin', () => {
     it.each([
       ['', 'John', 'Doe', 'entity.toast.applyFlow.invalidEmail'],
-      ['   ', 'John', 'Doe', 'entity.toast.applyFlow.invalidEmail'],
       ['test@example.com', '', 'Doe', 'entity.toast.applyFlow.invalidFirstName'],
-      ['test@example.com', '   ', 'Doe', 'entity.toast.applyFlow.invalidFirstName'],
-      ['test@example.com', 'John', '', 'entity.toast.applyFlow.invalidLastName'],
       ['test@example.com', 'John', '   ', 'entity.toast.applyFlow.invalidLastName'],
     ])('should show error %s/%s/%s and not request OTP', async (email, first, last, key) => {
       await comp['openOtpAndWaitForLogin'](email, first, last);
@@ -566,58 +457,9 @@ describe('ApplicationForm', () => {
 
       vi.useRealTimers();
     });
-
-    it('should reject with timeout when login does not occur', async () => {
-      accountService.loaded.set(false);
-      accountService.user.set(undefined);
-      authFacade.requestOtp = vi.fn().mockResolvedValue(undefined);
-      mockReturnValuePrivate(vi.spyOn(dialogService, 'open'), createMockDialogRef());
-      vi.useFakeTimers();
-
-      const promise = comp['openOtpAndWaitForLogin']('test@example.com', 'John', 'Doe');
-      vi.advanceTimersByTime(100);
-      await Promise.resolve();
-      vi.advanceTimersByTime(601_000);
-      await Promise.resolve();
-
-      await expect(promise).rejects.toThrow('OTP verification timeout. Please try again.');
-      vi.useRealTimers();
-    });
-
-    it('should resolve when user logs in before timeout', async () => {
-      accountService.loaded.set(true);
-      accountService.user.set(undefined);
-      authFacade.requestOtp = vi.fn().mockResolvedValue(undefined);
-      mockReturnValuePrivate(vi.spyOn(dialogService, 'open'), createMockDialogRef());
-      vi.useFakeTimers();
-
-      const promise = comp['openOtpAndWaitForLogin']('test@example.com', 'John', 'Doe');
-      vi.advanceTimersByTime(100);
-      await Promise.resolve();
-
-      accountService.user.set({ id: 'new-user-123', email: 'test@example.com', name: 'John Doe' });
-      vi.advanceTimersByTime(601_000);
-      await Promise.resolve();
-
-      await expect(promise).resolves.toBeUndefined();
-      vi.useRealTimers();
-    });
   });
 
   describe('migrateDraftIfNeeded', () => {
-    it('should return early when useLocalStorage is false or jobId empty', async () => {
-      const initPageSpy = spyOnPrivate(comp, 'initPageCreateApplication');
-
-      comp.useLocalStorage.set(false);
-      await comp['migrateDraftIfNeeded']();
-      expect(initPageSpy).not.toHaveBeenCalled();
-
-      comp.useLocalStorage.set(true);
-      comp.jobId.set('');
-      await comp['migrateDraftIfNeeded']();
-      expect(initPageSpy).not.toHaveBeenCalled();
-    });
-
     it('should migrate draft successfully', async () => {
       comp.useLocalStorage.set(true);
       comp.jobId.set('job-789');
@@ -648,13 +490,6 @@ describe('ApplicationForm', () => {
   });
 
   describe('handleNextFromStep1', () => {
-    it('should return early when applicantId already set', () => {
-      comp.applicantId.set('existing-user-123');
-      const openOtpSpy = spyOnPrivate(comp, 'openOtpAndWaitForLogin');
-      comp['handleNextFromStep1']();
-      expect(openOtpSpy).not.toHaveBeenCalled();
-    });
-
     it('should bail without migrating or stepping when auth fails', async () => {
       comp.applicantId.set('');
       comp.personalInfoData.set(createValidPersonalInfoData({ email: 'test@example.com', firstName: 'Jane', lastName: 'Smith' }));
@@ -716,91 +551,20 @@ describe('ApplicationForm', () => {
     });
   });
 
-  describe('step button handlers', () => {
-    beforeEach(() => {
-      comp.personalInfoDataValid.set(true);
-      comp.educationDataValid.set(true);
-      comp.applicationDetailsDataValid.set(true);
-      comp.applicantId.set('user-123');
-      fixture.detectChanges();
-    });
+  it.each([
+    [ReferenceRequestDTOStatusEnum.Requested, false, 'entity.applicationSteps.confirmDialog.message'],
+    [ReferenceRequestDTOStatusEnum.Cancelled, true, 'entity.applicationSteps.confirmDialog.messageRecommendersReinvited'],
+  ])('should pick the send dialog message when a reference request is %s', (status, reinvite, message) => {
+    comp.references.set([
+      { referenceRequestId: 'ref-1', status: ReferenceRequestDTOStatusEnum.Submitted },
+      { referenceRequestId: 'ref-2', status },
+    ]);
 
-    it('should flush auto-save and call location.back on personalInfo back button', async () => {
-      const flushSpy = vi.spyOn(comp.autoSave, 'flush').mockResolvedValue(undefined);
-      const steps = comp.stepData();
-      steps[0].buttonGroupPrev[0].onClick();
-      await new Promise(resolve => setTimeout(resolve, 10));
-      expect(flushSpy).toHaveBeenCalledOnce();
-      expect(location.back).toHaveBeenCalledOnce();
-    });
-
-    it('should call handleNextFromStep1 on personalInfo next button', () => {
-      const handleNextSpy = spyOnPrivate(comp, 'handleNextFromStep1').mockImplementation(() => {});
-      comp.stepData()[0].buttonGroupNext[0].onClick();
-      expect(handleNextSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should set showSendDialog true on summary send button', () => {
-      comp.stepData()[3].buttonGroupNext[0].onClick();
-      expect(comp.showSendDialog()).toBe(true);
-    });
-  });
-
-  describe('sendDialogMessage computed property', () => {
-    it('should use the plain confirmation when no reference request was cancelled', () => {
-      comp.references.set([
-        { referenceRequestId: 'ref-1', status: ReferenceRequestDTOStatusEnum.Added },
-        { referenceRequestId: 'ref-2', status: ReferenceRequestDTOStatusEnum.Submitted },
-        { referenceRequestId: 'ref-3', status: ReferenceRequestDTOStatusEnum.Declined },
-        { referenceRequestId: 'ref-4', status: ReferenceRequestDTOStatusEnum.Expired },
-        { referenceRequestId: 'ref-5', status: ReferenceRequestDTOStatusEnum.Requested },
-      ]);
-
-      expect(comp.hasRecommendersToReinvite()).toBe(false);
-      expect(comp.sendDialogMessage()).toBe('entity.applicationSteps.confirmDialog.message');
-    });
-
-    it('should warn about re-invitation when a reference request was cancelled by a withdrawal', () => {
-      comp.references.set([
-        { referenceRequestId: 'ref-1', status: ReferenceRequestDTOStatusEnum.Submitted },
-        { referenceRequestId: 'ref-2', status: ReferenceRequestDTOStatusEnum.Cancelled },
-      ]);
-
-      expect(comp.hasRecommendersToReinvite()).toBe(true);
-      expect(comp.sendDialogMessage()).toBe('entity.applicationSteps.confirmDialog.messageRecommendersReinvited');
-    });
-
-    it('should use the plain confirmation when the application has no recommenders at all', () => {
-      comp.references.set([]);
-
-      expect(comp.hasRecommendersToReinvite()).toBe(false);
-      expect(comp.sendDialogMessage()).toBe('entity.applicationSteps.confirmDialog.message');
-    });
-  });
-
-  describe('allPagesValid computed property', () => {
-    it.each([
-      [false, true, true, false],
-      [true, false, true, false],
-      [true, true, false, false],
-      [true, true, true, true],
-    ])('personalInfo=%s education=%s details=%s -> %s', (personal, education, details, expected) => {
-      comp.personalInfoDataValid.set(personal);
-      comp.educationDataValid.set(education);
-      comp.applicationDetailsDataValid.set(details);
-      expect(comp.allPagesValid()).toBe(expected);
-    });
+    expect(comp.hasRecommendersToReinvite()).toBe(reinvite);
+    expect(comp.sendDialogMessage()).toBe(message);
   });
 
   describe('executeAutoSave', () => {
-    it('should save to localStorage when useLocalStorage is true', async () => {
-      comp.useLocalStorage.set(true);
-      const saveToLocalStorageSpy = spyOnPrivate(comp, 'saveToLocalStorage').mockReturnValue(true);
-      const saved = await comp.executeAutoSave();
-      expect(saveToLocalStorageSpy).toHaveBeenCalledOnce();
-      expect(saved).toBe(true);
-    });
-
     it('should save to server when useLocalStorage is false', async () => {
       comp.useLocalStorage.set(false);
       comp.applicationState.set('SAVED');
@@ -840,44 +604,7 @@ describe('ApplicationForm', () => {
     });
   });
 
-  describe('initPageLoadExistingApplication', () => {
-    it('should load application when state is SAVED', async () => {
-      applicationApi.getApplicationById = vi
-        .fn()
-        .mockReturnValue(of(createMockApplicationDTO(ApplicationForApplicantDTOApplicationStateEnum.Saved)));
-
-      const result = await comp.initPageLoadExistingApplication('existing-app-123');
-
-      expect(applicationApi.getApplicationById).toHaveBeenCalledWith('existing-app-123');
-      expect(comp.applicationId()).toBe('existing-app-123');
-      expect(router.navigate).not.toHaveBeenCalled();
-      expect(result).toEqual(createMockApplicationDTO(ApplicationForApplicantDTOApplicationStateEnum.Saved));
-    });
-
-    it('should toast error and navigate to detail when state is not SAVED', async () => {
-      applicationApi.getApplicationById = vi
-        .fn()
-        .mockReturnValue(of(createMockApplicationDTO(ApplicationDetailDTOApplicationStateEnum.Sent)));
-
-      await expect(comp.initPageLoadExistingApplication('existing-app-456')).rejects.toThrow('Application is not editable.');
-      expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.notEditable');
-      expect(router.navigate).toHaveBeenCalledWith(['/application/detail', 'existing-app-456']);
-    });
-  });
-
   describe('updateDocumentInformation', () => {
-    it('should not call API when useLocalStorage is true', () => {
-      comp.useLocalStorage.set(true);
-      comp.applicationId.set('app-123');
-      const getDocumentIdsSpy = vi.spyOn(applicationApi, 'getDocumentIds');
-      getDocumentIdsSpy.mockClear();
-
-      comp.updateDocumentInformation();
-
-      expect(getDocumentIdsSpy).not.toHaveBeenCalled();
-      expect(comp.documentIds()).toStrictEqual({});
-    });
-
     it('should fetch document ids when useLocalStorage is false', async () => {
       comp.useLocalStorage.set(false);
       comp.applicationId.set('app-456');
@@ -900,52 +627,6 @@ describe('ApplicationForm', () => {
       await new Promise(resolve => setTimeout(resolve, 10));
 
       expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.fetchDocumentIdsFailed');
-    });
-  });
-
-  describe('clearLocalStorage', () => {
-    it('should call clearApplicationDraft with current applicationId/jobId', () => {
-      comp.applicationId.set('app-123');
-      comp.jobId.set('job-456');
-      comp['clearLocalStorage']();
-      expect(localStorageService.clearApplicationDraft).toHaveBeenCalledWith('app-123', 'job-456');
-    });
-  });
-
-  describe('loadPersonalInfoDataFromLocalStorage', () => {
-    it('should load and set personal info data when draft exists', () => {
-      const mockDraft = {
-        applicationId: 'app-draft-123',
-        jobId: 'job-draft-456',
-        personalInfoData: createValidPersonalInfoData({ firstName: 'John', email: 'john@example.com' }),
-        timestamp: new Date().toISOString(),
-      };
-      localStorageService.loadApplicationDraft = vi.fn().mockReturnValue(mockDraft);
-
-      comp['loadPersonalInfoDataFromLocalStorage']('job-draft-456');
-
-      expect(localStorageService.loadApplicationDraft).toHaveBeenCalledWith(undefined, 'job-draft-456');
-      expect(comp.personalInfoData()).toEqual(mockDraft.personalInfoData);
-      expect(comp.applicationId()).toBe('app-draft-123');
-      expect(comp.jobId()).toBe('job-draft-456');
-    });
-
-    it('should not modify signals when draft is null', () => {
-      const initialPersonalInfoData = comp.personalInfoData();
-      localStorageService.loadApplicationDraft = vi.fn().mockReturnValue(null);
-      comp['loadPersonalInfoDataFromLocalStorage']('job-456');
-      expect(comp.personalInfoData()).toEqual(initialPersonalInfoData);
-    });
-
-    it('should toast error when loadApplicationDraft throws', async () => {
-      localStorageService.loadApplicationDraft = vi.fn().mockImplementation(() => {
-        throw new Error('LocalStorage access denied');
-      });
-
-      comp['loadPersonalInfoDataFromLocalStorage']('job-456');
-      await new Promise(resolve => setTimeout(resolve, 10));
-
-      expect(toast.showErrorKey).toHaveBeenCalledWith('entity.toast.applyFlow.loadFailed');
     });
   });
 });

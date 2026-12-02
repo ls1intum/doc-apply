@@ -167,7 +167,6 @@ public class AiResource {
      * @param userLanguage        the language in which issue explanations should be returned
      * @return a ResponseEntity containing the persisted analysis result
      */
-
     @ProfessorOrEmployeeOrAdmin
     @PostMapping(value = "analyze-job-description", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<JobAnalysisDTO> analyzeJobDescriptionForCompliance(
@@ -175,7 +174,6 @@ public class AiResource {
         @RequestParam("lang") String descriptionLanguage,
         @RequestParam(defaultValue = "en") String userLanguage
     ) {
-        // Service skips LLM calls internally when AI is disabled, rule-based gender bias analysis and score computation remain enabled
         log.info("POST /api/ai/analyzeJobDescription - Compliance analysis request received (toLang={})", descriptionLanguage);
         try {
             return ResponseEntity.ok(aiService.analyzeCurrentJobDescription(jobForm, descriptionLanguage, userLanguage));

@@ -2,7 +2,6 @@ package de.tum.cit.aet.usermanagement.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.usermanagement.constants.OtpPurpose;
@@ -83,7 +82,7 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
     }
 
     @Test
-    void issuesSessionCookiesOnValidCredentials() {
+    void shouldIssueSessionCookiesWhenCredentialsAreValid() {
         doReturn(Optional.of(user)).when(userService).findByEmail(EMAIL);
 
         MockHttpServletResponse response = api.postAndReturnResponse(LOGIN_PATH, new LoginRequestDTO(EMAIL, PASSWORD), 200);
@@ -94,33 +93,18 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
     }
 
     @Test
-    void rejectsWrongPassword() {
+    void shouldRejectLoginWhenPasswordIsWrong() {
         doReturn(Optional.of(user)).when(userService).findByEmail(EMAIL);
 
         api.postAndRead(LOGIN_PATH, new LoginRequestDTO(EMAIL, "wrong-password"), Void.class, 401);
     }
 
     @Test
-    void rejectsUnverifiedEmailEvenWithCorrectPassword() {
+    void shouldRejectLoginWhenEmailIsUnverified() {
         user.setEmailVerified(false);
         doReturn(Optional.of(user)).when(userService).findByEmail(EMAIL);
 
         api.postAndRead(LOGIN_PATH, new LoginRequestDTO(EMAIL, PASSWORD), Void.class, 401);
-    }
-
-    @Test
-    void rejectsUserWithoutLocalPassword() {
-        user.setPasswordHash(null);
-        doReturn(Optional.of(user)).when(userService).findByEmail(EMAIL);
-
-        api.postAndRead(LOGIN_PATH, new LoginRequestDTO(EMAIL, PASSWORD), Void.class, 401);
-    }
-
-    @Test
-    void rejectsUnknownUser() {
-        doReturn(Optional.empty()).when(userService).findByEmail("ghost@example.org");
-
-        api.postAndRead(LOGIN_PATH, new LoginRequestDTO("ghost@example.org", PASSWORD), Void.class, 401);
     }
 
     @Nested

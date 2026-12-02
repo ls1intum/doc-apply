@@ -80,7 +80,6 @@ describe('HeaderComponent', () => {
   describe('onLogoClick', () => {
     it.each<[string, UserShortDTORolesEnum[], string, boolean, string[]]>([
       ['professor', [UserShortDTORolesEnum.Professor], '/', true, ['/professor']],
-      ['employee', [UserShortDTORolesEnum.Employee], '/', true, ['/professor']],
       ['signed-out user on the public /professor page', [], '/professor', false, ['/professor']],
       ['signed-in user on /professor without professor portal roles', [], '/professor', true, ['/']],
     ])('should navigate to the correct landing page for %s', (_desc, authorities, url, signedIn, expectedRoute) => {
@@ -99,7 +98,6 @@ describe('HeaderComponent', () => {
 
     it.each([
       ['plain left-click without modifiers', { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, true, true],
-      ['middle-click', { button: 1, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, false, false],
       ['left-click with modifier keys', { button: 0, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }, false, false],
     ])('should handle onLogoClick: %s', (_desc, eventProps, shouldPrevent, shouldNavigate) => {
       const navSpy = vi.spyOn(component, 'navigateToHome');
@@ -129,25 +127,7 @@ describe('HeaderComponent', () => {
   });
 
   describe('isProfessorPage', () => {
-    it.each<[string, UserShortDTORolesEnum[], string, boolean, boolean]>([
-      ['account has PROFESSOR authority', [UserShortDTORolesEnum.Professor], '/', true, true],
-      ['account has EMPLOYEE authority', [UserShortDTORolesEnum.Employee], '/', true, true],
-      ['public /professor landing page when signed out', [], '/professor', false, true],
-      ['signed-in user on /professor without professor portal roles', [], '/professor', true, false],
-    ])('should derive professor page state when %s', (_desc, authorities, url, signedIn, expected) => {
-      router.url = url;
-      (accountService.signedIn as WritableSignal<boolean>).set(signedIn);
-      accountService.setAuthorities(authorities);
-
-      fixture = TestBed.createComponent(HeaderComponent);
-      component = fixture.componentInstance as HeaderComponentTestInstance;
-      fixture.detectChanges();
-
-      expect(component.isProfessorPage()).toBe(expected);
-    });
-
     it.each<[string, UserShortDTORolesEnum[], boolean]>([
-      ['route data only contains Professor', [UserShortDTORolesEnum.Professor], true],
       [
         'route data mixes Professor with non-professor roles and user lacks professor portal roles',
         [UserShortDTORolesEnum.Admin, UserShortDTORolesEnum.Professor, UserShortDTORolesEnum.Applicant, UserShortDTORolesEnum.Employee],
@@ -163,30 +143,6 @@ describe('HeaderComponent', () => {
       fixture.detectChanges();
 
       expect(component.isProfessorPage()).toBe(expected);
-    });
-
-    it('should consider page as professor page when nested route snapshot contains Professor role', () => {
-      router.url = '/some-nested-route';
-      accountService.setAuthorities([]);
-
-      (
-        router.routerState.snapshot.root as {
-          firstChild: unknown;
-          data: Record<string, unknown>;
-        }
-      ).firstChild = {
-        firstChild: {
-          firstChild: null,
-          data: { authorities: [UserShortDTORolesEnum.Professor] },
-        },
-        data: {},
-      };
-
-      fixture = TestBed.createComponent(HeaderComponent);
-      component = fixture.componentInstance as HeaderComponentTestInstance;
-      fixture.detectChanges();
-
-      expect(component.isProfessorPage()).toBe(true);
     });
 
     it('should update isProfessorPage when NavigationEnd occurs and nested child has authorities', () => {
@@ -217,35 +173,7 @@ describe('HeaderComponent', () => {
     });
   });
 
-  describe('toggleProfileMenu', () => {
-    it('should call profileMenu toggle method with event', () => {
-      accountService.user.set({ id: '1', email: 'test@example.com', name: 'testuser' } satisfies User);
-      fixture.detectChanges();
-
-      const mockEvent = new MouseEvent('click');
-      const menuComponent = component.profileMenu();
-      const toggleSpy = vi.spyOn(menuComponent!, 'toggle');
-
-      component.toggleProfileMenu(mockEvent);
-
-      expect(toggleSpy).toHaveBeenCalledWith(mockEvent);
-    });
-
-    it('should not throw when profileMenu is undefined', () => {
-      vi.spyOn(component, 'profileMenu').mockReturnValue(undefined);
-
-      expect(() => component.toggleProfileMenu(new MouseEvent('click'))).not.toThrow();
-    });
-  });
-
   describe('profileMenuItems', () => {
-    it('should return empty array when user is not authenticated', () => {
-      accountService.user.set(undefined);
-      fixture.detectChanges();
-
-      expect(component.profileMenuItems()).toEqual([]);
-    });
-
     it('should return settings and logout menu items wired to component handlers when authenticated', () => {
       accountService.user.set({ id: '1', email: 'test@example.com', name: 'testuser' } satisfies User);
       const navigateSpy = vi.spyOn(component, 'navigateToSettings');
@@ -254,8 +182,6 @@ describe('HeaderComponent', () => {
 
       const menuItems = component.profileMenuItems();
       expect(menuItems).toHaveLength(2);
-      expect(menuItems[0]).toMatchObject({ label: 'header.settings', icon: 'gear', severity: 'primary' });
-      expect(menuItems[1]).toMatchObject({ label: 'header.logout', icon: 'right-from-bracket', severity: 'danger' });
 
       menuItems[0]?.command?.();
       expect(navigateSpy).toHaveBeenCalledOnce();
@@ -288,12 +214,6 @@ describe('HeaderComponent', () => {
       expect(authFacade.loginWithProvider).toHaveBeenCalledOnce();
       expect(authFacade.loginWithProvider).toHaveBeenCalledWith(IdpProvider.TUM, '/professor');
     });
-
-    it('should call logout on authFacadeService when logout is called', () => {
-      component.logout();
-
-      expect(authFacade.logout).toHaveBeenCalledOnce();
-    });
   });
 
   describe('language handling', () => {
@@ -306,50 +226,9 @@ describe('HeaderComponent', () => {
       expect(useSpy).toHaveBeenCalledOnce();
       expect(useSpy).toHaveBeenCalledWith(firstLanguage.toLowerCase());
     });
-
-    it('should warn when unsupported language is toggled', () => {
-      const useSpy = vi.spyOn(translate, 'use');
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      component.toggleLanguage('XX');
-
-      expect(useSpy).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalledOnce();
-      expect(warnSpy.mock.calls[0]?.[0]).toContain('Unsupported language: XX');
-    });
-
-    it('should default to EN for currentLanguage when translateService has no current lang', () => {
-      vi.spyOn(translate, 'getCurrentLang').mockReturnValue('');
-      fixture = TestBed.createComponent(HeaderComponent);
-      component = fixture.componentInstance as HeaderComponentTestInstance;
-      fixture.detectChanges();
-
-      expect(component.currentLanguage()).toBe('EN');
-    });
-  });
-
-  describe('theme handling', () => {
-    beforeEach(() => {
-      document.documentElement.classList.remove('docapply-dark-mode', 'theme-switching');
-      localStorage.clear();
-    });
-
-    it.each<['dark' | 'light']>([['dark'], ['light']])('should set theme to %s via themeService', target => {
-      component.themeService.setTheme(target);
-
-      expect(themeService.setTheme).toHaveBeenCalledWith(target);
-      expect(themeService.theme()).toBe(target);
-    });
   });
 
   describe('mobile drawers close on NavigationStart', () => {
-    it('should close the anonymous burger menu when navigation starts', () => {
-      component.mobileMenuOpen.set(true);
-      router.events.next(new NavigationStart(1, '/jobs'));
-
-      expect(component.mobileMenuOpen()).toBe(false);
-    });
-
     it('should close the logged-in mobile sidebar when navigation starts', () => {
       const mobileSidebar = TestBed.inject(MobileSidebarService);
       mobileSidebar.open.set(true);

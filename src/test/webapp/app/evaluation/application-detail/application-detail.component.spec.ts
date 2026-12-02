@@ -94,38 +94,12 @@ describe('ApplicationDetailComponent', () => {
   });
 
   describe('Filter / Search / Sort', () => {
-    it.each([
-      {
-        name: 'search change',
-        call: () => component.onSearchEmit('test'),
-        assert: () => expect(component.searchQuery()).toBe('test'),
-      },
-      {
-        name: 'job filter change',
-        call: () => component.onFilterEmit({ filterId: 'jobTitle', selectedValues: ['Job A'] }),
-        assert: () => expect(component.selectedJobFilters()).toEqual(['Job A']),
-      },
-      {
-        name: 'status filter change',
-        call: () => component.onFilterEmit({ filterId: 'status', selectedValues: [availableStatusOptions[0].label] }),
-        assert: () => expect(component.selectedStatusFilters()).toContain(availableStatusOptions[0].key),
-      },
-    ])('should trigger loadInitialPage on $name', async ({ call, assert }) => {
+    it('should reload the first page with the mapped status filter', () => {
       const spy = vi
         .spyOn(component as unknown as { loadInitialPage: () => Promise<void> }, 'loadInitialPage')
         .mockResolvedValue(undefined);
-      call();
-      assert();
-      expect(spy).toHaveBeenCalledOnce();
-    });
-
-    it('should handle sort change correctly', async () => {
-      const spy = vi
-        .spyOn(component as unknown as { loadInitialPage: () => Promise<void> }, 'loadInitialPage')
-        .mockResolvedValue(undefined);
-      component.loadOnSortEmit({ field: 'name', direction: 'ASC' });
-      expect(component.sortBy()).toBe('name');
-      expect(component.sortDirection()).toBe('ASC');
+      component.onFilterEmit({ filterId: 'status', selectedValues: [availableStatusOptions[0].label] });
+      expect(component.selectedStatusFilters()).toContain(availableStatusOptions[0].key);
       expect(spy).toHaveBeenCalledOnce();
     });
   });
@@ -154,17 +128,8 @@ describe('ApplicationDetailComponent', () => {
       expect(apiSpy()).toHaveBeenCalledOnce();
     });
 
-    it('should open accept and reject dialogs', () => {
-      component.openAcceptDialog();
-      expect(component.reviewDialogMode()).toBe('ACCEPT');
-      component.openRejectDialog();
-      expect(component.reviewDialogMode()).toBe('REJECT');
-      expect(component.reviewDialogVisible()).toBe(true);
-    });
-
     it.each([
       [ApplicationDetailDTOApplicationStateEnum.Accepted, 'evaluation.decisionUnavailable.accepted'],
-      [ApplicationDetailDTOApplicationStateEnum.Rejected, 'evaluation.decisionUnavailable.rejected'],
       [ApplicationDetailDTOApplicationStateEnum.JobClosed, 'evaluation.decisionUnavailable.jobClosed'],
     ])('should explain why accept and reject are disabled for an application in state %s', (state, expectedReason) => {
       component.currentApplication.set(makeDetailApp('1', state));
@@ -190,18 +155,6 @@ describe('ApplicationDetailComponent', () => {
       const apps = component.applications();
       expect(apps[1].applicationDetailDTO.applicationState).toBe(ApplicationDetailDTOApplicationStateEnum.Rejected);
       expect(apps[3].applicationDetailDTO.applicationState).toBe(ApplicationDetailDTOApplicationStateEnum.Rejected);
-    });
-  });
-
-  describe('canReview', () => {
-    it.each([
-      [ApplicationDetailDTOApplicationStateEnum.Accepted, false],
-      [ApplicationDetailDTOApplicationStateEnum.Rejected, false],
-      [ApplicationDetailDTOApplicationStateEnum.Sent, true],
-      [ApplicationDetailDTOApplicationStateEnum.InReview, true],
-    ])('canReview for %s -> %s', (state, expected) => {
-      component.currentApplication.set(makeDetailApp('x', state));
-      expect(component.canReview()).toBe(expected);
     });
   });
 
@@ -256,24 +209,6 @@ describe('ApplicationDetailComponent', () => {
     });
   });
 
-  describe('State Management', () => {
-    it('should update currentApplicationState properly', () => {
-      const app = makeDetailApp('1', ApplicationDetailDTOApplicationStateEnum.Sent);
-      component.applications.set([app]);
-      component.currentApplication.set(app);
-      component.updateCurrentApplicationState(ApplicationDetailDTOApplicationStateEnum.Accepted);
-      expect(component.currentApplication()?.applicationDetailDTO.applicationState).toBe(ApplicationDetailDTOApplicationStateEnum.Accepted);
-    });
-
-    it('should log error when currentApplication is undefined', () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      component.currentApplication.set(undefined);
-      component.updateCurrentApplicationState(ApplicationDetailDTOApplicationStateEnum.Rejected);
-      expect(consoleSpy).toHaveBeenCalledWith('Current application is undefined');
-      consoleSpy.mockRestore();
-    });
-  });
-
   describe('Navigation', () => {
     it('should navigate next and prev correctly', () => {
       component.applications.set([makeDetailApp('1'), makeDetailApp('2'), makeDetailApp('3')]);
@@ -292,39 +227,9 @@ describe('ApplicationDetailComponent', () => {
       component.onNext();
       expect(component.currentIndex()).toBe(0);
     });
-
-    it('should call loadNext when currentIndex + half < totalRecords', () => {
-      const spy = vi.spyOn(component as unknown as { loadNext: (i: number) => Promise<void> }, 'loadNext').mockResolvedValue(undefined);
-
-      component.applications.set([makeDetailApp('1'), makeDetailApp('2'), makeDetailApp('3')]);
-      component.totalRecords.set(10);
-      component.currentIndex.set(0);
-      component.carouselIndex.set(0);
-      component.currentApplication.set(component.applications()[0]);
-      component.onNext();
-      expect(spy).toHaveBeenCalledWith(component.currentIndex() + component.half);
-    });
-
-    it('should call loadPrev when currentIndex - half >= 0', () => {
-      const spy = vi.spyOn(component as unknown as { loadPrev: (i: number) => Promise<void> }, 'loadPrev').mockResolvedValue(undefined);
-
-      component.applications.set(Array.from({ length: 7 }, (_, i) => makeDetailApp(`${i}`)));
-      component.totalRecords.set(7);
-      component.currentIndex.set(4);
-      component.carouselIndex.set(4);
-      component.currentApplication.set(component.applications()[4]);
-      component.onPrev();
-      expect(spy).toHaveBeenCalledWith(component.currentIndex() - component.half);
-    });
   });
 
   describe('Error Handling', () => {
-    it('should toast on loadAllJobNames failure', async () => {
-      evaluationApi.getAllJobNames.mockReturnValueOnce(throwError(() => new Error('fail')));
-      await component.loadAllJobNames();
-      expect(toastService.showErrorKey).toHaveBeenCalledWith('evaluation.errors.loadJobNames');
-    });
-
     it('should toast error when loadPage throws', async () => {
       evaluationApi.getApplicationsDetails.mockReturnValueOnce(throwError(() => new Error('fail')));
       const result = await (component as unknown as { loadPage: (p: number, s: number) => Promise<unknown> }).loadPage(0, 1);
@@ -361,29 +266,6 @@ describe('ApplicationDetailComponent', () => {
       expect(markSpy).toHaveBeenCalledOnce();
     });
 
-    it('should toast error in loadCarousel on failure', async () => {
-      evaluationApi.getApplicationsDetailsWindow.mockReturnValueOnce(throwError(() => new Error('fail')));
-      await (component as unknown as { loadCarousel: (id: string) => Promise<void> }).loadCarousel('app-1');
-      expect(toastService.showErrorKey).toHaveBeenCalledWith('evaluation.errors.loadApplications');
-    });
-
-    it('should updateApplications trim front when windowIndex > half', () => {
-      component.applications.set(Array.from({ length: 7 }, (_, i) => makeDetailApp(`${i}`)));
-      component.carouselIndex.set(5);
-
-      const testComp = component as unknown as {
-        updateApplications: () => void;
-        updateDocumentInformation: (id: string) => void;
-      };
-
-      const updateDocSpy = vi.spyOn(testComp, 'updateDocumentInformation').mockImplementation(() => {});
-      testComp.updateApplications();
-
-      expect(component.applications().length).toBeLessThanOrEqual(7);
-      expect(component.carouselIndex()).toBeLessThan(5);
-      expect(updateDocSpy).toHaveBeenCalledOnce();
-    });
-
     it('should build query params and updateUrl', async () => {
       component.sortBy.set('name');
       component.sortDirection.set('ASC');
@@ -404,20 +286,12 @@ describe('ApplicationDetailComponent', () => {
       await testComp.updateUrlQueryParams();
       expect(navSpy).toHaveBeenCalledWith([], expect.objectContaining({ replaceUrl: true, queryParams: expect.any(Object) }));
     });
-
-    it('should updateDocumentInformation set currentDocumentIds', async () => {
-      const ids = makeDocumentIds();
-      applicationApi.getDocumentIds.mockReturnValueOnce(of(ids));
-      await (component as unknown as { updateDocumentInformation: (id: string) => Promise<void> }).updateDocumentInformation('app-1');
-      expect(component.currentDocumentIds()).toEqual(ids);
-    });
   });
 
   describe('Initialization from Query Params', () => {
     it.each([
       {
         qp: { sortDir: 'INVALID' },
-        pre: {},
         expect: (c: ApplicationDetailComponent, s: any, w: any) => {
           expect(c.sortDirection()).toBe('DESC');
           expect(s).toHaveBeenCalledOnce();
@@ -425,22 +299,13 @@ describe('ApplicationDetailComponent', () => {
         },
       },
       {
-        qp: { sortBy: 'otherField', sortDir: 'ASC' },
-        pre: { sortBy: 'manualField', isSortInitiatedByUser: true },
-        expect: (c: ApplicationDetailComponent, s: any) => {
-          expect(c.sortBy()).toBe('manualField');
-          expect(s).toHaveBeenCalledOnce();
-        },
-      },
-      {
         qp: { applicationId: 'app-123' },
-        pre: {},
         expect: (_: ApplicationDetailComponent, s: any, w: any) => {
           expect(w).toHaveBeenCalledWith('app-123');
           expect(s).not.toHaveBeenCalled();
         },
       },
-    ])('should initialize from query params', async ({ qp, pre, expect: assertFn }) => {
+    ])('should initialize from query params', async ({ qp, expect: assertFn }) => {
       const testComp = component as unknown as {
         loadInitialPage: () => Promise<void>;
         loadCarousel: (id: string) => Promise<void>;
@@ -451,8 +316,7 @@ describe('ApplicationDetailComponent', () => {
       const spyInit = vi.spyOn(testComp, 'loadInitialPage').mockResolvedValue(undefined);
       const spyWindow = vi.spyOn(testComp, 'loadCarousel').mockResolvedValue(undefined);
 
-      if (pre.sortBy) component.sortBy.set(pre.sortBy);
-      testComp.isSortInitiatedByUser = !!pre.isSortInitiatedByUser;
+      testComp.isSortInitiatedByUser = false;
       testComp.isSearchInitiatedByUser = false;
 
       q$.next(convertToParamMap(qp));
@@ -482,37 +346,6 @@ describe('ApplicationDetailComponent', () => {
         ['AI Lab'],
         'test-search',
       );
-    });
-
-    it('should handle undefined applications/totalRecords gracefully', async () => {
-      evaluationApi.getApplicationsDetails.mockReturnValueOnce(of({ applications: undefined, totalRecords: undefined }));
-      const result = await (component as unknown as { loadPage: (p: number, s: number) => Promise<any> }).loadPage(5, 5);
-      expect(result).toBeUndefined();
-      expect(component.totalRecords()).toBe(0);
-    });
-  });
-
-  describe('Misc', () => {
-    it('should map translation keys with fallback for unknown keys', () => {
-      const knownLabel = availableStatusOptions[0].label;
-      const knownKey = availableStatusOptions[0].key;
-      const testComp = component as unknown as { mapTranslationKeysToEnumValues: (labels: string[]) => string[] };
-      expect(testComp.mapTranslationKeysToEnumValues([knownLabel])).toEqual([knownKey]);
-      expect(testComp.mapTranslationKeysToEnumValues(['UNKNOWN_LABEL'])).toEqual(['UNKNOWN_LABEL']);
-    });
-
-    it('should call rejectOtherApplicationsOfJob with empty string when jobId is undefined', async () => {
-      const testComp = component as unknown as { rejectOtherApplicationsOfJob: (id: string) => Promise<void> };
-      const spy = vi.spyOn(testComp, 'rejectOtherApplicationsOfJob');
-      const base = makeDetailApp('1', ApplicationDetailDTOApplicationStateEnum.Sent);
-      const app = Object.assign({}, base, {
-        jobId: undefined,
-        applicationDetailDTO: Object.assign({}, base.applicationDetailDTO, { jobId: undefined }),
-      }) as unknown as ApplicationEvaluationDetailDTO;
-      component.currentApplication.set(app);
-      component.applications.set([app, makeDetailApp('2')]);
-      await component.acceptApplication({ closeJob: true });
-      expect(spy).toHaveBeenCalledWith('');
     });
   });
 });

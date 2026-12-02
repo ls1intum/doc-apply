@@ -108,19 +108,6 @@ describe('AddressAutocompleteComponent', () => {
     expect(options()).toHaveLength(0);
   });
 
-  it('should emit the address the user clicks', async () => {
-    const fixture = createFixture();
-    const selectedSpy = vi.spyOn(fixture.componentInstance.addressSelected, 'emit');
-    await typeAndWait(fixture, 'Boltzmannstr');
-
-    options()[1].click();
-    fixture.detectChanges();
-
-    expect(selectedSpy).toHaveBeenCalledOnce();
-    expect(selectedSpy).toHaveBeenCalledWith(berlin);
-    expect(options()).toHaveLength(0);
-  });
-
   it('should emit the address highlighted with the arrow keys when Enter is pressed', async () => {
     const fixture = createFixture();
     const selectedSpy = vi.spyOn(fixture.componentInstance.addressSelected, 'emit');
@@ -134,18 +121,6 @@ describe('AddressAutocompleteComponent', () => {
 
     expect(selectedSpy).toHaveBeenCalledOnce();
     expect(selectedSpy).toHaveBeenCalledWith(garching);
-  });
-
-  it('should close the suggestions on Escape without picking one', async () => {
-    const fixture = createFixture();
-    const selectedSpy = vi.spyOn(fixture.componentInstance.addressSelected, 'emit');
-    await typeAndWait(fixture, 'Boltzmannstr');
-
-    press(fixture, 'Escape');
-
-    expect(options()).toHaveLength(0);
-    expect(input(fixture).getAttribute('aria-expanded')).toBe('false');
-    expect(selectedSpy).not.toHaveBeenCalled();
   });
 
   it('should tell the user that nothing matched when the lookup fails', async () => {

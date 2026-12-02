@@ -1,7 +1,7 @@
 import { ComplianceIssue, ComplianceIssueActionEnum } from 'app/generated/model/compliance-issue';
 
 /** Returns the end of the sentence containing a compliance snippet. */
-export function findSentenceEnd(text: string, snippetEnd: number): number {
+function findSentenceEnd(text: string, snippetEnd: number): number {
   if (/[.!?]["'’”\])}]*$/.test(text.slice(0, snippetEnd))) return snippetEnd;
   const match = /[.!?](?=\s|$)/.exec(text.slice(snippetEnd));
   return match ? snippetEnd + match.index + 1 : snippetEnd;

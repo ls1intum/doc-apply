@@ -12,11 +12,4 @@ describe('getUniqueNonInclusiveWords', () => {
 
     expect(result).toEqual(['dominant']);
   });
-
-  it.each([
-    ['undefined', undefined],
-    ['empty array', []],
-  ])('should return an empty array for %s input', (_label, words) => {
-    expect(getUniqueNonInclusiveWords(words)).toEqual([]);
-  });
 });

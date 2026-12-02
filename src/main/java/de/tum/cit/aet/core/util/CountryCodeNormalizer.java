@@ -8,8 +8,8 @@ import java.util.Map;
  * Normalizes free-form country / nationality strings produced by the LLM
  * to lowercase ISO 3166-1 alpha-2 codes.
  *
- * <p>Returns {@code null} when the input cannot be confidently matched.
- * The frontend then leaves the corresponding dropdown empty.
+ * Returns {@code null} when the input cannot be confidently matched.
+ * The client then leaves the corresponding dropdown empty.
  */
 public final class CountryCodeNormalizer {
 
@@ -34,6 +34,12 @@ public final class CountryCodeNormalizer {
         return LOOKUP.get(key);
     }
 
+    /**
+     * Builds the lookup from ISO codes and English and German country names, plus common aliases the JDK
+     * display names do not cover.
+     *
+     * @return the map from lowercase input to lowercase alpha-2 code
+     */
     private static Map<String, String> buildLookup() {
         Map<String, String> map = new HashMap<>();
         for (String alpha2 : Locale.getISOCountries()) {
@@ -44,7 +50,6 @@ public final class CountryCodeNormalizer {
             putIfPresent(map, locale.getDisplayCountry(Locale.ENGLISH).toLowerCase(Locale.ROOT), code);
             putIfPresent(map, locale.getDisplayCountry(Locale.GERMAN).toLowerCase(Locale.ROOT), code);
         }
-        // Common aliases not covered by JDK display names
         map.put("uk", "gb");
         map.put("great britain", "gb");
         map.put("united states of america", "us");

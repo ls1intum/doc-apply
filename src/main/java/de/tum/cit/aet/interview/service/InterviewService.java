@@ -71,10 +71,6 @@ public class InterviewService {
     private final ApplicationService applicationService;
     private static final ZoneId CET_TIMEZONE = ZoneId.of("Europe/Berlin");
 
-    /*--------------------------------------------------------------
-     Interview Process Overview and Management
-    --------------------------------------------------------------*/
-
     /**
      * Get overview of all interview processes with statistics per job.
      * Returns a list of jobs that have an active interview process with counts of
@@ -84,20 +80,19 @@ public class InterviewService {
      *
      * @return list of interview overview DTOs with statistics
      */
-
     public List<InterviewOverviewDTO> getInterviewOverview() {
-        // 1. Get the Research Group ID of the current user (Professor or Employee)
+        // 1) Get the Research Group ID of the current user (Professor or Employee)
         UUID researchGroupId = currentUserService.getResearchGroupIdIfMember();
 
-        // 2. Load all interview processes for this research group
+        // 2) Load all interview processes for this research group
         List<InterviewProcess> interviewProcesses = new ArrayList<>(interviewProcessRepository.findAllByResearchGroupId(researchGroupId));
 
-        // 3. If no interview processes exist, return an empty list
+        // 3) If no interview processes exist, return an empty list
         if (interviewProcesses.isEmpty()) {
             return Collections.emptyList();
         }
 
-        // Sort: active jobs first, then by createdAt DESC
+        // 4) Sort active jobs first, then the newest jobs first
         interviewProcesses.sort(
             Comparator.<InterviewProcess, Integer>comparing(ip -> {
                 Job job = ip.getJob();
@@ -112,7 +107,7 @@ public class InterviewService {
             )
         );
 
-        // 4. Fetch aggregated state counts via JPQL (counts COMPLETED/SCHEDULED/INVITED/UNCONTACTED per process)
+        // 5) Fetch the aggregated state counts (COMPLETED/SCHEDULED/INVITED/UNCONTACTED) and unbooked future slots per process
         List<UUID> processIds = interviewProcesses.stream().map(InterviewProcess::getId).toList();
         Instant now = Instant.now();
         Map<UUID, IntervieweeStateCounts> countsPerProcess = intervieweeRepository
@@ -120,13 +115,12 @@ public class InterviewService {
             .stream()
             .collect(Collectors.toMap(IntervieweeStateCounts::processId, c -> c));
 
-        // Fetch unbooked future slots per process
         List<Object[]> slotCountsRaw = interviewSlotRepository.countUnbookedFutureSlotsPerProcess(processIds, now);
         Map<UUID, Long> slotsPerProcess = slotCountsRaw
             .stream()
             .collect(Collectors.toMap(result -> (UUID) result[0], result -> (Long) result[1]));
 
-        // 5. Transform each interview process into a DTO with statistical data
+        // 6) Transform each interview process into a DTO with statistical data
         return interviewProcesses
             .stream()
             .map(interviewProcess -> {
@@ -134,19 +128,15 @@ public class InterviewService {
                 UUID jobId = job.getJobId();
                 UUID processId = interviewProcess.getId();
 
-                // Get the pre-aggregated state counts (or zeros if no interviewees exist)
                 IntervieweeStateCounts counts = countsPerProcess.getOrDefault(
                     processId,
                     new IntervieweeStateCounts(processId, 0L, 0L, 0L, 0L)
                 );
 
-                // Get total unbooked future slots
                 long totalSlots = slotsPerProcess.getOrDefault(processId, 0L);
 
-                // Total interviews = SCHEDULED + COMPLETED
                 long totalInterviews = counts.completedCount() + counts.scheduledCount();
 
-                // Create the DTO with all statistical data for the UI
                 return new InterviewOverviewDTO(
                     jobId,
                     interviewProcess.getId(),
@@ -174,19 +164,18 @@ public class InterviewService {
      * @return list of {@link UpcomingInterviewDTO} for the dashboard
      */
     public List<UpcomingInterviewDTO> getUpcomingInterviews() {
-        // 1. Get current Research Group ID
+        // 1) Get current Research Group ID
         UUID researchGroupId = currentUserService.getResearchGroupIdIfMember();
 
-        // 2. Fetch upcoming slots (pagination max 5)
+        // 2) Fetch upcoming slots (pagination max 5)
         Pageable limit = PageRequest.of(0, 5);
         Page<InterviewSlot> slots = interviewSlotRepository.findUpcomingBookedSlotsForResearchGroup(researchGroupId, Instant.now(), limit);
 
-        // 3. Map to DTO
+        // 3) Map to DTO
         return slots
             .stream()
             .map(slot -> {
                 Interviewee interviewee = slot.getInterviewee();
-                // safe check
                 if (interviewee == null) {
                     return null;
                 }
@@ -218,17 +207,16 @@ public class InterviewService {
      * @throws EntityNotFoundException if the process is not found
      */
     public InterviewOverviewDTO getInterviewProcessDetails(UUID processId) {
-        // 1. Load the interview process
+        // 1) Load the interview process
         InterviewProcess interviewProcess = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> new EntityNotFoundException("InterviewProcess " + processId + " not found"));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = interviewProcess.getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Fetch aggregated state counts via JPQL
+        // 3) Fetch aggregated state counts via JPQL
         Instant now = Instant.now();
         IntervieweeStateCounts counts = intervieweeRepository
             .countStatesByProcessIds(List.of(processId), now)
@@ -236,7 +224,7 @@ public class InterviewService {
             .findFirst()
             .orElse(new IntervieweeStateCounts(processId, 0L, 0L, 0L, 0L));
 
-        // 4. Calculate stats
+        // 4) Calculate stats
         long totalInterviews = counts.completedCount() + counts.scheduledCount();
         long totalSlots = interviewSlotRepository.countUnbookedFutureSlotsByInterviewProcessId(processId, now);
 
@@ -264,7 +252,6 @@ public class InterviewService {
      * @param jobId the ID of the job for which to create the interview process
      * @return the created InterviewProcessDTO, or null if one already exists
      */
-
     public InterviewProcessDTO createInterviewProcessForJob(UUID jobId) {
         Optional<InterviewProcess> existing = interviewProcessRepository.findByJobJobId(jobId);
 
@@ -272,10 +259,8 @@ public class InterviewService {
             return mapToDTO(existing.get());
         }
 
-        // Load the job
         Job job = jobRepository.findById(jobId).orElseThrow(() -> EntityNotFoundException.forId("Job", jobId));
 
-        // Create new process
         InterviewProcess interviewProcess = new InterviewProcess();
         interviewProcess.setJob(job);
 
@@ -299,10 +284,6 @@ public class InterviewService {
         );
     }
 
-    /*--------------------------------------------------------------
-     Interview Slot and Interviewee Management
-    --------------------------------------------------------------*/
-
     /**
      * Creates and persists new interview slots for a given interview process.
      *
@@ -314,32 +295,31 @@ public class InterviewService {
      * @throws TimeConflictException   if any time conflicts are detected
      */
     public List<InterviewSlotDTO> createSlots(UUID processId, CreateSlotsDTO dto) {
-        // 1. Load interview process
+        // 1) Load interview process
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> new EntityNotFoundException("InterviewProcess" + processId + "not found"));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = process.getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Security: Check if Job is CLOSED
+        // 3) Security: Check if Job is CLOSED
         checkJobNotClosed(job);
 
         User professor = job.getSupervisingProfessor();
 
-        // 4. Convert DTOs to entities
+        // 4) Convert DTOs to entities
         List<InterviewSlot> newSlots = dto
             .slots()
             .stream()
             .map(slotInput -> createSlotFromInput(process, slotInput))
             .toList();
 
-        // 5. Validate no time conflicts (pass professor to avoid lazy loading)
+        // 5) Validate no time conflicts (pass professor to avoid lazy loading)
         validateNoTimeConflicts(newSlots, professor, processId);
 
-        // 6. Save all slots
+        // 6) Save all slots
         List<InterviewSlot> savedSlots = interviewSlotRepository.saveAll(newSlots);
 
         return savedSlots.stream().map(InterviewSlotDTO::fromEntity).toList();
@@ -348,7 +328,7 @@ public class InterviewService {
     /**
      * Converts a single {@link CreateSlotsDTO.SlotInput} entry into an
      * {@link InterviewSlot} entity.
-     * <p>
+     *
      * Combines the provided date and time values into {@link Instant}s using the
      * Munich time zone.
      *
@@ -360,7 +340,6 @@ public class InterviewService {
         InterviewSlot slot = new InterviewSlot();
         slot.setInterviewProcess(process);
 
-        // Convert LocalDate + LocalTime to Instant with Munich timezone
         ZonedDateTime startZdt = ZonedDateTime.of(input.date(), input.startTime(), CET_TIMEZONE);
         slot.setStartDateTime(startZdt.toInstant());
 
@@ -385,26 +364,24 @@ public class InterviewService {
      * @throws BadRequestException     if the slot is booked
      */
     public void deleteSlot(UUID slotId) {
-        // 1. Load the slot
+        // 1) Load the slot
         InterviewSlot slot = interviewSlotRepository
             .findByIdWithJob(slotId)
             .orElseThrow(() -> new EntityNotFoundException("Slot " + slotId + " not found"));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = slot.getInterviewProcess().getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Security: Check if Job is CLOSED
+        // 3) Security: Check if Job is CLOSED
         checkJobNotClosed(job);
 
-        // 4. Cannot delete booked slots
-        // TODO: Implement deletion of booked slots with unassignment of applicant
+        // 4) Cannot delete booked slots
         if (slot.getIsBooked()) {
             throw new BadRequestException("Cannot delete booked slot.");
         }
 
-        // 5. Delete the slot
+        // 5) Delete the slot
         interviewSlotRepository.delete(slot);
     }
 
@@ -420,26 +397,25 @@ public class InterviewService {
      * @throws AccessDeniedException   if the user is not authorized
      */
     public InterviewSlotDTO updateSlotLocation(UUID slotId, UpdateSlotLocationDTO dto) {
-        // 1. Load the slot
+        // 1) Load the slot
         InterviewSlot slot = interviewSlotRepository
             .findByIdWithJobAndInterviewee(slotId)
             .orElseThrow(() -> new EntityNotFoundException("Slot " + slotId + " not found"));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = slot.getInterviewProcess().getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Update location
+        // 3) Update location
         slot.setLocation(dto.location());
         interviewSlotRepository.save(slot);
 
-        // 4. If booked, notify the applicant about the location change
+        // 4) If booked, notify the applicant about the location change
         if (slot.getIsBooked() && slot.getInterviewee() != null) {
             sendLocationChangedEmail(slot, slot.getInterviewee(), job);
         }
 
-        // 5. Return updated DTO
+        // 5) Return updated DTO
         return InterviewSlotDTO.fromEntity(slot);
     }
 
@@ -473,7 +449,7 @@ public class InterviewService {
      * @throws TimeConflictException if a time conflict is detected
      */
     private void validateNoTimeConflicts(List<InterviewSlot> newSlots, User professor, UUID processId) {
-        // 1. Check for internal conflicts within the new batch
+        // 1) Check for internal conflicts within the new batch
         for (int i = 0; i < newSlots.size(); i++) {
             for (int j = i + 1; j < newSlots.size(); j++) {
                 InterviewSlot s1 = newSlots.get(i);
@@ -493,8 +469,7 @@ public class InterviewService {
             }
         }
 
-        // 2. Check for conflicts with existing slots in the database
-        // Same process: any overlap blocks; Other processes: only BOOKED slots block
+        // 2) Check for conflicts with existing slots in the database
         for (InterviewSlot newSlot : newSlots) {
             boolean hasConflict = interviewSlotRepository.hasConflictingSlots(
                 professor,
@@ -504,7 +479,6 @@ public class InterviewService {
             );
 
             if (hasConflict) {
-                // Fetch conflicting InterviewSlot entity to provide details
                 InterviewSlot conflictingSlot = interviewSlotRepository
                     .findFirstConflictingSlot(professor, newSlot.getStartDateTime(), newSlot.getEndDateTime())
                     .orElseThrow();
@@ -552,20 +526,19 @@ public class InterviewService {
         Instant beforeDateTime,
         PageDTO pageDTO
     ) {
-        // 1. Load Interview Process
+        // 1) Load Interview Process
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> new EntityNotFoundException("InterviewProcess " + processId + " not found"));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = process.getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Convert PageDTO to Pageable
+        // 3) Convert PageDTO to Pageable
         Pageable pageable = PageRequest.of(pageDTO.pageNumber(), pageDTO.pageSize());
 
-        // 4. Calculate month boundaries if year and month are provided
+        // 4) Calculate month boundaries if year and month are provided
         Instant monthStart = null;
         Instant monthEnd = null;
         if (year != null && month != null) {
@@ -574,7 +547,7 @@ public class InterviewService {
             monthEnd = start.plusMonths(1).toInstant();
         }
 
-        // 5. Query slots with optional parameters
+        // 5) Query slots with optional parameters
         Page<InterviewSlot> slotsPage = interviewSlotRepository.findSlotsWithFilters(
             processId,
             afterDateTime,
@@ -584,7 +557,7 @@ public class InterviewService {
             pageable
         );
 
-        // 6. Convert to DTOs (using rich mapping logic)
+        // 6) Convert to DTOs (using rich mapping logic)
         List<InterviewSlotDTO> slotDTOs = slotsPage
             .getContent()
             .stream()
@@ -617,30 +590,25 @@ public class InterviewService {
      * @throws AccessDeniedException   if the user is not authorized
      */
     public ConflictDataDTO getConflictDataForDate(UUID processId, LocalDate date) {
-        // 1. Load interview process
+        // 1) Load interview process
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> EntityNotFoundException.forId("InterviewProcess", processId));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         verifyResearchGroupAccess(process.getJob());
 
-        // 3. Calculate day boundaries in CET timezone
+        // 3) Calculate day boundaries in CET timezone
         UUID professorId = process.getJob().getSupervisingProfessor().getUserId();
         Instant dayStart = date.atStartOfDay(CET_TIMEZONE).toInstant();
         Instant dayEnd = date.plusDays(1).atStartOfDay(CET_TIMEZONE).toInstant();
 
-        // 4. Fetch all relevant slots for conflict detection
+        // 4) Fetch all relevant slots for conflict detection
         List<InterviewSlot> slots = interviewSlotRepository.findConflictDataByDate(processId, professorId, dayStart, dayEnd);
 
-        // 5. Return DTO for client-side filtering
+        // 5) Return DTO for client-side filtering
         return new ConflictDataDTO(processId, slots.stream().map(ConflictDataDTO.ExistingSlotDTO::fromEntity).toList());
     }
-
-    /*--------------------------------------------------------------
-     Interviewee Management
-    --------------------------------------------------------------*/
 
     /**
      * Adds applicants to an interview process by creating Interviewee entities.
@@ -661,28 +629,25 @@ public class InterviewService {
      */
     @Transactional
     public List<IntervieweeDTO> addApplicantsToInterview(UUID processId, AddIntervieweesDTO dto) {
-        // 1. Load interview process
+        // 1) Load interview process
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interview process", processId));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = process.getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Security: Check if Job is CLOSED
+        // 3) Security: Check if Job is CLOSED
         checkJobNotClosed(job);
 
-        // 4. Load all applications
+        // 4) Load all applications
         List<Application> applications = applicationRepository.findAllById(dto.applicationIds());
 
-        // 5. Create Interviewees (skip if already exists)
+        // 5) Create interviewees for applications not yet in the process, and move every application to INTERVIEW
         List<Interviewee> createdInterviewees = new ArrayList<>();
         for (Application application : applications) {
-            // Check if already exists
             if (!intervieweeRepository.existsByApplicationAndInterviewProcess(application, process)) {
-                // Create new Interviewee
                 Interviewee interviewee = new Interviewee();
                 interviewee.setInterviewProcess(process);
                 interviewee.setApplication(application);
@@ -691,17 +656,16 @@ public class InterviewService {
                 createdInterviewees.add(interviewee);
             }
 
-            // Always update application status to INTERVIEW
             if (application.getState() != ApplicationState.INTERVIEW) {
                 application.setState(ApplicationState.INTERVIEW);
             }
         }
 
-        // 6. Save all applications and interviewees
+        // 6) Save all applications and interviewees
         applicationRepository.saveAll(applications);
         List<Interviewee> savedInterviewees = intervieweeRepository.saveAll(createdInterviewees);
 
-        // 7. Return DTOs
+        // 7) Return DTOs
         return savedInterviewees.stream().map(this::mapIntervieweeToDTO).toList();
     }
 
@@ -715,17 +679,16 @@ public class InterviewService {
      * @throws AccessDeniedException   if the user is not authorized
      */
     public List<IntervieweeDTO> getIntervieweesByProcessId(UUID processId) {
-        // 1. Load interview process
+        // 1) Load interview process
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interview process", processId));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = process.getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Load and return interviewees with details
+        // 3) Load and return interviewees with details
         List<Interviewee> interviewees = intervieweeRepository.findByInterviewProcessIdWithDetails(processId);
 
         return interviewees.stream().map(this::mapIntervieweeToDTO).toList();
@@ -743,40 +706,38 @@ public class InterviewService {
      */
     @Transactional
     public void cancelInterview(UUID processId, UUID slotId, CancelInterviewDTO cancelParams) {
-        // 1. Load the slot with job for security check
+        // 1) Load the slot with job for security check
         InterviewSlot slot = interviewSlotRepository
             .findByIdWithJob(slotId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interview slot", slotId));
 
-        // 2. Validate process ID
+        // 2) Validate process ID
         if (!slot.getInterviewProcess().getId().equals(processId)) {
             throw new BadRequestException("Slot does not belong to the specified interview process");
         }
 
-        // 3. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 3) Security: Verify current user has research group access (Professor or Employee)
         Job job = slot.getInterviewProcess().getJob();
         verifyResearchGroupAccess(job);
         checkJobNotClosed(job);
 
-        // 4. Validate slot is booked
+        // 4) Validate slot is booked
         if (!slot.getIsBooked() || slot.getInterviewee() == null) {
             throw new BadRequestException("Cannot cancel an unbooked slot");
         }
 
         Interviewee interviewee = slot.getInterviewee();
 
-        // 5. Unlink applicant and slot
+        // 5) Unlink applicant and slot
         slot.setIsBooked(false);
         slot.setInterviewee(null);
         interviewee.getSlots().remove(slot);
 
-        // 6. Send appropriate email (must be done before saving to ensure state is
-        // consistent)
+        // 6) Send the cancellation email and, when requested, the self-scheduling re-invitation; this happens
+        //    before saving to keep the state consistent
         sendInterviewCancellationEmail(slot, interviewee, job, cancelParams.sendReinvite());
 
         if (Boolean.TRUE.equals(cancelParams.sendReinvite())) {
-            // we send the self-scheduling invitation directly
             try {
                 interviewee.getApplication().setJob(job);
                 sendSelfSchedulingEmail(interviewee, job);
@@ -790,7 +751,7 @@ public class InterviewService {
             }
         }
 
-        // 7. Save or delete slot
+        // 7) Save or delete slot
         intervieweeRepository.save(interviewee);
 
         if (Boolean.TRUE.equals(cancelParams.deleteSlot())) {
@@ -810,7 +771,6 @@ public class InterviewService {
         EmailType type = isReschedule ? EmailType.INTERVIEW_RESCHEDULE_REQUESTED : EmailType.INTERVIEW_CANCELLED;
         Object emailContent = isReschedule ? interviewee : slot;
 
-        // Email to Applicant (with ICS cancellation)
         Email email = Email.builder()
             .to(applicant)
             .emailType(type)
@@ -837,25 +797,24 @@ public class InterviewService {
      */
     @Transactional
     public InterviewSlotDTO assignSlotToInterviewee(UUID slotId, UUID applicationId) {
-        // 1. Load the slot with job for security check
+        // 1) Load the slot with job for security check
         InterviewSlot slot = interviewSlotRepository
             .findByIdWithJob(slotId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interview slot", slotId));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = slot.getInterviewProcess().getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Security: Check if Job is CLOSED
+        // 3) Security: Check if Job is CLOSED
         checkJobNotClosed(job);
 
-        // 4. Check if slot is already booked
+        // 4) Check if slot is already booked
         if (slot.getIsBooked()) {
             throw new ResourceAlreadyExistsException("Interview slot is already booked");
         }
 
-        // 5. Find the interviewee by application ID within this interview process
+        // 5) Find the interviewee by application ID within this interview process
         UUID processId = slot.getInterviewProcess().getId();
         Interviewee interviewee = intervieweeRepository
             .findByApplicationApplicationIdAndInterviewProcessId(applicationId, processId)
@@ -863,17 +822,17 @@ public class InterviewService {
                 new EntityNotFoundException("Applicant not found in this interview process. Please add the applicant first.")
             );
 
-        // 6. Interviewee must not already have a slot
+        // 6) Interviewee must not already have a slot
         if (interviewee.hasSlot()) {
             throw new BadRequestException("Applicant already has a scheduled interview slot.");
         }
 
-        // 7. Establish bidirectional relationship
+        // 7) Establish bidirectional relationship
         slot.setInterviewee(interviewee);
         slot.setIsBooked(true);
         interviewee.getSlots().add(slot);
 
-        // 8. Auto-delete overlapping unbooked slots from other processes
+        // 8) Auto-delete overlapping unbooked slots from other processes
         UUID professorId = job.getSupervisingProfessor().getUserId();
         List<InterviewSlot> overlappingSlots = interviewSlotRepository.findOverlappingUnbookedSlots(
             professorId,
@@ -887,14 +846,14 @@ public class InterviewService {
             interviewSlotRepository.deleteAll(overlappingSlots);
         }
 
-        // 9. Save entities
+        // 9) Save entities
         interviewSlotRepository.save(slot);
         intervieweeRepository.save(interviewee);
 
-        // 10. Send interview invitation email
+        // 10) Send interview invitation email
         sendInterviewInvitationEmail(slot, interviewee, job);
 
-        // 11. Build response with interviewee details
+        // 11) Build response with interviewee details
         IntervieweeState state = calculateIntervieweeState(interviewee);
         AssignedIntervieweeDTO assignedInterviewee = AssignedIntervieweeDTO.fromEntity(interviewee, state);
         return InterviewSlotDTO.fromEntity(slot, assignedInterviewee);
@@ -908,7 +867,6 @@ public class InterviewService {
         String icsContent = icsCalendarService.generateIcsContent(slot, job);
         String icsFileName = icsCalendarService.generateFileName(slot);
 
-        // Email to Applicant (with ICS)
         Email applicantEmail = Email.builder()
             .to(applicant)
             .emailType(EmailType.INTERVIEW_INVITATION)
@@ -920,7 +878,6 @@ public class InterviewService {
             .build();
         asyncEmailSender.sendAsync(applicantEmail);
 
-        // Email to Professor (confirmation with ICS)
         Email professorEmail = Email.builder()
             .to(professor)
             .emailType(EmailType.INTERVIEW_ASSIGNED_PROFESSOR)
@@ -945,20 +902,19 @@ public class InterviewService {
      */
 
     public SendInvitationsResultDTO sendSelfSchedulingInvitations(UUID processId, SendInvitationsRequestDTO request) {
-        // 1. Load interview process
+        // 1) Load interview process
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interview process", processId));
 
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = process.getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Security: Check if Job is CLOSED
+        // 3) Security: Check if Job is CLOSED
         checkJobNotClosed(job);
 
-        // 4. Fetch interviewees based on filter
+        // 4) Fetch the interviewees matching the filter, limited to the explicit IDs when provided
         List<Interviewee> interviewees;
         if (Boolean.TRUE.equals(request.onlyUninvited())) {
             interviewees = intervieweeRepository.findAllByInterviewProcessIdAndLastInvitedIsNull(processId);
@@ -966,7 +922,6 @@ public class InterviewService {
             interviewees = intervieweeRepository.findByInterviewProcessIdWithDetails(processId);
         }
 
-        // Filter by explicit IDs if provided
         if (request.intervieweeIds() != null && !request.intervieweeIds().isEmpty()) {
             interviewees = interviewees
                 .stream()
@@ -974,13 +929,13 @@ public class InterviewService {
                 .toList();
         }
 
-        // 5. Send emails
+        // 5) Send the emails; the job is set on each application first, so the async email sender does not hit a
+        //    LazyInitializationException
         List<String> failedEmails = new ArrayList<>();
         List<Interviewee> updatedInterviewees = new ArrayList<>();
 
         for (Interviewee interviewee : interviewees) {
             try {
-                // Set job to prevent LazyInitializationException in async email sending
                 interviewee.getApplication().setJob(job);
                 sendSelfSchedulingEmail(interviewee, job);
                 interviewee.setLastInvited(Instant.now());
@@ -995,7 +950,7 @@ public class InterviewService {
             }
         }
 
-        // 6. Save updated timestamps
+        // 6) Save updated timestamps
         intervieweeRepository.saveAll(updatedInterviewees);
 
         return new SendInvitationsResultDTO(updatedInterviewees.size(), failedEmails);
@@ -1009,7 +964,7 @@ public class InterviewService {
             .emailType(EmailType.INTERVIEW_SELF_SCHEDULING_INVITATION)
             .language(Language.fromCode(applicant.getSelectedLanguage()))
             .researchGroup(job.getResearchGroup())
-            .content(interviewee) // Pass the interviewee object directly
+            .content(interviewee)
             .build();
 
         asyncEmailSender.sendAsync(email);
@@ -1052,16 +1007,13 @@ public class InterviewService {
     public IntervieweeState calculateIntervieweeState(Interviewee interviewee) {
         InterviewSlot slot = interviewee.getScheduledSlot();
 
-        // Has a scheduled slot
         if (slot != null) {
-            // Check if interview is completed (end time in the past)
             if (slot.getEndDateTime().isBefore(Instant.now())) {
                 return IntervieweeState.COMPLETED;
             }
             return IntervieweeState.SCHEDULED;
         }
 
-        // No slot - check if invited
         if (interviewee.getLastInvited() != null) {
             return IntervieweeState.INVITED;
         }
@@ -1069,7 +1021,12 @@ public class InterviewService {
         return IntervieweeState.UNCONTACTED;
     }
 
-    // Maps a User entity to IntervieweeUserDTO.
+    /**
+     * Maps a User entity to an IntervieweeUserDTO.
+     *
+     * @param user the user to map
+     * @return the mapped DTO, or null when no user is given
+     */
     private IntervieweeDTO.IntervieweeUserDTO mapUserToIntervieweeUserDTO(User user) {
         if (user == null) {
             return null;
@@ -1094,16 +1051,15 @@ public class InterviewService {
      * @throws AccessDeniedException   if the user is not authorized
      */
     public IntervieweeDetailDTO getIntervieweeDetails(UUID processId, UUID intervieweeId) {
-        // 1. Load interviewee with all relations
+        // 1) Load interviewee with all relations
         Interviewee interviewee = intervieweeRepository
             .findByIdAndProcessId(intervieweeId, processId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interviewee", intervieweeId));
-        // 2. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 2) Security: Verify current user has research group access (Professor or Employee)
         Job job = interviewee.getInterviewProcess().getJob();
         verifyResearchGroupAccess(job);
 
-        // 3. Build and return detail DTO
+        // 3) Build and return detail DTO
         return mapIntervieweeToDetailDTO(interviewee, job);
     }
 
@@ -1120,23 +1076,22 @@ public class InterviewService {
      */
 
     public IntervieweeDetailDTO updateAssessment(UUID processId, UUID intervieweeId, UpdateAssessmentDTO dto) {
-        // 1. Validate input
+        // 1) Validate input
         if (!dto.hasContent()) {
             throw new BadRequestException("At least one of rating or notes must be provided");
         }
 
-        // 2. Load interviewee with all relations
+        // 2) Load interviewee with all relations
         Interviewee interviewee = intervieweeRepository
             .findByIdAndProcessId(intervieweeId, processId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interviewee", intervieweeId));
 
-        // 3. Security: Verify current user has research group access (Professor or
-        // Employee)
+        // 3) Security: Verify current user has research group access (Professor or Employee)
         Job job = interviewee.getInterviewProcess().getJob();
         verifyResearchGroupAccess(job);
         checkJobNotClosed(job);
 
-        // 4. Update fields if provided
+        // 4) Update fields if provided
         if (Boolean.TRUE.equals(dto.clearRating())) {
             interviewee.setRating(null);
         } else if (dto.rating() != null) {
@@ -1146,7 +1101,7 @@ public class InterviewService {
             interviewee.setAssessmentNotes(HtmlSanitizer.sanitize(dto.notes()));
         }
 
-        // 5. Save and return DTO
+        // 5) Save and return DTO
         intervieweeRepository.save(interviewee);
         return mapIntervieweeToDetailDTO(interviewee, job);
     }

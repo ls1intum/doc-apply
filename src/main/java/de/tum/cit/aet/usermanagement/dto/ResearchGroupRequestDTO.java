@@ -7,29 +7,26 @@ import java.util.UUID;
 /**
  * DTO for professor research group creation requests during onboarding.
  * Contains all fields that a professor can fill in the onboarding form.
+ * The personal details, research group head and name, and department are required; the abbreviation,
+ * contact email, website, description and address are optional.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ResearchGroupRequestDTO(
-    // Required Personal Information
     String title,
     String firstName,
     String lastName,
     String universityId,
 
-    // Required Research Group Information
     String researchGroupHead,
     String researchGroupName,
 
-    // Required Organizational Information
     @NotNull UUID departmentId,
 
-    // Optional Research Group Information
     String abbreviation,
     String contactEmail,
     String website,
     String description,
 
-    // Optional Address Information
     String street,
     String postalCode,
     String city

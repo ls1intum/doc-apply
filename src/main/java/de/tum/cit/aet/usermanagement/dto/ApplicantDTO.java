@@ -65,7 +65,8 @@ public record ApplicantDTO(
     /**
      * Creates an ApplicantDTO from the snapshot fields stored in an Application entity.
      * This ensures the DTO reflects the applicant's data at the time of application creation,
-     * not their current profile data.
+     * not their current profile data. The avatar and language are not snapshotted, so they come from the
+     * current user, and the research group is left empty because it is irrelevant for the application view.
      *
      * @param application the application containing snapshot data
      * @return the ApplicantDTO built from snapshot fields
@@ -75,11 +76,10 @@ public record ApplicantDTO(
             return null;
         }
 
-        // Build UserDTO from snapshot fields
         UserDTO userDTO = new UserDTO(
             application.getApplicant().getUserId(),
             application.getApplicantEmail(),
-            application.getApplicant().getUser().getAvatar(), // Avatar not snapshotted, get from current user
+            application.getApplicant().getUser().getAvatar(),
             application.getApplicantFirstName(),
             application.getApplicantLastName(),
             application.getApplicantGender(),
@@ -88,8 +88,8 @@ public record ApplicantDTO(
             application.getApplicantPhoneNumber(),
             application.getApplicantWebsite(),
             application.getApplicantLinkedinUrl(),
-            application.getApplicant().getUser().getSelectedLanguage(), // Language not snapshotted
-            null // Research group not relevant for application view
+            application.getApplicant().getUser().getSelectedLanguage(),
+            null
         );
 
         return new ApplicantDTO(

@@ -34,18 +34,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (and too fragile — proxies, browsers, network blips) to keep open for the
  * minutes that a full export takes, so each export runs as a background task:
  *
- * <ol>
- *   <li>The client POSTs to start an export → {@link #startExport} creates an
- *       {@link AdminExportTask}, schedules it on the shared {@link TaskExecutor}
- *       and returns the task id immediately.</li>
- *   <li>The client polls {@link #getTask} for status updates while the build
- *       runs in the background.</li>
- *   <li>Once the task flips to {@code READY}, the client downloads the file via
- *       {@link #getDownloadPath}, which streams the on-disk ZIP back as a fast
- *       network transfer.</li>
- * </ol>
+ * - The client POSTs to start an export → {@link #startExport} creates an
+ *   {@link AdminExportTask}, schedules it on the shared {@link TaskExecutor}
+ *   and returns the task id immediately.
+ * - The client polls {@link #getTask} for status updates while the build
+ *   runs in the background.
+ * - Once the task flips to {@code READY}, the client downloads the file via
+ *   {@link #getDownloadPath}, which streams the on-disk ZIP back as a fast
+ *   network transfer.
  *
- * <p>Tasks live in memory; the actual ZIPs live on disk under
+ * Tasks live in memory; the actual ZIPs live on disk under
  * {@code aet.admin-export.storage-dir}. A scheduled cleanup removes any task
  * (and its file) older than {@code aet.admin-export.ttl-hours} so the temp
  * directory cannot grow unbounded.
@@ -89,7 +87,7 @@ public class AdminDataExportService {
      * immediately. The caller (the controller) responds with the task id; the
      * client then polls {@link #getTask} until the task flips to {@code READY}.
      *
-     * <p>Only one concurrent export is allowed per admin user — if the caller
+     * Only one concurrent export is allowed per admin user — if the caller
      * already has a task in {@link AdminExportTask.Status#IN_PROGRESS}, this
      * method throws {@link ExportAlreadyRunningException} carrying that task
      * so the controller can return it as a {@code 409 Conflict}. This both
@@ -132,7 +130,7 @@ public class AdminDataExportService {
     /**
      * Returns all tasks currently tracked for the given admin user, newest
      * first. Used by the polling UI to hydrate its state on page load — after
-     * a refresh the frontend has lost its task ids but the server-side map
+     * a refresh the client has lost its task ids but the server-side map
      * still holds every task the user hasn't yet expired out of.
      *
      * @param requestedBy id of the admin user whose tasks to list
@@ -191,9 +189,7 @@ public class AdminDataExportService {
             task.markFailed(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             try {
                 Files.deleteIfExists(task.file());
-            } catch (IOException ignored) {
-                // best-effort cleanup
-            }
+            } catch (IOException ignored) {}
         }
     }
 
@@ -310,9 +306,7 @@ public class AdminDataExportService {
                 if (t.createdAt().isBefore(cutoff)) {
                     try {
                         Files.deleteIfExists(t.file());
-                    } catch (IOException ignored) {
-                        // best-effort cleanup
-                    }
+                    } catch (IOException ignored) {}
                     return true;
                 }
                 return false;

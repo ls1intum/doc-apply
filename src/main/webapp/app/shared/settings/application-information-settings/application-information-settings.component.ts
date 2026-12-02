@@ -130,7 +130,6 @@ export class ApplicationInformationSettingsComponent {
   readonly defaultBirthDate = new Date(2000, 0, 1);
 
   selectGenderLocal = selectGender;
-  selectNationalityLocal = selectNationality;
   accountService = inject(AccountService);
   translate = inject(TranslateService);
   formbuilder = inject(FormBuilder);

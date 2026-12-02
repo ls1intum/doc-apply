@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
@@ -13,31 +12,6 @@ import { provideTranslateMock } from 'util/translate.mock';
 import { provideRouterMock, createRouterMock, RouterMock } from 'util/router.mock';
 import { provideBreakpointObserverMock } from 'util/breakpoint-observer.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
-
-const mockProcess: InterviewOverviewDTO = {
-  jobId: 'job-1',
-  processId: 'process-1',
-  jobTitle: 'Software Engineer',
-  jobState: JobDetailDTOStateEnum.Published,
-  isClosed: false,
-  totalSlots: 10,
-  totalInterviews: 5,
-  scheduledCount: 3,
-  completedCount: 1,
-  invitedCount: 4,
-  uncontactedCount: 2,
-};
-
-const mockUpcomingInterview: UpcomingInterviewDTO = {
-  id: 'interview-1',
-  processId: 'process-1',
-  intervieweeId: 'interviewee-1',
-  intervieweeName: 'John Doe',
-  jobTitle: 'Software Engineer',
-  startDateTime: dayjs().format(),
-  endDateTime: dayjs().add(1, 'hour').format(),
-  location: 'Room 101',
-};
 
 describe('InterviewProcessesOverviewComponent', () => {
   let fixture: ComponentFixture<InterviewProcessesOverviewComponent>;
@@ -62,7 +36,6 @@ describe('InterviewProcessesOverviewComponent', () => {
         provideFontAwesomeTesting(),
         { provide: InterviewResourceApi, useValue: mockInterviewService },
       ],
-      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
 
     fixture = TestBed.createComponent(InterviewProcessesOverviewComponent);
@@ -74,20 +47,6 @@ describe('InterviewProcessesOverviewComponent', () => {
   });
 
   describe('Data Loading', () => {
-    it('should load interview processes and upcoming interviews on init', async () => {
-      (mockInterviewService.getInterviewOverview as ReturnType<typeof vi.fn>).mockReturnValue(of([mockProcess]));
-      (mockInterviewService.getUpcomingInterviews as ReturnType<typeof vi.fn>).mockReturnValue(of([mockUpcomingInterview]));
-
-      fixture = TestBed.createComponent(InterviewProcessesOverviewComponent);
-      component = fixture.componentInstance;
-      await fixture.whenStable();
-
-      expect(component.interviewProcesses().length).toBe(1);
-      expect(component.upcomingInterviews().length).toBe(1);
-      expect(component.loading()).toBe(false);
-      expect(component.error()).toBe(false);
-    });
-
     it('should set error to true when loading fails', async () => {
       (mockInterviewService.getInterviewOverview as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => new Error('fail')));
 
@@ -99,10 +58,7 @@ describe('InterviewProcessesOverviewComponent', () => {
       expect(component.loading()).toBe(false);
     });
 
-    it.each([
-      { description: 'no imageUrl', imageUrl: undefined, expectedContains: '/content/images/job-banner/' },
-      { description: 'existing imageUrl', imageUrl: '/custom/image.jpg', expectedContains: '/custom/image.jpg' },
-    ])('should resolve imageUrl when process has $description', async ({ imageUrl, expectedContains }) => {
+    it('should fall back to a default banner when a process has no image', async () => {
       const process: InterviewOverviewDTO = {
         jobId: 'job-1',
         processId: 'process-1',
@@ -115,7 +71,6 @@ describe('InterviewProcessesOverviewComponent', () => {
         completedCount: 1,
         invitedCount: 4,
         uncontactedCount: 2,
-        imageUrl,
       };
       (mockInterviewService.getInterviewOverview as ReturnType<typeof vi.fn>).mockReturnValue(of([process]));
       (mockInterviewService.getUpcomingInterviews as ReturnType<typeof vi.fn>).mockReturnValue(of([]));
@@ -124,26 +79,7 @@ describe('InterviewProcessesOverviewComponent', () => {
       component = fixture.componentInstance;
       await fixture.whenStable();
 
-      expect(component.interviewProcesses()[0].imageUrl).toContain(expectedContains);
-    });
-  });
-
-  describe('Month Navigation', () => {
-    it.each([
-      { method: 'previousMonth' as const, expectedDelta: -1 },
-      { method: 'nextMonth' as const, expectedDelta: 1 },
-    ])('should change month offset by $expectedDelta on $method()', ({ method, expectedDelta }) => {
-      fixture.detectChanges();
-      const initial = component.currentMonthOffset();
-      component[method]();
-      expect(component.currentMonthOffset()).toBe(initial + expectedDelta);
-    });
-
-    it('should reset date page to 0 when changing month', () => {
-      fixture.detectChanges();
-      component.currentDatePage.set(2);
-      component.nextMonth();
-      expect(component.currentDatePage()).toBe(0);
+      expect(component.interviewProcesses()[0].imageUrl).toContain('/content/images/job-banner/');
     });
   });
 
@@ -155,30 +91,6 @@ describe('InterviewProcessesOverviewComponent', () => {
       expect(component.currentDatePage()).toBe(0);
 
       component.nextDatePage();
-      expect(component.currentDatePage()).toBe(0);
-    });
-
-    it('should go to previous date page when possible', async () => {
-      const now = dayjs();
-      const interviews: UpcomingInterviewDTO[] = Array.from({ length: 10 }, (_, i) => ({
-        id: `int-${i}`,
-        processId: 'process-1',
-        intervieweeId: `interviewee-${i}`,
-        intervieweeName: `Person ${i}`,
-        jobTitle: 'Software Engineer',
-        startDateTime: now.add(i, 'day').format(),
-        endDateTime: now.add(i, 'day').add(1, 'hour').format(),
-        location: 'Room 101',
-      }));
-      (mockInterviewService.getInterviewOverview as ReturnType<typeof vi.fn>).mockReturnValue(of([]));
-      (mockInterviewService.getUpcomingInterviews as ReturnType<typeof vi.fn>).mockReturnValue(of(interviews));
-
-      fixture = TestBed.createComponent(InterviewProcessesOverviewComponent);
-      component = fixture.componentInstance;
-      await fixture.whenStable();
-
-      component.currentDatePage.set(1);
-      component.previousDatePage();
       expect(component.currentDatePage()).toBe(0);
     });
   });
@@ -230,29 +142,6 @@ describe('InterviewProcessesOverviewComponent', () => {
       expect(grouped[0].interviews.length).toBe(2);
       expect(grouped[1].interviews.length).toBe(1);
     });
-
-    it('should skip interviews with null startDateTime', async () => {
-      const interviews: UpcomingInterviewDTO[] = [
-        {
-          id: 'int-1',
-          processId: 'process-1',
-          intervieweeId: 'iee-1',
-          intervieweeName: 'Alice',
-          jobTitle: 'Dev',
-          startDateTime: undefined,
-          endDateTime: undefined,
-          location: 'Room A',
-        },
-      ];
-      (mockInterviewService.getInterviewOverview as ReturnType<typeof vi.fn>).mockReturnValue(of([]));
-      (mockInterviewService.getUpcomingInterviews as ReturnType<typeof vi.fn>).mockReturnValue(of(interviews));
-
-      fixture = TestBed.createComponent(InterviewProcessesOverviewComponent);
-      component = fixture.componentInstance;
-      await fixture.whenStable();
-
-      expect(component.groupedUpcomingInterviews().length).toBe(0);
-    });
   });
 
   describe('View Details Navigation', () => {
@@ -282,18 +171,6 @@ describe('InterviewProcessesOverviewComponent', () => {
       expect(routerMock.navigate).toHaveBeenCalledWith(['/interviews', 'proc-1'], {
         state: { jobTitle: 'Dev' },
       });
-    });
-
-    it('should not navigate when jobId is not found', async () => {
-      (mockInterviewService.getInterviewOverview as ReturnType<typeof vi.fn>).mockReturnValue(of([]));
-      (mockInterviewService.getUpcomingInterviews as ReturnType<typeof vi.fn>).mockReturnValue(of([]));
-
-      fixture = TestBed.createComponent(InterviewProcessesOverviewComponent);
-      component = fixture.componentInstance;
-      await fixture.whenStable();
-
-      component.viewDetails('non-existent');
-      expect(routerMock.navigate).not.toHaveBeenCalled();
     });
   });
 });

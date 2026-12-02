@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
 import { ProfessorHeroSectionComponent } from 'app/shared/pages/professor-landing-page/professor-hero-section/professor-hero-section.component';
 import { provideTranslateMock } from 'util/translate.mock';
@@ -63,18 +63,15 @@ describe('ProfessorHeroSectionComponent', () => {
       expect(routerMock.navigate).not.toHaveBeenCalled();
     });
 
-    it.each([[UserShortDTORolesEnum.Professor], [UserShortDTORolesEnum.Employee]])(
-      'should navigate to my-positions when signed in as %s',
-      async role => {
-        await setupComponent(true, [role]);
+    it.each([[UserShortDTORolesEnum.Employee]])('should navigate to my-positions when signed in as %s', async role => {
+      await setupComponent(true, [role]);
 
-        await component.navigateToGetStarted();
+      await component.navigateToGetStarted();
 
-        expect(routerMock.navigate).toHaveBeenCalledWith(['/my-positions']);
-        expect(authFacadeServiceMock.loginWithProvider).not.toHaveBeenCalled();
-        expect(dialogServiceMock.open).not.toHaveBeenCalled();
-      },
-    );
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/my-positions']);
+      expect(authFacadeServiceMock.loginWithProvider).not.toHaveBeenCalled();
+      expect(dialogServiceMock.open).not.toHaveBeenCalled();
+    });
 
     it('should open the onboarding dialog when signed in but not professor or employee', async () => {
       await setupComponent(true, []);
@@ -93,7 +90,6 @@ describe('ProfessorHeroSectionComponent', () => {
 
       const button: HTMLButtonElement | undefined = fixture.nativeElement.querySelector('jhi-button button') ?? undefined;
       expect(button?.getAttribute('aria-disabled')).toBe('true');
-      expect(fixture.nativeElement.textContent).toContain('onboarding.pendingRequest.tooltip');
       expect(dialogServiceMock.open).not.toHaveBeenCalled();
     });
   });

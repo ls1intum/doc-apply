@@ -62,28 +62,6 @@ export function addPercentage(value: string): string {
 }
 
 /**
- * Converts a letter grade to a numerical value for comparison
- * A=1, A+=0.7, A-=1.3, B=2, B+=1.7, B-=2.3, etc.
- */
-export function getLetterValue(letter: string): number {
-  const match = letter.match(/^([A-Z])([+\-*])?$/);
-  if (!match) return 999;
-
-  const baseLetter = match[1];
-  const modifier = match[2];
-
-  let value = baseLetter.charCodeAt(0) - 'A'.charCodeAt(0) + 1;
-
-  if (modifier === '+' || modifier === '*') {
-    value -= 0.3;
-  } else if (modifier === '-') {
-    value += 0.3;
-  }
-
-  return value;
-}
-
-/**
  * Checks if a numeric/percentage grade is within the specified range
  */
 export function isNumericInRange(grade: string, upper: string, lower: string): boolean {

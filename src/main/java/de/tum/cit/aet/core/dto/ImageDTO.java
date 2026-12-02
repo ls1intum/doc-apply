@@ -36,7 +36,6 @@ public record ImageDTO(
         UUID departmentId = null;
         ImageType imageType;
 
-        // Extract the appropriate ID and type based on the image subclass
         if (image instanceof ResearchGroupImage rgi) {
             researchGroupId = rgi.getResearchGroup() != null ? rgi.getResearchGroup().getResearchGroupId() : null;
             imageType = ImageType.JOB_BANNER;

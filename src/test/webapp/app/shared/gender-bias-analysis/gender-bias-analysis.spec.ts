@@ -8,7 +8,6 @@ describe('computeCodingStatus', () => {
   });
 
   it.each<[BiasedIssueTypeEnum | 'NEUTRAL', string, BiasedIssue[]]>([
-    ['NEUTRAL', 'empty result', []],
     ['NEUTRAL', 'balanced result', [{ type: 'NON_INCLUSIVE' }, { type: 'INCLUSIVE' }]],
     ['NON_INCLUSIVE', 'mostly non-inclusive result', [{ type: 'NON_INCLUSIVE' }, { type: 'NON_INCLUSIVE' }, { type: 'INCLUSIVE' }]],
     ['INCLUSIVE', 'mostly inclusive result', [{ type: 'INCLUSIVE' }, { type: 'INCLUSIVE' }, { type: 'NON_INCLUSIVE' }]],

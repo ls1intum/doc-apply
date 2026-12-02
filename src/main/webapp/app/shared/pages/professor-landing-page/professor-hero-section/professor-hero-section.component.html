@@ -22,6 +22,7 @@
           label="professorLandingPage.hero.button"
           severity="primary"
           [disabled]="accessRequestPending()"
+          [loading]="redirectingToKeycloakLogin()"
           disabledReason="onboarding.pendingRequest.tooltip"
           (click)="navigateToGetStarted()"
         />

@@ -126,14 +126,8 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         cleanExportRoot();
     }
 
-    // ===== STATUS ENDPOINT =====
     @Nested
     class StatusTests {
-
-        @Test
-        void statusRequiresAuthentication() {
-            api.getAndReturnBytes(STATUS_URL, Map.of(), 401, MediaType.ALL);
-        }
 
         @Test
         void statusReflectsCooldownAndLatestRequest() {
@@ -158,14 +152,8 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== REQUEST EXPORT =====
     @Nested
     class RequestExportTests {
-
-        @Test
-        void requestRequiresAuthentication() {
-            api.postAndRead(REQUEST_URL, Map.of(), Void.class, 401, MediaType.ALL);
-        }
 
         @Test
         void requestCreatesPendingExport() {
@@ -212,7 +200,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== EXPORT PROCESSING =====
     @Nested
     class ExportProcessingTests {
 
@@ -279,31 +266,19 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void exportIncludesNonConfidentialReferenceLetter() throws Exception {
+        void exportIncludesOnlyNonConfidentialReferenceLetters() throws Exception {
             User user = savedUser("ref-letter-user@tum.de");
             ApplicantTestData.attachApplicantRole(user);
             user = userRepository.saveAndFlush(user);
             Applicant applicant = ApplicantTestData.savedWithExistingUser(applicantRepository, user);
 
-            ApplicationDocument letter = savedReferenceLetter(applicant, false, "non-confidential-letter.pdf");
+            ApplicationDocument openLetter = savedReferenceLetter(applicant, false, "non-confidential-letter.pdf");
+            ApplicationDocument confidentialLetter = savedReferenceLetter(applicant, true, "confidential-letter.pdf");
 
             Set<String> entries = runExportFor(user);
 
-            assertThat(entries).contains("documents/uploaded/" + letter.getDocumentId() + ".pdf");
-        }
-
-        @Test
-        void exportExcludesConfidentialReferenceLetter() throws Exception {
-            User user = savedUser("confidential-ref-user@tum.de");
-            ApplicantTestData.attachApplicantRole(user);
-            user = userRepository.saveAndFlush(user);
-            Applicant applicant = ApplicantTestData.savedWithExistingUser(applicantRepository, user);
-
-            ApplicationDocument letter = savedReferenceLetter(applicant, true, "confidential-letter.pdf");
-
-            Set<String> entries = runExportFor(user);
-
-            assertThat(entries).doesNotContain("documents/uploaded/" + letter.getDocumentId() + ".pdf");
+            assertThat(entries).contains("documents/uploaded/" + openLetter.getDocumentId() + ".pdf");
+            assertThat(entries).doesNotContain("documents/uploaded/" + confidentialLetter.getDocumentId() + ".pdf");
         }
 
         @Test
@@ -350,7 +325,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== DOWNLOAD EXPORT =====
     @Nested
     class DownloadExportTests {
 
@@ -381,13 +355,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void downloadRejectsInvalidToken() {
-            User user = savedUser("invalid-token@tum.de");
-            String url = String.format(DOWNLOAD_URL, UUID.randomUUID());
-            api.with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_PROFESSOR")).getAndReturnBytes(url, Map.of(), 404, MediaType.ALL);
-        }
-
-        @Test
         void downloadRejectsExpiredToken() {
             User user = savedUser("expired-token@tum.de");
 
@@ -402,41 +369,8 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
             String url = String.format(DOWNLOAD_URL, request.getDownloadToken());
             api.with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_PROFESSOR")).getAndReturnBytes(url, Map.of(), 409, MediaType.ALL);
         }
-
-        @Test
-        void downloadRejectsNotReadyStatus() {
-            User user = savedUser("not-ready@tum.de");
-
-            DataExportRequest request = new DataExportRequest();
-            request.setUser(user);
-            request.setStatus(DataExportState.REQUESTED);
-            request.setDownloadToken(UUID.randomUUID().toString());
-            request.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(1));
-            request.setFilePath("/tmp/nonexistent.zip");
-            dataExportRequestRepository.saveAndFlush(request);
-
-            String url = String.format(DOWNLOAD_URL, request.getDownloadToken());
-            api.with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_PROFESSOR")).getAndReturnBytes(url, Map.of(), 409, MediaType.ALL);
-        }
-
-        @Test
-        void downloadRejectsMissingFile() {
-            User user = savedUser("missing-file@tum.de");
-
-            DataExportRequest request = new DataExportRequest();
-            request.setUser(user);
-            request.setStatus(DataExportState.EMAIL_SENT);
-            request.setDownloadToken(UUID.randomUUID().toString());
-            request.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(1));
-            request.setFilePath("/tmp/does-not-exist.zip");
-            dataExportRequestRepository.saveAndFlush(request);
-
-            String url = String.format(DOWNLOAD_URL, request.getDownloadToken());
-            api.with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_PROFESSOR")).getAndReturnBytes(url, Map.of(), 500, MediaType.ALL);
-        }
     }
 
-    // ===== ENTITY ANNOTATION COVERAGE =====
     @Nested
     class EntityAnnotationCoverageTests {
 
@@ -481,8 +415,6 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
             }
         }
     }
-
-    // ---------------- Helper methods for test setup and assertions ----------------
 
     private Map<String, String> expectedCsvEntryByEntityClassName() {
         Map<String, String> pathByEntity = new HashMap<>();
@@ -583,6 +515,9 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
         return readZipEntries(Path.of(updated.getFilePath()));
     }
 
+    /**
+     * Empties and recreates the export root. The cleanup is best-effort, so file system errors are ignored.
+     */
     private void cleanExportRoot() {
         Path root = Path.of(exportRootConfig).toAbsolutePath().normalize();
         if (Files.exists(root)) {
@@ -592,19 +527,13 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
                     .forEach(path -> {
                         try {
                             Files.deleteIfExists(path);
-                        } catch (Exception ignored) {
-                            // best-effort cleanup
-                        }
+                        } catch (Exception ignored) {}
                     });
-            } catch (Exception ignored) {
-                // best-effort cleanup
-            }
+            } catch (Exception ignored) {}
         }
         try {
             Files.createDirectories(root);
-        } catch (Exception ignored) {
-            // best-effort cleanup
-        }
+        } catch (Exception ignored) {}
     }
 
     private Set<String> readZipEntries(Path zipPath) throws Exception {

@@ -64,7 +64,7 @@ public record ApplicantForApplicationDetailDTO(
     /**
      * Creates an ApplicantForApplicationDetailDTO from the snapshot fields stored in an Application entity.
      * This ensures the DTO reflects the applicant's data at the time of application creation,
-     * not their current profile data.
+     * not their current profile data. The avatar is not snapshotted, so it comes from the current user.
      *
      * @param application the application containing snapshot data
      * @return the ApplicantForApplicationDetailDTO built from snapshot fields
@@ -74,11 +74,10 @@ public record ApplicantForApplicationDetailDTO(
             throw new EntityNotFoundException("Application Entity should not be null");
         }
 
-        // Build UserForApplicationDetailDTO from snapshot fields
         UserForApplicationDetailDTO userDTO = new UserForApplicationDetailDTO(
             application.getApplicant().getUserId(),
             application.getApplicantEmail(),
-            application.getApplicant().getUser().getAvatar(), // Avatar not snapshotted, get from current user
+            application.getApplicant().getUser().getAvatar(),
             String.format("%s %s", application.getApplicantFirstName(), application.getApplicantLastName()),
             application.getApplicantGender(),
             application.getApplicantNationality(),

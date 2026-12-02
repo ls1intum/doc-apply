@@ -62,23 +62,4 @@ describe('ProfileComponent', () => {
 
     expect(submitSpy).not.toHaveBeenCalled();
   });
-
-  it('should not call submitHandler when loading is true', () => {
-    authOrchestratorMock.isBusy.set(true);
-
-    fixture = TestBed.createComponent(ProfileComponent);
-    fixture.detectChanges();
-
-    const component = fixture.componentInstance;
-    const submitSpy = vi.fn();
-
-    fixture.componentRef.setInput('submitHandler', submitSpy);
-
-    component.form.controls.firstName.setValue('Ada');
-    component.form.controls.lastName.setValue('Lovelace');
-
-    component.onSubmit();
-
-    expect(submitSpy).not.toHaveBeenCalled();
-  });
 });

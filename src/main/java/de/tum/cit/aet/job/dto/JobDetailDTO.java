@@ -35,5 +35,5 @@ public record JobDetailDTO(
     Boolean startDateByArrangement,
     Integer referenceLettersRequired,
     RecommendationType recommendationType,
-    UUID imageId // Job banner image ID for PDF export
+    UUID imageId
 ) {}

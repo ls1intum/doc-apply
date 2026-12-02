@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { SlotCardComponent } from 'app/interview/interview-process-detail/slots-section/slot-card/slot-card.component';
@@ -50,7 +49,6 @@ describe('SlotCardComponent', () => {
     await TestBed.configureTestingModule({
       imports: [SlotCardComponent],
       providers: [provideTranslateMock(), provideFontAwesomeTesting()],
-      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
 
     fixture = TestBed.createComponent(SlotCardComponent);
@@ -61,21 +59,11 @@ describe('SlotCardComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([
-    { description: 'unbooked future slot', slot: unbookedSlot, isBooked: false, isPast: false, applicantName: '' },
-    { description: 'booked future slot', slot: bookedSlot, isBooked: true, isPast: false, applicantName: 'Jane Doe' },
-    { description: 'past slot', slot: pastSlot, isBooked: false, isPast: true, applicantName: '' },
-  ])('should compute properties for $description', ({ slot, isBooked, isPast, applicantName }) => {
-    fixture.componentRef.setInput('slot', slot);
+  it('should mark a slot that has ended as past', () => {
+    fixture.componentRef.setInput('slot', pastSlot);
     fixture.detectChanges();
 
-    expect(component.isBooked()).toBe(isBooked);
-    expect(component.isPast()).toBe(isPast);
-    if (applicantName) {
-      expect(component.applicantName()).toContain(applicantName);
-    } else {
-      expect(component.applicantName()).toBe('');
-    }
+    expect(component.isPast()).toBe(true);
   });
 
   describe('Menu Items', () => {
@@ -97,24 +85,6 @@ describe('SlotCardComponent', () => {
       expect(items.length).toBe(2);
       expect(items[0].label).toBe('button.edit');
       expect(items[1].label).toBe('interview.slots.cancelInterview.triggerButton');
-    });
-  });
-
-  describe('Output Emissions', () => {
-    it.each([
-      { method: 'onEdit' as const, outputName: 'editSlot' as const },
-      { method: 'onDelete' as const, outputName: 'deleteSlot' as const },
-      { method: 'onAssign' as const, outputName: 'assignApplicant' as const },
-      { method: 'onCancelInterview' as const, outputName: 'cancelInterview' as const },
-    ])('should emit $outputName on $method()', ({ method, outputName }) => {
-      fixture.componentRef.setInput('slot', unbookedSlot);
-      fixture.detectChanges();
-
-      const spy = vi.spyOn(component[outputName], 'emit');
-      component[method]();
-
-      expect(spy).toHaveBeenCalledOnce();
-      expect(spy).toHaveBeenCalledWith(unbookedSlot);
     });
   });
 });

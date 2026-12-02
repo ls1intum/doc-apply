@@ -11,7 +11,6 @@ import { createDialogServiceMock, DialogServiceMock, provideDialogServiceMock } 
 import { createDialogRefMock, DialogRefMock, provideDialogRefMock } from 'util/dialog-ref.mock';
 
 describe('OnboardingDialog', () => {
-  let component: OnboardingDialog;
   let fixture: ComponentFixture<OnboardingDialog>;
 
   let mockDialogService: DialogServiceMock;
@@ -38,7 +37,6 @@ describe('OnboardingDialog', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(OnboardingDialog);
-    component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
@@ -46,62 +44,24 @@ describe('OnboardingDialog', () => {
     vi.clearAllMocks();
   });
 
-  describe('markOnboarded', () => {
-    it('should close the dialog and open the professor form when openForm is true', () => {
-      component.markOnboarded(true);
+  it.each([
+    [2, ResearchGroupCreationFormComponent, 'onboarding.professorRequest.dialogTitle'],
+    [1, EmployeeRequestAccessFormComponent, 'onboarding.employeeRequest.dialogTitle'],
+  ])('should close and open the matching form when choice card %i is clicked', (index, form, titleKey) => {
+    const cards: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('ul button'));
+    cards[index].click();
 
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
-      expect(mockDialogService.open).toHaveBeenCalledWith(
-        ResearchGroupCreationFormComponent,
-        onboardingDialogOptions('onboarding.professorRequest.dialogTitle'),
-      );
-      expect(mockProfOnboardingService.confirmOnboarding).not.toHaveBeenCalled();
-    });
-
-    it('should close dialog and confirm onboarding when openForm is false', () => {
-      component.markOnboarded(false);
-
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
-      expect(mockProfOnboardingService.confirmOnboarding).toHaveBeenCalledOnce();
-      expect(mockDialogService.open).not.toHaveBeenCalled();
-    });
-
-    it('should default to opening form when no parameter is provided', () => {
-      component.markOnboarded();
-      expect(mockDialogService.open).toHaveBeenCalledOnce();
-    });
+    expect(mockDialogRef.close).toHaveBeenCalledOnce();
+    expect(mockDialogService.open).toHaveBeenCalledExactlyOnceWith(form, onboardingDialogOptions(titleKey));
+    expect(mockProfOnboardingService.confirmOnboarding).not.toHaveBeenCalled();
   });
 
-  describe('choice cards', () => {
-    it.each([
-      [2, ResearchGroupCreationFormComponent],
-      [1, EmployeeRequestAccessFormComponent],
-    ])('should open the matching form when choice card %i is clicked', (index, form) => {
-      const cards: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('ul button'));
-      cards[index].click();
+  it('should close and confirm onboarding without opening a form when the applicant card is clicked', () => {
+    const cards: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('ul button'));
+    cards[0].click();
 
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
-      expect(mockDialogService.open).toHaveBeenCalledWith(form, expect.anything());
-    });
-
-    it('should confirm onboarding without opening a form when the applicant card is clicked', () => {
-      const cards: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('ul button'));
-      cards[0].click();
-
-      expect(mockProfOnboardingService.confirmOnboarding).toHaveBeenCalledOnce();
-      expect(mockDialogService.open).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('openEmployeeForm', () => {
-    it('should close dialog and open employee form', () => {
-      component.openEmployeeForm();
-
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
-      expect(mockDialogService.open).toHaveBeenCalledWith(
-        EmployeeRequestAccessFormComponent,
-        onboardingDialogOptions('onboarding.employeeRequest.dialogTitle'),
-      );
-    });
+    expect(mockDialogRef.close).toHaveBeenCalledOnce();
+    expect(mockProfOnboardingService.confirmOnboarding).toHaveBeenCalledOnce();
+    expect(mockDialogService.open).not.toHaveBeenCalled();
   });
 });

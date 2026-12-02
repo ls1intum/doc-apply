@@ -86,7 +86,6 @@ public class ImageService {
     private void initializeImageDirectories() {
         try {
             Files.createDirectories(imageRoot);
-            // Create subdirectories for each image type
             Files.createDirectories(imageRoot.resolve("jobs"));
             Files.createDirectories(imageRoot.resolve("profiles"));
             Files.createDirectories(imageRoot.resolve("defaults"));
@@ -281,6 +280,12 @@ public class ImageService {
         deleteStoredProfilePictureByUserId(user.getUserId());
     }
 
+    /**
+     * Deletes the stored profile picture of a user, file and row. The delete is flushed right away, so a
+     * replacement upload can insert a new profile picture row afterwards.
+     *
+     * @param userId the user whose profile picture is deleted
+     */
     private void deleteStoredProfilePictureByUserId(UUID userId) {
         Optional<ProfileImage> existingImage = imageRepository.findProfileImageByUserId(userId);
         if (existingImage.isEmpty()) {
@@ -289,7 +294,6 @@ public class ImageService {
 
         deleteImageFile(existingImage.get());
         imageRepository.delete(existingImage.get());
-        // Flush the delete before a replacement upload inserts a new PROFILE_PICTURE row.
         imageRepository.flush();
     }
 
@@ -303,10 +307,10 @@ public class ImageService {
      * @throws UploadException if the file is invalid or cannot be stored
      */
     private String storeImageFile(MultipartFile file, ImageType imageType) {
+        // 1) Validate the file and decode it to make sure it is a real image
         validateImage(file);
 
         try {
-            // Read the image to validate it's a real image
             BufferedImage bufferedImage;
             try (InputStream inputStream = file.getInputStream()) {
                 bufferedImage = ImageIO.read(inputStream);
@@ -317,16 +321,15 @@ public class ImageService {
 
             validateImageDimensions(bufferedImage);
 
-            // Generate unique filename
+            // 2) Build a unique path inside the subdirectory of the image type
             String extension = getExtension(file);
             String filename = UUID.randomUUID() + extension;
             String subdirectory = getSubdirectory(imageType);
             String relativePath = subdirectory + "/" + filename;
 
-            // Full path on disk
             Path fullPath = imageRoot.resolve(relativePath);
 
-            // Save original image
+            // 3) Save the original image
             try (InputStream inputStream = file.getInputStream()) {
                 Files.copy(inputStream, fullPath, StandardCopyOption.REPLACE_EXISTING);
             }
@@ -365,7 +368,6 @@ public class ImageService {
      * @throws EntityNotFoundException if the school is not found
      */
     public List<DepartmentImage> getDefaultJobBannersBySchool(UUID schoolId) {
-        // Verify school exists
         if (!schoolRepository.existsById(schoolId)) {
             throw EntityNotFoundException.forId("School", schoolId);
         }
@@ -454,11 +456,9 @@ public class ImageService {
             return List.of();
         }
 
-        // Collect all image IDs and query once for all in-use images
         List<UUID> imageIds = images.stream().map(Image::getImageId).toList();
         Set<UUID> inUseImageIds = jobRepository.findInUseImageIds(imageIds);
 
-        // Map images to DTOs with isInUse flag
         return images
             .stream()
             .map(image -> {
@@ -508,7 +508,7 @@ public class ImageService {
      */
     private void validateDeletePermission(Image image, User currentUser, boolean isAdmin) {
         if (isAdmin) {
-            return; // Admins can delete any image
+            return;
         }
 
         if (image instanceof DepartmentImage) {
@@ -611,8 +611,6 @@ public class ImageService {
      * @return the new image (unchanged)
      */
     public Image replaceImage(Image oldImage, Image newImage) {
-        // Don't auto-delete default images or research group job banners (they're part
-        // of the reusable library)
         if (
             oldImage != null &&
             !(oldImage instanceof DepartmentImage) &&

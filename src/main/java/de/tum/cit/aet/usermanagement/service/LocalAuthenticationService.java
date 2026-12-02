@@ -42,19 +42,20 @@ public class LocalAuthenticationService {
      * @throws UnauthorizedException if the user does not exist, has no local password, or the password is wrong
      */
     public AuthResponseDTO loginWithCredentials(String email, String rawPassword) {
+        // 1) Always run a password comparison — against a dummy hash when the account is missing or has no local
+        //    password — so the response time stays constant and cannot be used to enumerate registered emails
         Optional<User> maybeUser = userService.findByEmail(email);
-        // Always run a password comparison — against a dummy hash when the account is missing or has no local
-        // password — so the response time stays constant and cannot be used to enumerate registered emails.
         String storedHash = maybeUser.map(User::getPasswordHash).filter(Objects::nonNull).orElse(DUMMY_PASSWORD_HASH);
         boolean passwordMatches = rawPassword != null && passwordEncoder.matches(rawPassword, storedHash);
 
+        // 2) Require an existing local password and a verified email as well; the message stays generic to avoid
+        //    revealing which check failed
         User user = maybeUser.orElse(null);
-        // Require an existing local password and a verified email as well; the message stays generic to avoid
-        // revealing which check failed.
         boolean credentialsValid = user != null && user.getPasswordHash() != null && passwordMatches && user.isEmailVerified();
         if (!credentialsValid) {
             throw new UnauthorizedException("Invalid username or password");
         }
+        // 3) Issue the app session
         return appTokenService.issueFor(user);
     }
 }

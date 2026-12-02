@@ -11,14 +11,11 @@ import java.util.UUID;
  * it makes progress, and read by the polling endpoint until the file is
  * downloaded or the TTL expires.
  *
- * <p>Lifecycle:
- * <pre>
- *   created → IN_PROGRESS (immediately, build runs on TaskExecutor)
- *           → READY (file written to disk, downloadable)
- *           → FAILED (build threw, error message captured, file deleted)
- * </pre>
+ * Lifecycle: a task starts as {@code IN_PROGRESS} immediately, while the build runs on the task
+ * executor. It then becomes {@code READY} once the file is written to disk and downloadable, or
+ * {@code FAILED} when the build threw, with the error message captured and the file deleted.
  *
- * <p>Mutable fields ({@code status}, {@code error}, {@code finishedAt}) are
+ * Mutable fields ({@code status}, {@code error}, {@code finishedAt}) are
  * {@code volatile} so the polling thread sees the latest values without
  * locking. The embedded {@link ExportManifest} is mutated by the build thread;
  * polling reads it via {@link ExportManifest#snapshot()} which is non-mutating.

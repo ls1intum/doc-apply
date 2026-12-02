@@ -52,7 +52,8 @@ public class RatingService {
 
     /**
      * Creates, updates, or deletes the current user's rating for the specified application,
-     * and returns the updated {@link RatingOverviewDTO}.
+     * and returns the updated {@link RatingOverviewDTO}. The application's existence is already checked by
+     * checkReviewRights, so it can be loaded without another presence check.
      *
      * @param applicationId the unique ID of the application to rate; must not be {@code null}
      * @param rating        the recommendation decision to set, or {@code null} to remove the current one
@@ -65,22 +66,19 @@ public class RatingService {
         User user = currentUserService.getUser();
 
         if (rating == null) {
-            // Delete existing rating
             ratingRepository.deleteByFromAndApplicationApplicationId(user, applicationId);
         } else {
             Optional<Rating> existingRating = ratingRepository.findByFromAndApplicationApplicationId(user, applicationId);
 
             if (existingRating.isPresent()) {
-                // Update existing rating
                 Rating ratingEntity = existingRating.get();
                 ratingEntity.setRating(rating);
                 ratingRepository.save(ratingEntity);
             } else {
-                // Create new rating
                 Rating newRating = new Rating();
                 newRating.setFrom(user);
                 newRating.setRating(rating);
-                @SuppressWarnings("OptionalGetWithoutIsPresent") // existence is already checked in checkReviewRights()
+                @SuppressWarnings("OptionalGetWithoutIsPresent")
                 Application application = applicationEvaluationRepository.findById(applicationId).get();
                 newRating.setApplication(application);
                 ratingRepository.save(newRating);

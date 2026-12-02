@@ -56,7 +56,6 @@ public class InterviewBookingResource {
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") @Min(1) int size
     ) {
-        // Convert separate year/month to YearMonth (null if either is missing)
         YearMonth yearMonth = (year != null && month != null) ? YearMonth.of(year, month) : null;
         PageDTO pageDTO = new PageDTO(size, page);
 

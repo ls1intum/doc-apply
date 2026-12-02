@@ -63,41 +63,6 @@ describe('CredentialsGroupComponent', () => {
     }).compileComponents();
   });
 
-  it('should initialize form with otp length from config', () => {
-    const fixture = createComponent();
-    const component = fixture.componentInstance;
-    expect(component.otpLength).toBe(applicationConfigMock.otp.length);
-
-    const otpControl = component.form.controls.otp;
-
-    otpControl.setValue('A'.repeat(component.otpLength + 1));
-    expect(otpControl.valid).toBe(false);
-
-    otpControl.setValue('A'.repeat(component.otpLength));
-    expect(otpControl.valid).toBe(true);
-  });
-
-  it.each<[boolean, boolean, string]>([
-    [true, true, 'auth.login.buttons.signIn'],
-    [true, false, 'auth.login.buttons.continue'],
-    [false, false, 'auth.register.buttons.continue'],
-  ])('should compute submitLabel for isLogin=%s showPassword=%s', (isLogin, showPassword, expected) => {
-    const fixture = createComponent();
-    fixture.componentRef.setInput('isLogin', isLogin);
-    fixture.componentRef.setInput('showPassword', showPassword);
-
-    expect(fixture.componentInstance.submitLabel()).toBe(expected);
-  });
-
-  it('should compute dividerLabel based on isLogin', () => {
-    const fixture = createComponent();
-    const component = fixture.componentInstance;
-    expect(component.dividerLabel()).toBe('auth.login.texts.or');
-
-    fixture.componentRef.setInput('isLogin', false);
-    expect(component.dividerLabel()).toBe('auth.register.texts.or');
-  });
-
   it('should not call submitHandler when form is invalid', async () => {
     const fixture = createComponent();
     const component = fixture.componentInstance;

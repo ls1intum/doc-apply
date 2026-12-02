@@ -34,6 +34,6 @@ public class JwksResource {
     public Map<String, Object> jwks() throws KeySourceException {
         log.info("GET /.well-known/jwks.json - Publishing app JWK set");
         JWKSet publicKeys = new JWKSet(appJwkSource.get(new JWKSelector(new JWKMatcher.Builder().build()), null));
-        return publicKeys.toJSONObject(); // public parameters only
+        return publicKeys.toJSONObject();
     }
 }

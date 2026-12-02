@@ -29,9 +29,6 @@ public final class InterviewTestData {
         return i;
     }
 
-    // --- Saved variants
-    // -------------------------------------------------------------------------
-
     public static InterviewProcess savedProcess(InterviewProcessRepository repo, Job job) {
         return repo.save(newProcess(job));
     }

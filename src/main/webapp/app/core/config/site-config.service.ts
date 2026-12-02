@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
 /** Fallback shown until the configured site name is loaded from the server. */
-export const DEFAULT_SITE_NAME = 'DocApply';
+const DEFAULT_SITE_NAME = 'DocApply';
 
 /**
  * Holds the configurable site name used wherever the platform refers to itself

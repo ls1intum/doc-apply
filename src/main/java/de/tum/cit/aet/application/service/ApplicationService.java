@@ -569,8 +569,8 @@ public class ApplicationService {
     }
 
     /**
-     * Returns the document IDs grouped by category for the given application. Everyone but the applicant of the
-     * application gets no certificates of a degree the applicant has marked as not held.
+     * Returns the document IDs grouped by category for the given application. Custom documents are not included.
+     * Everyone but the applicant of the application gets no certificates of a degree the applicant has marked as not held.
      *
      * @param applicationId the UUID of the application
      * @return an {@link ApplicationDocumentIdsDTO} containing the categorized document IDs
@@ -594,7 +594,6 @@ public class ApplicationService {
                 case REFERENCE -> reference.add(info);
                 case CV -> dto.setCvDocumentId(info);
                 default -> {
-                    // Skip CUSTOM/others
                 }
             }
         }

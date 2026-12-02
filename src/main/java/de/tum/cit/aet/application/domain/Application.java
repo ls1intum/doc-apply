@@ -20,6 +20,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/**
+ * An applicant's application to a job. The applicant fields snapshot the applicant's user, address and
+ * degree data at the time the application is created or submitted.
+ */
 @Entity
 @ExportedUserData(by = UserDataExportProviderType.APPLICANT)
 @Getter
@@ -64,7 +68,6 @@ public class Application extends AbstractAuditingEntity {
     @Column(name = "motivation")
     private String motivation;
 
-    // Snapshot of applicant's User data at time of application creation/submission
     @Column(name = "applicant_first_name")
     private String applicantFirstName;
 
@@ -92,7 +95,6 @@ public class Application extends AbstractAuditingEntity {
     @Column(name = "applicant_linkedin_url")
     private String applicantLinkedinUrl;
 
-    // Snapshot of applicant's address data
     @Column(name = "applicant_street")
     private String applicantStreet;
 
@@ -105,7 +107,6 @@ public class Application extends AbstractAuditingEntity {
     @Column(name = "applicant_country")
     private String applicantCountry;
 
-    // Snapshot of applicant's bachelor degree data
     @Column(name = "applicant_bachelor_degree_name")
     private String applicantBachelorDegreeName;
 
@@ -121,7 +122,6 @@ public class Application extends AbstractAuditingEntity {
     @Column(name = "applicant_bachelor_university")
     private String applicantBachelorUniversity;
 
-    // Snapshot of applicant's master degree data
     @Column(name = "applicant_master_degree_name")
     private String applicantMasterDegreeName;
 

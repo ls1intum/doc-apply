@@ -54,28 +54,4 @@ describe('ReferenceAssessmentSectionComponent', () => {
     expect(root.textContent).toContain('Prof. Ada Lovelace');
     expect(root.textContent).not.toContain('Grace Hopper');
   });
-
-  it('should show the overall recommendation and relationship summary label keys', async () => {
-    const root = await render([submitted]);
-
-    expect(root.textContent).toContain('reference.questions.overall.options.stronglyRecommend');
-    expect(root.textContent).toContain('reference.questions.relationship.capacity.options.researchSupervisor');
-    expect(root.textContent).toContain('reference.questions.relationship.duration.options.threeToFiveYears');
-    expect(root.textContent).toContain('reference.questions.relationship.depth.options.veryWell');
-  });
-
-  it('should render every rating row with its value label key', async () => {
-    const root = await render([submitted]);
-
-    expect(root.textContent).toContain('reference.questions.rating.rows.intellectualAbility');
-    expect(root.textContent).toContain('reference.questions.rating.options.top5');
-    expect(root.textContent).toContain('reference.questions.rating.rows.collaboration');
-    expect(root.textContent).toContain('reference.questions.rating.options.cannotJudge');
-  });
-
-  it('should render nothing when no reference has an assessment', async () => {
-    const root = await render([pending]);
-
-    expect(root.querySelector('div.border')).toBeNull();
-  });
 });

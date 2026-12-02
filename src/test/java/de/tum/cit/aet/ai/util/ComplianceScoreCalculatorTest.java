@@ -14,6 +14,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class ComplianceScoreCalculatorTest {
 
+    /**
+     * Counting the finding once gives legal = 100 * 0.85 = 85 and overall = sqrt(100 * 85) = 92.
+     */
     @Test
     void shouldCountMappedLanguageCopiesOnlyOnce() {
         ComplianceScoreIssue english = new ComplianceScoreIssue("finding-1", ComplianceCategory.TRANSPARENCY);
@@ -21,11 +24,9 @@ class ComplianceScoreCalculatorTest {
 
         int score = ComplianceScoreCalculator.calculateCombinedAiScore(100, List.of(english, german));
 
-        // legal = 100 * 0.85 = 85; overall = sqrt(100 * 85) = 92
         assertThat(score).isEqualTo(92);
     }
 
-    // ===== CALCULATE LEGAL SCORE =====
     @Nested
     class CalculateLegalScoreTests {
 

@@ -64,7 +64,6 @@ describe('WebAuthnService', () => {
 
     credentialsCreate = vi.fn();
     credentialsGet = vi.fn();
-    // The service guards on a secure context with WebAuthn support before calling navigator.credentials.
     Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
     vi.stubGlobal('PublicKeyCredential', MockPublicKeyCredential);
     vi.stubGlobal('AuthenticatorAttestationResponse', MockAuthenticatorAttestationResponse);
@@ -96,16 +95,15 @@ describe('WebAuthnService', () => {
     expect(optionsReq.request.method).toBe('POST');
     expect(optionsReq.request.withCredentials).toBe(true);
     optionsReq.flush({
-      challenge: 'AQID', // [1,2,3]
+      challenge: 'AQID',
       rp: { id: 'localhost', name: 'DocApply' },
-      user: { id: 'BAUG', name: 'applicant', displayName: 'Applicant' }, // [4,5,6]
+      user: { id: 'BAUG', name: 'applicant', displayName: 'Applicant' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       excludeCredentials: [{ id: 'AQID', type: 'public-key' }],
     });
 
     await tick();
 
-    // navigator.credentials.create received the challenge/user.id decoded to ArrayBuffers.
     const creationOptions = credentialsCreate.mock.calls[0][0].publicKey;
     expect(Array.from(new Uint8Array(creationOptions.challenge))).toEqual([1, 2, 3]);
     expect(Array.from(new Uint8Array(creationOptions.user.id))).toEqual([4, 5, 6]);
@@ -118,10 +116,10 @@ describe('WebAuthnService', () => {
       publicKey: {
         credential: {
           id: 'cred-id',
-          rawId: 'Bwg', // base64url([7,8])
+          rawId: 'Bwg',
           response: {
-            attestationObject: 'CQ', // base64url([9])
-            clientDataJSON: 'Cg', // base64url([10])
+            attestationObject: 'CQ',
+            clientDataJSON: 'Cg',
             transports: ['internal'],
           },
           type: 'public-key',
@@ -164,10 +162,10 @@ describe('WebAuthnService', () => {
       id: 'cred-id',
       rawId: 'Bwg',
       response: {
-        authenticatorData: 'Cw', // [11]
-        clientDataJSON: 'DA', // [12]
-        signature: 'DQ', // [13]
-        userHandle: 'Dg', // [14]
+        authenticatorData: 'Cw',
+        clientDataJSON: 'DA',
+        signature: 'DQ',
+        userHandle: 'Dg',
       },
       type: 'public-key',
       clientExtensionResults: {},

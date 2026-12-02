@@ -27,7 +27,7 @@ public record JobCardDTO(
     Integer contractDuration,
     Integer referenceLettersRequired,
     RecommendationType recommendationType,
-    String imageUrl // Job banner image URL (e.g., "/images/jobs/abc.jpg")
+    String imageUrl
 ) {
     public JobCardDTO(
         @NotNull UUID jobId,

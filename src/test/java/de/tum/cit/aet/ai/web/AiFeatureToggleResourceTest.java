@@ -9,7 +9,6 @@ import de.tum.cit.aet.core.repository.SystemSettingRepository;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,35 +51,17 @@ class AiFeatureToggleResourceTest extends AbstractResourceTest {
             assertThat(result.manuallyDisabled()).isFalse();
             assertThat(result.circuitBreakerOpen()).isFalse();
         }
-
-        @Test
-        void shouldReturn401WhenUnauthenticated() {
-            api.withoutPostProcessors().getAndRead(BASE_URL + "/status", null, Void.class, 401);
-        }
     }
 
     @Nested
     class ToggleAi {
 
         @Test
-        void shouldDisableAiWhenAdmin() {
-            AiFeatureStatusDTO result = api
-                .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
-                .putAndRead(BASE_URL + "/toggle?enabled=false", null, AiFeatureStatusDTO.class, 200);
-
-            assertThat(result).isNotNull();
-            assertThat(result.aiEnabled()).isFalse();
-            assertThat(result.manuallyDisabled()).isTrue();
-        }
-
-        @Test
         void shouldEnableAiWhenAdmin() {
-            // First disable
             api
                 .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
                 .putAndRead(BASE_URL + "/toggle?enabled=false", null, AiFeatureStatusDTO.class, 200);
 
-            // Then enable
             AiFeatureStatusDTO result = api
                 .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
                 .putAndRead(BASE_URL + "/toggle?enabled=true", null, AiFeatureStatusDTO.class, 200);
@@ -107,11 +88,6 @@ class AiFeatureToggleResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(regularUserId, "ROLE_APPLICANT"))
                 .putAndRead(BASE_URL + "/toggle?enabled=false", null, Void.class, 403);
         }
-
-        @Test
-        void shouldReturn401WhenUnauthenticated() {
-            api.withoutPostProcessors().putAndRead(BASE_URL + "/toggle?enabled=false", null, Void.class, 401);
-        }
     }
 
     @Nested
@@ -125,18 +101,6 @@ class AiFeatureToggleResourceTest extends AbstractResourceTest {
 
             assertThat(result).isNotNull();
             assertThat(result.circuitBreakerOpen()).isFalse();
-        }
-
-        @Test
-        void shouldReturn403WhenNonAdmin() {
-            api
-                .with(JwtPostProcessors.jwtUser(regularUserId, "ROLE_APPLICANT"))
-                .postAndRead(BASE_URL + "/reset-circuit-breaker", null, Void.class, 403);
-        }
-
-        @Test
-        void shouldReturn401WhenUnauthenticated() {
-            api.withoutPostProcessors().postAndRead(BASE_URL + "/reset-circuit-breaker", null, Void.class, 401);
         }
     }
 

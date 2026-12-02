@@ -80,7 +80,6 @@ public class DepartmentService {
      * @return list of departments for the school
      */
     public List<DepartmentDTO> getDepartmentsBySchoolId(UUID schoolId) {
-        // Verify school exists
         if (!schoolRepository.existsById(schoolId)) {
             throw new EntityNotFoundException("School not found with ID: " + schoolId);
         }

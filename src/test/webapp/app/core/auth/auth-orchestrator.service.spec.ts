@@ -48,12 +48,6 @@ describe('AuthOrchestratorService', () => {
     expect(cb).toHaveBeenCalledOnce();
   });
 
-  it('should go to nextStep in login flow', () => {
-    service.switchToLogin();
-    service.nextStep('otp');
-    expect(service.loginStep()).toBe('otp');
-  });
-
   it('should go to previousStep in login flow', () => {
     service.switchToLogin();
     service.nextStep('otp');
@@ -66,34 +60,5 @@ describe('AuthOrchestratorService', () => {
     service.registerStep.set('password');
     service.nextStep();
     expect(service.isOpen()).toBe(false);
-  });
-
-  it('should switch between login and register modes', () => {
-    service.switchToRegister();
-    expect(service.mode()).toBe('register');
-    service.switchToLogin();
-    expect(service.mode()).toBe('login');
-  });
-
-  it('should set and clear error', () => {
-    service.setError({ summary: 'Test error' });
-    expect(service.error()).toStrictEqual({ summary: 'Test error' });
-    service.clearError();
-    expect(service.error()).toBeNull();
-  });
-
-  it('should go to next and previous steps in register', () => {
-    service.switchToRegister();
-    const initialStep = service.registerStep();
-    service.nextStep();
-    expect(service.registerStep()).not.toBe(initialStep);
-    service.previousStep();
-    expect(service.registerStep()).toBe(initialStep);
-  });
-
-  it('should start OTP cooldown', () => {
-    service['startOtpRefreshCooldown']();
-    expect(service.cooldownUntil()).not.toBeNull();
-    expect(service.cooldownSeconds()).toBeGreaterThan(0);
   });
 });

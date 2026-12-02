@@ -13,7 +13,6 @@ describe('AppPageTitleStrategy', () => {
       providers: [
         AppPageTitleStrategy,
         { provide: SiteConfigService, useValue: siteConfig },
-        // `global.title` is `{siteName}`, so the resolved title mirrors the current site name.
         { provide: TranslateService, useValue: { get: (): Observable<string> => of(siteConfig.siteName()) } },
       ],
     });

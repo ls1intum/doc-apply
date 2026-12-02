@@ -55,11 +55,13 @@ public class WebConfigurer implements ServletContextInitializer, WebServerFactor
 
     /**
      * Customize the Servlet engine: Mime types, the document root, the cache.
+     * When running in an IDE or with {@code ./gradlew bootRun}, it sets the location of the static web assets.
+     *
+     * @param server the web server factory to customize
      */
     @Override
     public void customize(WebServerFactory server) {
         setMimeMappings(server);
-        // When running in an IDE or with ./gradlew bootRun, set location of the static web assets.
         setLocationForStaticAssets(server);
     }
 
@@ -73,12 +75,16 @@ public class WebConfigurer implements ServletContextInitializer, WebServerFactor
         cachingHttpHeadersFilter.setAsyncSupported(true);
     }
 
+    /**
+     * Serves HTML and JSON with an explicit UTF-8 charset, which older Internet Explorer versions and
+     * the Cloud Foundry router need.
+     *
+     * @param server the web server factory to configure
+     */
     private void setMimeMappings(WebServerFactory server) {
         if (server instanceof ConfigurableServletWebServerFactory servletWebServer) {
             MimeMappings mappings = new MimeMappings(MimeMappings.DEFAULT);
-            // IE issue, see https://github.com/jhipster/generator-jhipster/pull/711
             mappings.add("html", MediaType.TEXT_HTML_VALUE + ";charset=" + StandardCharsets.UTF_8.name().toLowerCase());
-            // CloudFoundry issue, see https://github.com/cloudfoundry/gorouter/issues/64
             mappings.add("json", MediaType.TEXT_HTML_VALUE + ";charset=" + StandardCharsets.UTF_8.name().toLowerCase());
             servletWebServer.setMimeMappings(mappings);
         }

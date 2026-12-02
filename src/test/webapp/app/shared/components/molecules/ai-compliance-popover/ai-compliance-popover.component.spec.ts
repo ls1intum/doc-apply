@@ -22,17 +22,13 @@ describe('CompliancePopoverComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should close when the user clicks outside the popover', () => {
-    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-
-    expect(closed).toHaveBeenCalledOnce();
-  });
-
-  it('should stay open when the user clicks inside the popover', () => {
+  it('should close on a click outside the popover but not on a click inside it', () => {
     const inside: HTMLElement = fixture.nativeElement.querySelector('jhi-suggestion-system') ?? fixture.nativeElement;
     inside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-
     expect(closed).not.toHaveBeenCalled();
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(closed).toHaveBeenCalledOnce();
   });
 
   it('should close when the user presses Escape', () => {

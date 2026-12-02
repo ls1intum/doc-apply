@@ -30,7 +30,6 @@ public class Applicant {
     @JoinColumn(name = "user_id")
     private User user;
 
-    // Contains all the Applications that a User (Applicant) has submitted
     @OneToMany(mappedBy = "applicant", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<Application> submittedApplications;
 

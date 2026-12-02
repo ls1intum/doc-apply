@@ -1,7 +1,7 @@
 import { IconDefinition, IconName, IconPack } from '@fortawesome/fontawesome-svg-core';
 import { faCalendar } from '@fortawesome/free-solid-svg-icons';
 
-export const facTum: IconDefinition = {
+const facTum: IconDefinition = {
   prefix: 'fas',
   iconName: 'tum' as IconName,
   icon: [
@@ -13,7 +13,7 @@ export const facTum: IconDefinition = {
   ],
 };
 
-export const facWithdraw: IconDefinition = {
+const facWithdraw: IconDefinition = {
   prefix: 'fas',
   iconName: 'withdraw' as IconName,
   icon: [
@@ -25,7 +25,7 @@ export const facWithdraw: IconDefinition = {
   ],
 };
 
-export const facJobs: IconDefinition = {
+const facJobs: IconDefinition = {
   prefix: 'fas',
   iconName: 'jobs' as IconName,
   icon: [
@@ -37,7 +37,7 @@ export const facJobs: IconDefinition = {
   ],
 };
 
-export const facCreateJob: IconDefinition = {
+const facCreateJob: IconDefinition = {
   prefix: 'fas',
   iconName: 'create-job' as IconName,
   icon: [
@@ -49,7 +49,7 @@ export const facCreateJob: IconDefinition = {
   ],
 };
 
-export const facApplicationOverview: IconDefinition = {
+const facApplicationOverview: IconDefinition = {
   prefix: 'fas',
   iconName: 'application-overview' as IconName,
   icon: [
@@ -61,7 +61,7 @@ export const facApplicationOverview: IconDefinition = {
   ],
 };
 
-export const facReviewApplications: IconDefinition = {
+const facReviewApplications: IconDefinition = {
   prefix: 'fas',
   iconName: 'review-applications' as IconName,
   icon: [
@@ -73,7 +73,7 @@ export const facReviewApplications: IconDefinition = {
   ],
 };
 
-export const facResearchGroup: IconDefinition = {
+const facResearchGroup: IconDefinition = {
   prefix: 'fas',
   iconName: 'research-group' as IconName,
   icon: [
@@ -85,7 +85,7 @@ export const facResearchGroup: IconDefinition = {
   ],
 };
 
-export const facFindPositions: IconDefinition = {
+const facFindPositions: IconDefinition = {
   prefix: 'fas',
   iconName: 'find-positions' as IconName,
   icon: [
@@ -97,7 +97,7 @@ export const facFindPositions: IconDefinition = {
   ],
 };
 
-export const facSun: IconDefinition = {
+const facSun: IconDefinition = {
   prefix: 'fas',
   iconName: 'custom-sun' as IconName,
   icon: [
@@ -109,7 +109,7 @@ export const facSun: IconDefinition = {
   ],
 };
 
-export const facSunMoon: IconDefinition = {
+const facSunMoon: IconDefinition = {
   prefix: 'fas',
   iconName: 'custom-sun-moon' as IconName,
   icon: [
@@ -121,7 +121,7 @@ export const facSunMoon: IconDefinition = {
   ],
 };
 
-export const facSparkle: IconDefinition = {
+const facSparkle: IconDefinition = {
   prefix: 'fas',
   iconName: 'custom-sparkle' as IconName,
   icon: [

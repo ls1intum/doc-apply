@@ -51,9 +51,6 @@ public class AuthenticationService {
         Optional<DeletedUser> tombstone = deletedUserRepository.findById(userId);
         if (tombstone.isPresent()) {
             if (!isIssuedAfterDeletion(jwt, tombstone.get())) {
-                // Applicant sessions live in httpOnly cookies the browser keeps sending, and this
-                // refusal happens before authorization, so even the public logout endpoint is turned
-                // away. Clearing them here is what lets the browser reach the site again.
                 clearSessionCookies();
                 throw new InvalidBearerTokenException("The account behind this token was deleted.");
             }

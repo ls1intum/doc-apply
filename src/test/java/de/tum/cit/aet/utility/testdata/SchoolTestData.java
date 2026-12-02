@@ -27,8 +27,6 @@ public final class SchoolTestData {
         return school;
     }
 
-    // --- Save to Repository variants -------------------------------------------------------------------------
-
     /**
      * Saved School with default name and abbreviation.
      */

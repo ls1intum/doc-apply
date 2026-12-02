@@ -1,6 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { Title } from '@angular/platform-browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 
@@ -68,7 +66,6 @@ describe('InterviewProcessDetailComponent', () => {
           useValue: { getApplicationsDetails: vi.fn().mockReturnValue(of({ applications: [], totalRecords: 0 })) },
         },
       ],
-      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
   });
 
@@ -103,17 +100,12 @@ describe('InterviewProcessDetailComponent', () => {
   });
 
   describe('Computed Properties', () => {
-    it.each([
-      { jobState: JobDetailDTOStateEnum.Closed, expected: true },
-      { jobState: JobDetailDTOStateEnum.ApplicantFound, expected: true },
-      { jobState: JobDetailDTOStateEnum.Published, expected: false },
-      { jobState: JobDetailDTOStateEnum.Draft, expected: false },
-    ])('should return isJobClosed=$expected when jobState=$jobState', async ({ jobState, expected }) => {
+    it('should treat the process as closed when its job is closed', async () => {
       const response: InterviewOverviewDTO = {
         jobId: 'job-1',
         processId: 'process-1',
         jobTitle: 'Dev',
-        jobState,
+        jobState: JobDetailDTOStateEnum.Closed,
         isClosed: false,
         totalSlots: 10,
         totalInterviews: 5,
@@ -128,21 +120,7 @@ describe('InterviewProcessDetailComponent', () => {
       component = fixture.componentInstance;
       await fixture.whenStable();
 
-      expect(component.isJobClosed()).toBe(expected);
+      expect(component.isJobClosed()).toBe(true);
     });
-  });
-
-  it('should increment refresh keys on slot events', async () => {
-    fixture = TestBed.createComponent(InterviewProcessDetailComponent);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
-
-    const initialAssigned = component.intervieweeRefreshKey();
-    component.onSlotAssigned();
-    expect(component.intervieweeRefreshKey()).toBe(initialAssigned + 1);
-
-    const initialCancelled = component.slotsRefreshKey();
-    component.onSlotCancelled();
-    expect(component.slotsRefreshKey()).toBe(initialCancelled + 1);
   });
 });

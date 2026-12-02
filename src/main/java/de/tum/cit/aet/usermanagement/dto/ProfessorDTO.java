@@ -10,7 +10,7 @@ public record ProfessorDTO(String firstName, String lastName, String email, Stri
      * fields from the job itself rather than from the professor's membership list (a professor may belong to
      * multiple groups).
      *
-     * <p>The job retains its research group even after the supervising professor
+     * The job retains its research group even after the supervising professor
      * is anonymised, so this is the safe choice for application/evaluation flows
      * where the original research-group context still matters. Research-group
      * fields are left null when the job has no research group (e.g. the

@@ -15,7 +15,7 @@ import tech.jhipster.config.JHipsterConstants;
 
 /**
  * Aspect for logging execution of service and repository Spring components.
- * <p>
+ *
  * By default, it only runs with the "dev" profile.
  */
 @Aspect
@@ -35,17 +35,13 @@ public class LoggingAspect {
             " || within(@org.springframework.stereotype.Service *)" +
             " || within(@org.springframework.web.bind.annotation.RestController *)"
     )
-    public void springBeanPointcut() {
-        // Method is empty as this is just a Pointcut, the implementations are in the advices.
-    }
+    public void springBeanPointcut() {}
 
     /**
      * Pointcut that matches all Spring beans in the application's main packages.
      */
     @Pointcut("within(de.tum.cit.aet.repository..*)" + " || within(de.tum.cit.aet.service..*)" + " || within(de.tum.cit.aet.web.rest..*)")
-    public void applicationPackagePointcut() {
-        // Method is empty as this is just a Pointcut, the implementations are in the advices.
-    }
+    public void applicationPackagePointcut() {}
 
     /**
      * Retrieves the {@link Logger} associated to the given {@link JoinPoint}.

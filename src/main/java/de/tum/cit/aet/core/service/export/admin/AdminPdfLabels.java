@@ -5,11 +5,11 @@ import java.util.Map;
 /**
  * Hard-coded English label set used when generating PDFs from inside the admin
  * bulk export. The user-facing PDF endpoints normally receive their labels from
- * the Angular frontend (so they can follow the user's selected language), but
+ * the Angular client (so they can follow the user's selected language), but
  * admin exports run server-side from a scheduled job and have no request locale
  * — we ship a single, stable English label set instead.
  *
- * <p>Keep this in sync with the keys read by
+ * Keep this in sync with the keys read by
  * {@link de.tum.cit.aet.core.service.PDFExportService}.
  */
 final class AdminPdfLabels {

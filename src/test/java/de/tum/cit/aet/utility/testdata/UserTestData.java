@@ -97,8 +97,6 @@ public final class UserTestData {
         return u;
     }
 
-    // --- Saved variants
-    // -------------------------------------------------------------------------
     public static User savedUser(UserRepository repo) {
         return repo.save(newUser());
     }

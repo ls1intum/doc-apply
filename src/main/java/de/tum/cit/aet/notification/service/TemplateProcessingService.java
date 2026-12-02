@@ -43,12 +43,17 @@ public class TemplateProcessingService {
     @Value("${aet.client.url}")
     private String url;
 
+    /**
+     * Creates the service and disables FreeMarker's ?new built-in to prevent server-side template injection:
+     * it would otherwise let user-supplied email templates instantiate arbitrary Java classes
+     * (e.g. freemarker.template.utility.Execute).
+     *
+     * @param freemarkerConfig   the FreeMarker configuration used to render templates
+     * @param siteSettingService the service providing the configured site name
+     */
     public TemplateProcessingService(Configuration freemarkerConfig, SiteSettingService siteSettingService) {
         this.freemarkerConfig = freemarkerConfig;
         this.siteSettingService = siteSettingService;
-        // Prevent Server-Side Template Injection (SSTI) by disabling the ?new built-in,
-        // which would otherwise allow instantiation of arbitrary Java classes (e.g.
-        // freemarker.template.utility.Execute) from user-supplied email templates.
         freemarkerConfig.setNewBuiltinClassResolver(TemplateClassResolver.ALLOWS_NOTHING_RESOLVER);
     }
 
@@ -63,7 +68,6 @@ public class TemplateProcessingService {
         try {
             Map<String, Object> dataModel = content == null ? new HashMap<>() : createDataModel(content);
             dataModel.put(TemplateVariable.SITE_NAME.getValue(), siteSettingService.getSiteName());
-            // Render subject through Freemarker string template
             Template subjectTemplate = new Template("subject", new StringReader(rawSubject), freemarkerConfig);
             String renderedSubject = render(subjectTemplate, dataModel);
             return siteSettingService.getSiteName() + " - " + renderedSubject;
@@ -286,7 +290,6 @@ public class TemplateProcessingService {
         dataModel.put(TemplateVariable.INTERVIEW_LOCATION.getValue(), slot.getLocation());
         dataModel.put(TemplateVariable.INTERVIEW_STREAM_LINK.getValue(), slot.getStreamLink());
 
-        // Add applicant data from interviewee
         if (slot.getInterviewee() != null && slot.getInterviewee().getApplication() != null) {
             Application application = slot.getInterviewee().getApplication();
             User applicant = application.getApplicant().getUser();
@@ -315,10 +318,8 @@ public class TemplateProcessingService {
      * @param interviewee the interviewee object
      */
     private void addIntervieweeData(Map<String, Object> dataModel, Interviewee interviewee) {
-        // Reuse application data (name, etc.)
         addApplicationData(dataModel, interviewee.getApplication());
 
-        // Add booking link: {clientUrl}/interview-booking/{processId}
         String bookingLink = url + "/interview-booking/" + interviewee.getInterviewProcess().getId();
         dataModel.put(TemplateVariable.BOOKING_LINK.getValue(), bookingLink);
     }

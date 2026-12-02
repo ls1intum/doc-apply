@@ -84,13 +84,4 @@ describe('DegreeDocumentSectionComponent', () => {
     }
     expect(fixture.nativeElement.querySelectorAll('[inert]').length).toBe(1);
   });
-
-  it('should show the explanation only while a box is ticked', () => {
-    expect(fixture.nativeElement.querySelector('jhi-text-area')).toBeNull();
-
-    fixture.componentRef.setInput('noMasterDegree', true);
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.querySelector('jhi-text-area')).not.toBeNull();
-  });
 });

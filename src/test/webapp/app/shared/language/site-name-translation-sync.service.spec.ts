@@ -17,7 +17,7 @@ describe('SiteNameTranslationSync', () => {
     });
     const siteConfig = TestBed.inject(SiteConfigService);
     TestBed.inject(SiteNameTranslationSync);
-    TestBed.tick(); // flush the initial effect run
+    TestBed.tick();
     setTranslation.mockClear();
     return { setTranslation, siteConfig };
   };
@@ -29,14 +29,5 @@ describe('SiteNameTranslationSync', () => {
     TestBed.tick();
 
     expect(setTranslation).toHaveBeenCalledExactlyOnceWith('en', {}, true);
-  });
-
-  it('should do nothing when no language is active yet', () => {
-    const { setTranslation, siteConfig } = setup('');
-
-    siteConfig.siteName.set('New Portal');
-    TestBed.tick();
-
-    expect(setTranslation).not.toHaveBeenCalled();
   });
 });

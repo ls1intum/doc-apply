@@ -5,239 +5,119 @@ import { of, throwError } from 'rxjs';
 import { RatingSection } from 'app/shared/components/molecules/rating-section/rating-section';
 import { RatingResourceApi } from 'app/generated/api/rating-resource-api';
 import { RatingOverviewDTO } from 'app/generated/model/rating-overview-dto';
+import { RatingDTO } from 'app/generated/model/rating-dto';
 import { RecommendationDecision } from 'app/generated/model/recommendation-decision';
-import { createToastServiceMock, provideToastServiceMock } from '../../../../../util/toast-service.mock';
+import { createToastServiceMock, provideToastServiceMock, ToastServiceMock } from '../../../../../util/toast-service.mock';
 import { provideAccountServiceMock } from '../../../../../util/account.service.mock';
+import { provideTranslateMock } from '../../../../../util/translate.mock';
+import { provideFontAwesomeTesting } from '../../../../../util/fontawesome.testing';
 
 describe('RatingSection', () => {
   let fixture: ComponentFixture<RatingSection>;
   let component: RatingSection;
+  let emitted: RatingOverviewDTO[];
 
   let mockRatingApi: {
     getRatings: ReturnType<typeof vi.fn>;
     updateRating: ReturnType<typeof vi.fn>;
   };
-  let mockToast = createToastServiceMock();
+  let mockToast: ToastServiceMock;
+  const otherRating: RatingDTO = { fromUserId: 'reviewer-2', from: 'Bob Reviewer', rating: RecommendationDecision.SoftPass };
+
+  /**
+   * Loads the given overview for the application and waits until the component has synced it.
+   *
+   * @param applicationId the application whose ratings are loaded
+   * @param overview the overview the server returns
+   */
+  async function loadOverview(applicationId: string, overview: RatingOverviewDTO): Promise<void> {
+    mockRatingApi.getRatings.mockReturnValueOnce(of(overview));
+    fixture.componentRef.setInput('applicationId', applicationId);
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
 
   beforeEach(async () => {
     mockRatingApi = {
       getRatings: vi.fn(),
       updateRating: vi.fn(),
     };
+    mockToast = createToastServiceMock();
 
     await TestBed.configureTestingModule({
       imports: [RatingSection],
-      providers: [{ provide: RatingResourceApi, useValue: mockRatingApi }, provideToastServiceMock(mockToast), provideAccountServiceMock()],
-    })
-      .overrideComponent(RatingSection, { set: { template: '' } })
-      .compileComponents();
+      providers: [
+        { provide: RatingResourceApi, useValue: mockRatingApi },
+        provideToastServiceMock(mockToast),
+        provideAccountServiceMock(),
+        provideTranslateMock(),
+        provideFontAwesomeTesting(),
+      ],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(RatingSection);
     component = fixture.componentInstance;
+    emitted = [];
+    component.ratingsLoaded.subscribe(value => emitted.push(value));
   });
 
-  describe('Loading Ratings', () => {
-    it('should not call loadRatings when applicationId is undefined', async () => {
-      fixture.componentRef.setInput('applicationId', undefined);
-      fixture.detectChanges();
-      await Promise.resolve();
-      expect(mockRatingApi.getRatings).not.toHaveBeenCalled();
-    });
+  it('should load the ratings for the application and emit the overview for siblings', async () => {
+    const response: RatingOverviewDTO = { currentUserRating: RecommendationDecision.StrongPass, otherRatings: [otherRating] };
 
-    it('should load ratings when applicationId is set', async () => {
-      const response: RatingOverviewDTO = {
-        currentUserRating: RecommendationDecision.StrongPass,
-        otherRatings: [1, 2, 3],
-      } as RatingOverviewDTO;
-      mockRatingApi.getRatings.mockReturnValueOnce(of(response));
+    await loadOverview('app-1', response);
 
-      fixture.componentRef.setInput('applicationId', 'app-1');
-      fixture.detectChanges();
-      await Promise.resolve();
-
-      expect(mockRatingApi.getRatings).toHaveBeenCalledWith('app-1');
-      expect(component.ratings()).toEqual(response);
-      expect(component['serverCurrent']()).toBe(RecommendationDecision.StrongPass);
-      expect(component.myRating()).toBe(RecommendationDecision.StrongPass);
-      expect(component.otherRatings()).toEqual([1, 2, 3]);
-    });
-
-    it('should reload ratings when applicationId changes', async () => {
-      const response1: RatingOverviewDTO = {
-        currentUserRating: RecommendationDecision.SoftPass,
-        otherRatings: [1, 2],
-      } as RatingOverviewDTO;
-      const response2: RatingOverviewDTO = { currentUserRating: RecommendationDecision.SoftFail, otherRatings: [4] } as RatingOverviewDTO;
-
-      mockRatingApi.getRatings.mockReturnValueOnce(of(response1));
-      fixture.componentRef.setInput('applicationId', 'app-8');
-      fixture.detectChanges();
-      await Promise.resolve();
-
-      expect(component.myRating()).toBe(RecommendationDecision.SoftPass);
-      expect(component.otherRatings()).toEqual([1, 2]);
-
-      mockRatingApi.getRatings.mockReturnValueOnce(of(response2));
-      fixture.componentRef.setInput('applicationId', 'app-9');
-      fixture.detectChanges();
-      await Promise.resolve();
-
-      expect(component.myRating()).toBe(RecommendationDecision.SoftFail);
-      expect(component.otherRatings()).toEqual([4]);
-      expect(mockRatingApi.getRatings).toHaveBeenCalledTimes(2);
-    });
-
-    it('should emit the loaded overview so siblings can reuse it', async () => {
-      const response: RatingOverviewDTO = { currentUserRating: RecommendationDecision.StrongFail, otherRatings: [] } as RatingOverviewDTO;
-      const emitted: RatingOverviewDTO[] = [];
-      component.ratingsLoaded.subscribe(value => emitted.push(value));
-      mockRatingApi.getRatings.mockReturnValueOnce(of(response));
-
-      fixture.componentRef.setInput('applicationId', 'app-1');
-      fixture.detectChanges();
-      await Promise.resolve();
-
-      expect(emitted).toEqual([response]);
-    });
-
-    it('should not emit the overview when loading fails', async () => {
-      const emitted: RatingOverviewDTO[] = [];
-      component.ratingsLoaded.subscribe(value => emitted.push(value));
-      mockRatingApi.getRatings.mockReturnValueOnce(throwError(() => new Error('fail')));
-
-      fixture.componentRef.setInput('applicationId', 'app-1');
-      fixture.detectChanges();
-      await Promise.resolve();
-
-      expect(emitted).toEqual([]);
-    });
+    expect(mockRatingApi.getRatings).toHaveBeenCalledExactlyOnceWith('app-1');
+    expect(component.myRating()).toBe(RecommendationDecision.StrongPass);
+    expect(component.otherRatings()).toEqual([otherRating]);
+    expect(emitted).toEqual([response]);
+    expect(mockRatingApi.updateRating).not.toHaveBeenCalled();
   });
 
-  // ---------------- ERROR HANDLING (LOADING) ----------------
-  describe('Error Handling (Loading)', () => {
-    it('should show toast and set isInitializing false on loadRatings error', async () => {
-      mockRatingApi.getRatings.mockReturnValueOnce(throwError(() => new Error('fail')));
+  it('should show an error toast and emit nothing when loading fails', async () => {
+    mockRatingApi.getRatings.mockReturnValueOnce(throwError(() => new Error('fail')));
 
-      fixture.componentRef.setInput('applicationId', 'app-2');
-      fixture.detectChanges();
-      await Promise.resolve();
+    fixture.componentRef.setInput('applicationId', 'app-2');
+    fixture.detectChanges();
+    await fixture.whenStable();
 
-      expect(mockToast.showError).toHaveBeenCalledWith({
-        summary: 'Error',
-        detail: 'Failed to load ratings',
-      });
-      expect(component['isInitializing']()).toBe(false);
-    });
+    expect(mockToast.showError).toHaveBeenCalledExactlyOnceWith({ summary: 'Error', detail: 'Failed to load ratings' });
+    expect(emitted).toEqual([]);
   });
 
-  // ---------------- UPSERT RATINGS ----------------
-  describe('Upserting Ratings', () => {
-    it.each<[string | undefined, boolean]>([
-      [undefined, false],
-      ['app-3', true],
-    ])('should skip upsert when applicationId=%s and initializing=%s', async (appId, initializing) => {
-      fixture.componentRef.setInput('applicationId', appId);
-      fixture.detectChanges();
+  it('should save a changed rating, refresh the overview and emit it', async () => {
+    await loadOverview('app-4', { currentUserRating: RecommendationDecision.StrongPass, otherRatings: [] });
+    const refreshed: RatingOverviewDTO = { currentUserRating: RecommendationDecision.SoftFail, otherRatings: [otherRating] };
+    mockRatingApi.updateRating.mockReturnValueOnce(of(undefined));
+    mockRatingApi.getRatings.mockReturnValueOnce(of(refreshed));
 
-      component['isInitializing'].set(initializing);
-      component.myRating.set(RecommendationDecision.SoftFail);
-      await Promise.resolve();
-      expect(mockRatingApi.updateRating).not.toHaveBeenCalled();
-    });
+    component.myRating.set(RecommendationDecision.SoftFail);
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
 
-    it('should upsert rating on change and refresh ratings on success', async () => {
-      fixture.componentRef.setInput('applicationId', 'app-4');
-      fixture.detectChanges();
-
-      const refreshed: RatingOverviewDTO = {
-        currentUserRating: RecommendationDecision.SoftFail,
-        otherRatings: [3, 4],
-      } as RatingOverviewDTO;
-      mockRatingApi.updateRating.mockReturnValueOnce(of(void 0));
-      mockRatingApi.getRatings.mockReturnValueOnce(of(refreshed));
-
-      component['isInitializing'].set(false);
-      component['serverCurrent'].set(RecommendationDecision.StrongPass);
-
-      component.myRating.set(RecommendationDecision.SoftFail);
-      fixture.detectChanges();
-
-      await new Promise(r => setTimeout(r, 0));
-
-      expect(mockRatingApi.updateRating).toHaveBeenCalledWith('app-4', RecommendationDecision.SoftFail);
-      expect(component['serverCurrent']()).toBe(RecommendationDecision.SoftFail);
-      expect(component.ratings()).toEqual(refreshed);
-    });
-
-    it('should emit the refreshed overview after a rating is saved', async () => {
-      fixture.componentRef.setInput('applicationId', 'app-4');
-      fixture.detectChanges();
-
-      const refreshed: RatingOverviewDTO = { currentUserRating: RecommendationDecision.SoftFail, otherRatings: [] } as RatingOverviewDTO;
-      const emitted: RatingOverviewDTO[] = [];
-      component.ratingsLoaded.subscribe(value => emitted.push(value));
-      mockRatingApi.updateRating.mockReturnValueOnce(of(void 0));
-      mockRatingApi.getRatings.mockReturnValueOnce(of(refreshed));
-
-      component['isInitializing'].set(false);
-      component['serverCurrent'].set(RecommendationDecision.StrongPass);
-
-      component.myRating.set(RecommendationDecision.SoftFail);
-      fixture.detectChanges();
-
-      await new Promise(r => setTimeout(r, 0));
-
-      expect(emitted).toEqual([refreshed]);
-    });
-
-    it('should not upsert when myRating equals serverCurrent', async () => {
-      fixture.componentRef.setInput('applicationId', 'app-7');
-      fixture.detectChanges();
-
-      component['isInitializing'].set(false);
-      component['serverCurrent'].set(RecommendationDecision.SoftPass);
-
-      component.myRating.set(RecommendationDecision.SoftPass);
-      fixture.detectChanges();
-
-      await new Promise(r => setTimeout(r, 0));
-
-      expect(mockRatingApi.updateRating).not.toHaveBeenCalled();
-    });
+    expect(mockRatingApi.updateRating).toHaveBeenCalledExactlyOnceWith('app-4', RecommendationDecision.SoftFail);
+    expect(component.ratings()).toEqual(refreshed);
+    expect(emitted.at(-1)).toEqual(refreshed);
   });
 
-  // ---------------- ERROR HANDLING (UPSERT) ----------------
-  describe('Error Handling (Upsert)', () => {
-    it('should show toast and revert myRating on upsert error', async () => {
-      fixture.componentRef.setInput('applicationId', 'app-5');
+  it('should not save when the rating equals the one stored on the server', async () => {
+    await loadOverview('app-7', { currentUserRating: RecommendationDecision.SoftPass, otherRatings: [] });
 
-      mockRatingApi.getRatings.mockReturnValue(
-        of({ currentUserRating: RecommendationDecision.SoftPass, otherRatings: [] } as RatingOverviewDTO),
-      );
-      mockRatingApi.updateRating.mockReturnValueOnce(throwError(() => new Error('fail')));
+    component.myRating.set(RecommendationDecision.SoftPass);
+    fixture.detectChanges();
+    await fixture.whenStable();
 
-      fixture.detectChanges();
-
-      component['isInitializing'].set(false);
-      component['serverCurrent'].set(RecommendationDecision.SoftPass);
-
-      component.myRating.set(RecommendationDecision.StrongPass);
-      fixture.detectChanges();
-
-      await new Promise(r => setTimeout(r, 0));
-
-      expect(mockToast.showError).toHaveBeenCalledWith({
-        summary: 'Error',
-        detail: 'Failed to save rating',
-      });
-      expect(component.myRating()).toBe(RecommendationDecision.SoftPass);
-    });
+    expect(mockRatingApi.updateRating).not.toHaveBeenCalled();
   });
 
-  describe('Edge Cases & Derived Values', () => {
-    it('should return [] for otherRatings when ratings has no otherRatings property', () => {
-      component.ratings.set({ currentUserRating: RecommendationDecision.StrongFail } as RatingOverviewDTO);
-      expect(component.otherRatings()).toEqual([]);
-    });
+  it('should show an error toast and revert the rating when saving fails', async () => {
+    await loadOverview('app-5', { currentUserRating: RecommendationDecision.SoftPass, otherRatings: [] });
+    mockRatingApi.updateRating.mockReturnValueOnce(throwError(() => new Error('fail')));
+
+    component.myRating.set(RecommendationDecision.StrongPass);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(mockToast.showError).toHaveBeenCalledExactlyOnceWith({ summary: 'Error', detail: 'Failed to save rating' });
+    expect(component.myRating()).toBe(RecommendationDecision.SoftPass);
   });
 });

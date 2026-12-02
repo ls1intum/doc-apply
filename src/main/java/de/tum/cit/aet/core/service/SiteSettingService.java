@@ -31,13 +31,15 @@ public class SiteSettingService {
         this.systemSettingRepository = systemSettingRepository;
     }
 
+    /**
+     * Loads the stored site name. The default is kept when loading fails, because the table may not
+     * exist during API docs generation with the no-liquibase profile.
+     */
     @PostConstruct
     void init() {
         try {
             systemSettingRepository.findById(SETTING_KEY).ifPresent(setting -> siteName = setting.getValue());
-        } catch (Exception e) {
-            // Table may not exist during API docs generation (no-liquibase profile); keep the default
-        }
+        } catch (Exception e) {}
     }
 
     /**

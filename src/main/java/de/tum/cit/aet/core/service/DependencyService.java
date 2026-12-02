@@ -23,12 +23,12 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Service for parsing project dependencies and scanning them for known security vulnerabilities.
  *
- * <p>Collects server-side dependencies from {@code build.gradle} (Java/Gradle) and client-side
- * dependencies from {@code package.json} (pnpm), then queries the
- * <a href="https://osv.dev">OSV.dev</a> vulnerability database to identify known CVEs.</p>
+ * Collects server-side dependencies from {@code build.gradle} (Java/Gradle) and client-side
+ * dependencies from {@code package.json} (pnpm), then queries the OSV.dev vulnerability database
+ * (https://osv.dev) to identify known CVEs.
  *
- * <p>Results are cached for {@value #CACHE_TTL_SECONDS} seconds to minimize
- * external API calls. Use {@link #refresh()} to bypass the cache.</p>
+ * Results are cached for {@value #CACHE_TTL_SECONDS} seconds to minimize
+ * external API calls. Use {@link #refresh()} to bypass the cache.
  */
 @Slf4j
 @Service
@@ -87,7 +87,7 @@ public class DependencyService {
     /**
      * Returns the cached dependencies overview if still valid, otherwise triggers a full refresh.
      *
-     * <p>The cache is valid for {@value #CACHE_TTL_SECONDS} seconds after the last refresh.</p>
+     * The cache is valid for {@value #CACHE_TTL_SECONDS} seconds after the last refresh.
      *
      * @return the dependencies overview containing all dependencies and vulnerability counts
      */
@@ -221,8 +221,8 @@ public class DependencyService {
     /**
      * Parses client-side (pnpm) dependencies from {@code package.json}.
      *
-     * <p>Extracts both {@code dependencies} and {@code devDependencies} sections,
-     * handling scoped packages (e.g. {@code @angular/core}) by splitting into group and name.</p>
+     * Extracts both {@code dependencies} and {@code devDependencies} sections,
+     * handling scoped packages (e.g. {@code @angular/core}) by splitting into group and name.
      *
      * @return list of client dependencies, or an empty list if {@code package.json} is not found
      */
@@ -266,8 +266,8 @@ public class DependencyService {
     /**
      * Enriches each dependency with vulnerability data from OSV.dev.
      *
-     * <p>Queries the OSV batch API using each dependency's Package URL (purl).
-     * Dependencies are processed in batches of {@value #OSV_BATCH_SIZE} to respect API limits.</p>
+     * Queries the OSV batch API using each dependency's Package URL (purl).
+     * Dependencies are processed in batches of {@value #OSV_BATCH_SIZE} to respect API limits.
      *
      * @param deps the list of dependencies to enrich
      * @return a new list of dependencies with vulnerability information attached
@@ -331,6 +331,14 @@ public class DependencyService {
             .block();
     }
 
+    /**
+     * Parses the OSV batch results into vulnerability DTOs. When the batch response carries no
+     * severity data for a vulnerability, its full details are fetched from OSV.
+     *
+     * @param results the {@code results} array of the batch response
+     * @param batch   the dependencies of the batch, in request order
+     * @param result  the map from Package URL to vulnerabilities to fill
+     */
     private void parseOsvResults(JsonNode results, List<DependencyDTO> batch, Map<String, List<VulnerabilityDTO>> result) {
         for (int j = 0; j < results.size() && j < batch.size(); j++) {
             JsonNode vulns = results.get(j).get("vulns");
@@ -344,8 +352,6 @@ public class DependencyService {
                 String summary = v.path("summary").asString(null);
                 String severity = extractSeverity(v);
 
-                // If severity could not be determined from the batch response,
-                // fetch the full vulnerability details from OSV
                 if ("LOW".equals(severity) && !hasSeverityData(v)) {
                     JsonNode fullVuln = fetchFullVulnerability(id);
                     if (fullVuln != null) {
@@ -437,6 +443,13 @@ public class DependencyService {
         return "LOW";
     }
 
+    /**
+     * Derives the severity from the CVSS entries of a vulnerability. A numeric score is used directly,
+     * a CVSS v3 vector is scored, and a CVSS v4 vector is approximated from its base metrics.
+     *
+     * @param vuln the OSV vulnerability JSON node
+     * @return the severity string, or {@code null} if no CVSS entry yields one
+     */
     private String severityFromCvss(JsonNode vuln) {
         JsonNode sev = vuln.get("severity");
         if (sev == null || !sev.isArray()) {
@@ -452,14 +465,11 @@ public class DependencyService {
 
             String type = s.path("type").asString("");
             if (type.startsWith("CVSS")) {
-                // Try CVSS v3 base score computation
                 Double baseScore = computeCvssV3BaseScore(score);
                 if (baseScore != null) {
                     return cvssToSeverity(baseScore);
                 }
 
-                // For CVSS v4 or other versions, extract severity from the vector's
-                // base metrics if possible (approximate via macrovector approach)
                 if (score.startsWith("CVSS:4")) {
                     return extractCvssV4SeverityFromVector(score);
                 }
@@ -470,7 +480,9 @@ public class DependencyService {
 
     /**
      * Approximates CVSS v4 severity from the vector string by analyzing the base metric values.
-     * Uses a simplified heuristic since the full CVSS v4 scoring algorithm is significantly more complex.
+     * Uses a simplified heuristic since the full CVSS v4 scoring algorithm is significantly more complex:
+     * the vulnerable system impact (VC, VI, VA) is the primary signal, refined by attack vector,
+     * complexity, privileges and user interaction.
      *
      * @param vector the CVSS v4 vector string (e.g. "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/...")
      * @return the approximate severity string, or {@code null} if the vector cannot be parsed
@@ -484,14 +496,12 @@ public class DependencyService {
             }
         }
 
-        // Check vulnerable system impact (VC, VI, VA) — the primary impact metrics in CVSS v4
         String vc = metrics.getOrDefault("VC", "N");
         String vi = metrics.getOrDefault("VI", "N");
         String va = metrics.getOrDefault("VA", "N");
         boolean anyHighImpact = "H".equals(vc) || "H".equals(vi) || "H".equals(va);
         boolean anyLowImpact = "L".equals(vc) || "L".equals(vi) || "L".equals(va);
 
-        // Check attack complexity and privileges
         boolean networkAccessible = "N".equals(metrics.getOrDefault("AV", ""));
         boolean lowComplexity = "L".equals(metrics.getOrDefault("AC", ""));
         boolean noPrivileges = "N".equals(metrics.getOrDefault("PR", ""));
@@ -548,7 +558,7 @@ public class DependencyService {
      *
      * @param vector the CVSS vector string (e.g. "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
      * @return the computed base score (0.0–10.0), or {@code null} if the vector is not a valid CVSS v3 string
-     * @see <a href="https://www.first.org/cvss/v3.1/specification-document">CVSS v3.1 Specification</a>
+     * @see "CVSS v3.1 Specification: https://www.first.org/cvss/v3.1/specification-document"
      */
     private Double computeCvssV3BaseScore(String vector) {
         if (vector == null || !vector.startsWith("CVSS:3")) {
@@ -636,9 +646,9 @@ public class DependencyService {
      * Maps a numeric CVSS score to a severity label.
      *
      * @param score the CVSS score (0.0 - 10.0)
-     * @return "CRITICAL" if &ge; {@value #CVSS_CRITICAL_THRESHOLD},
-     *         "HIGH" if &ge; {@value #CVSS_HIGH_THRESHOLD},
-     *         "MEDIUM" if &ge; {@value #CVSS_MEDIUM_THRESHOLD},
+     * @return "CRITICAL" if >= {@value #CVSS_CRITICAL_THRESHOLD},
+     *         "HIGH" if >= {@value #CVSS_HIGH_THRESHOLD},
+     *         "MEDIUM" if >= {@value #CVSS_MEDIUM_THRESHOLD},
      *         otherwise "LOW"
      */
     private String cvssToSeverity(double score) {
