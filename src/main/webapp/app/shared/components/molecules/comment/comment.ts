@@ -1,9 +1,9 @@
-import { Component, ViewEncapsulation, computed, effect, inject, input, model, output } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular';
-import { TranslateService } from '@ngx-translate/core';
+import { Component, ViewEncapsulation, computed, effect, input, model, output, untracked } from '@angular/core';
+import { FormControl } from '@angular/forms';
 import { TimeAgoPipe } from 'app/shared/pipes';
 import { RecommendationDecision } from 'app/generated/model/recommendation-decision';
+import { TextAreaComponent } from 'app/shared/components/atoms/text-area/text-area.component';
+import { formSignal } from 'app/shared/util/form-signal.util';
 
 import { ButtonComponent } from '../../atoms/button/button.component';
 import { ConfirmDialog } from '../../atoms/confirm-dialog/confirm-dialog';
@@ -11,7 +11,7 @@ import { RatingComponent } from '../../atoms/rating/rating.component';
 
 @Component({
   selector: 'jhi-comment',
-  imports: [ButtonComponent, TumAetUiInputDirective, TimeAgoPipe, ConfirmDialog, RatingComponent],
+  imports: [ButtonComponent, TextAreaComponent, TimeAgoPipe, ConfirmDialog, RatingComponent],
   templateUrl: './comment.html',
   encapsulation: ViewEncapsulation.None,
 })
@@ -31,12 +31,8 @@ export class Comment {
   enterEdit = output();
   exitEdit = output();
 
-  protected draft = model<string>('');
-
-  protected placeholderText = computed(() => {
-    this.langChange();
-    return this.translateService.instant('entity.comment.placeholder');
-  });
+  protected readonly draftControl = new FormControl('', { nonNullable: true });
+  protected readonly draft = formSignal(this.draftControl, control => control.value);
 
   protected canSave = computed<boolean>(() => {
     if (this.isCreate()) return this.draft().length > 0;
@@ -57,38 +53,20 @@ export class Comment {
     const editing = this.isEdit();
     const creating = this.isCreate();
 
-    if (creating || !editing) {
-      this.draft.set(incoming);
+    if ((creating || !editing) && this.draftControl.value !== incoming) {
+      this.draftControl.setValue(incoming);
     }
   });
 
-  private translateService = inject(TranslateService);
-  private langChange = toSignal(this.translateService.onLangChange, { initialValue: undefined });
-
-  /**
-   * Stores the typed text and grows the textarea with its content so long comments never scroll inside the field.
-   *
-   * @param e the input event of the comment textarea
-   */
-  onInput(e: Event): void {
-    const textarea = e.target;
-    if (!(textarea instanceof HTMLTextAreaElement)) {
-      return;
-    }
-    textarea.style.height = 'auto';
-    const borderHeight = textarea.offsetHeight - textarea.clientHeight;
-    textarea.style.height = `${textarea.scrollHeight + borderHeight}px`;
-
-    const value = textarea.value;
-    this.draft.set(value);
-
-    if (this.isCreate()) {
+  private readonly syncCreateDraftEffect = effect(() => {
+    const value = this.draft();
+    if (untracked(() => this.isCreate())) {
       this.text.set(value);
     }
-  }
+  });
 
   startEdit(): void {
-    this.draft.set(this.text());
+    this.draftControl.setValue(this.text());
     this.enterEdit.emit();
   }
 
@@ -97,7 +75,7 @@ export class Comment {
   }
 
   onSave(): void {
-    this.saved.emit(this.draft());
+    this.saved.emit(this.draftControl.value);
     this.exitEdit.emit();
   }
 }

@@ -16,23 +16,25 @@
     (focus)="onFocus()"
     [tumAetUiInputId]="inputId()"
     [formControl]="formControl()"
-    rows="4"
+    [rows]="rows()"
     [attr.maxlength]="maxLength()"
     [placeholder]="displayPlaceholder()"
     [required]="required()"
     [tumAetUiInputInvalid]="inputState() === 'invalid'"
-    class="w-full resize-y"
+    [class]="textareaClass()"
     tumAetUiInput
   ></textarea>
 
-  <div class="flex justify-between gap-2">
-    <div class="error-text">
-      @if (errorEnabled() && inputState() === 'invalid' && !isFocused()) {
-        {{ errorMessage() }}
+  @if (errorEnabled() || maxLength()) {
+    <div class="flex justify-between gap-2">
+      <div class="error-text">
+        @if (errorEnabled() && inputState() === 'invalid' && !isFocused()) {
+          {{ errorMessage() }}
+        }
+      </div>
+      @if (maxLength(); as maxLength) {
+        <span class="shrink-0 text-sm text-text-secondary">{{ characterCount() }}/{{ maxLength }}</span>
       }
     </div>
-    @if (maxLength(); as maxLength) {
-      <span class="shrink-0 text-sm text-text-secondary">{{ characterCount() }}/{{ maxLength }}</span>
-    }
-  </div>
+  }
 </div>

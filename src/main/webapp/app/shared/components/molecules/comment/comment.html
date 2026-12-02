@@ -36,14 +36,13 @@
   <!-- Body -->
   <div class="w-full border border-border-default border-t-0 rounded-b-lg px-4 py-3">
     @if (isEdit() || isCreate()) {
-      <textarea
-        rows="3"
-        tumAetUiInput
-        [placeholder]="placeholderText()"
-        class="block w-full resize-none overflow-hidden"
-        [value]="draft()"
-        (input)="onInput($event)"
-      ></textarea>
+      <jhi-text-area
+        [control]="draftControl"
+        placeholder="entity.comment.placeholder"
+        [rows]="3"
+        [autoGrow]="true"
+        [errorEnabled]="false"
+      />
     } @else {
       <div class="whitespace-pre-wrap break-words">{{ text() }}</div>
     }

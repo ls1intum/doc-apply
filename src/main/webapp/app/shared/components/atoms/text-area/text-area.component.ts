@@ -9,7 +9,7 @@ import { BaseInputDirective } from '../base-input/base-input.component';
 
 /**
  * A labelled field for plain multi-line text. When it has a maximum length, it stops the input there and counts the
- * characters below the field.
+ * characters below the field. With auto-grow, the field grows with its content instead of scrolling inside.
  */
 @Component({
   selector: 'jhi-text-area',
@@ -20,6 +20,10 @@ import { BaseInputDirective } from '../base-input/base-input.component';
 export class TextAreaComponent extends BaseInputDirective<string> {
   /** The most characters the field accepts. */
   maxLength = input<number | undefined>(undefined);
+  rows = input<number>(4);
+  autoGrow = input<boolean>(false);
+
+  readonly textareaClass = computed(() => (this.autoGrow() ? 'w-full resize-none field-sizing-content min-h-20' : 'w-full resize-y'));
 
   readonly characterCount = computed(() => {
     const value = this.value();

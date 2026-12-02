@@ -9,10 +9,8 @@ describe('Comment', () => {
   let component: Comment;
 
   const inputText = (value: string): void => {
-    const textarea = document.createElement('textarea');
-    textarea.value = value;
-    textarea.addEventListener('input', event => component.onInput(event));
-    textarea.dispatchEvent(new Event('input'));
+    component['draftControl'].setValue(value);
+    fixture.detectChanges();
   };
 
   beforeEach(async () => {
@@ -30,7 +28,7 @@ describe('Comment', () => {
     fixture.componentRef.setInput('commentId', '1');
     fixture.componentRef.setInput('editingId', '1');
     component.text.set('old');
-    component['draft'].set('new');
+    component['draftControl'].setValue('new');
     fixture.detectChanges();
 
     expect(component['isEdit']()).toBe(true);
@@ -67,7 +65,7 @@ describe('Comment', () => {
     component.saved.subscribe(savedSpy);
     component.exitEdit.subscribe(exitSpy);
 
-    component['draft'].set('final');
+    component['draftControl'].setValue('final');
     component.onSave();
 
     expect(savedSpy).toHaveBeenCalledWith('final');
