@@ -372,7 +372,7 @@ def professor():
              spots=[(2.0, 5.2, r(0.03, 0.065, 0.46, 0.115))]),
         dict(kind="shot", len=6.5, tin="slide", img=img / "application-review" / "application-review-1.png",
              kicker="Review", title="Review candidates side by side",
-             sub="Education, motivation and documents on one page, with ratings and internal comments",
+             sub="Education, motivation and documents on one page, with recommendations and internal comments",
              spots=[(1.4, 3.6, r(0.3, 0.14, 0.7, 0.38)), (3.9, 6.2, r(0.67, 0.37, 0.95, 0.95))]),
         dict(kind="shot", len=5.0, tin="slide", img=img / "application-review" / "application-review-document-dialog.png", fit=True,
              kicker="Documents", title="Read CVs and transcripts in place", sub="Switch between the documents without downloading them", cam=STILL),
@@ -383,7 +383,7 @@ def professor():
              kicker="Slots", title="Create slots for several days", sub="Choose the dates, the length and the room in one dialog",
              cam=STILL, spots=[(1.2, 3.1, r(0.01, 0.13, 0.34, 0.5)), (3.4, 5.2, r(0.38, 0.09, 0.98, 0.88))]),
         dict(kind="shot", len=5.5, tin="slide", img=img / "interview" / "interviewee-assesment.png",
-             kicker="Assessment", title="Rate each interview", sub="A score and notes that only your team can see",
+             kicker="Assessment", title="Assess each interview", sub="A recommendation and notes that only your team can see",
              spots=[(1.8, 5.2, r(0.03, 0.08, 0.64, 0.5))]),
         dict(kind="outro", len=4.5, tin="zoom", title="Find your next doctoral candidate", sub="ls1intum.github.io/doc-apply"),
     ]
@@ -510,7 +510,7 @@ def application_review():
              kicker="Overview", title="Every application at a glance", sub="Search, filter by position and status, and open any application",
              spots=[(1.2, 5.3, r(0.03, 0.065, 0.46, 0.115))]),
         dict(kind="shot", len=5.5, tin="slide", img=img / "application-review-1.png",
-             kicker="Review", title="Candidates side by side", sub="Ratings and internal comments next to the application",
+             kicker="Review", title="Candidates side by side", sub="Recommendations and internal comments next to the application",
              spots=[(1.0, 3.2, r(0.3, 0.14, 0.7, 0.38)), (3.4, 5.8, r(0.67, 0.37, 0.95, 0.95))]),
         dict(kind="shot", len=5.0, tin="slide", img=img / "application-review-2.png",
              kicker="Decide", title="Accept, reject or invite", sub="Education, motivation and documents, then one click to decide",
@@ -535,7 +535,7 @@ def interview():
              kicker="Slots", title="Create slots for several days", sub="Choose the dates, the length and the room in one dialog",
              cam=STILL, spots=[(1.0, 2.9, r(0.01, 0.13, 0.34, 0.5)), (3.1, 5.3, r(0.38, 0.09, 0.98, 0.88))]),
         dict(kind="shot", len=4.5, tin="slide", img=img / "interviewee-assesment.png",
-             kicker="Assess", title="Rate each interview", sub="A score and notes that only your team can see",
+             kicker="Assess", title="Assess each interview", sub="A recommendation and notes that only your team can see",
              spots=[(1.2, 4.8, r(0.03, 0.08, 0.64, 0.5))]),
     ]
 
@@ -607,7 +607,7 @@ def ai_extraction():
              cam=STILL, spots=[(1.2, 5.8, r(0.79, 0.66, 0.98, 0.89))]),
         dict(kind="shot", len=5.5, tin="slide", img=img / "education-certificate-extraction.png", fit=True,
              kicker="Certificates", title="Degrees from your transcripts", sub="Study programs, universities and grades in one click",
-             cam=STILL, spots=[(1.0, 3.0, r(0.785, 0.395, 0.955, 0.46)), (3.2, 5.8, r(0.0, 0.5, 1.0, 0.94))]),
+             cam=STILL, spots=[(1.0, 3.0, r(0.785, 0.425, 0.955, 0.49)), (3.2, 5.8, r(0.0, 0.52, 1.0, 0.95))]),
     ]
 
 
