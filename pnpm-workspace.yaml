@@ -15,6 +15,7 @@ overrides:
   braces: 3.0.3
   browserslist: 4.29.6
   cookie: 1.1.1
+  cross-spawn: 7.1.2
   debug: 4.4.3
   esbuild: 0.28.1
   express: 5.1.0
