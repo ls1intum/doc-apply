@@ -1,0 +1,40 @@
+<div class="label-top label-input-wrapper">
+  @if (label()) {
+    <label class="custom-label" [for]="inputId()">
+      {{ displayLabel() }}
+      @if (required()) {
+        <span class="required">*</span>
+      }
+      @if (tooltipText()) {
+        <jhi-info-icon [tooltip]="displayTooltipText()" />
+      }
+    </label>
+  }
+
+  <textarea
+    (blur)="onBlur()"
+    (focus)="onFocus()"
+    [tumAetUiInputId]="inputId()"
+    [formControl]="formControl()"
+    [rows]="rows()"
+    [attr.maxlength]="maxLength()"
+    [placeholder]="displayPlaceholder()"
+    [required]="required()"
+    [tumAetUiInputInvalid]="inputState() === 'invalid'"
+    [class]="textareaClass()"
+    tumAetUiInput
+  ></textarea>
+
+  @if (errorEnabled() || maxLength()) {
+    <div class="flex justify-between gap-2">
+      <div class="error-text">
+        @if (errorEnabled() && inputState() === 'invalid' && !isFocused()) {
+          {{ errorMessage() }}
+        }
+      </div>
+      @if (maxLength(); as maxLength) {
+        <span class="shrink-0 text-sm text-text-secondary">{{ characterCount() }}/{{ maxLength }}</span>
+      }
+    </div>
+  }
+</div>

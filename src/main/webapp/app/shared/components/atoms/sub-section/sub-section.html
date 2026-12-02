@@ -5,6 +5,9 @@
     } @else {
       {{ titleKey() }}
     }
+    @if (tooltip(); as tooltip) {
+      <jhi-info-icon class="ml-1" [tooltip]="tooltip" [shouldTranslate]="shouldTranslate()" />
+    }
   </h3>
   <ng-content />
 </section>
