@@ -71,6 +71,13 @@
       <column name="bachelor_grade_lower_limit" type="varchar(10)"/>
       <column name="master_grade_upper_limit" type="varchar(10)"/>
       <column name="master_grade_lower_limit" type="varchar(10)"/>
+      <column name="no_bachelor_degree" type="boolean" defaultValueBoolean="false">
+        <constraints nullable="false"/>
+      </column>
+      <column name="no_master_degree" type="boolean" defaultValueBoolean="false">
+        <constraints nullable="false"/>
+      </column>
+      <column name="degree_status_explanation" type="varchar(1000)"/>
     </createTable>
     <createTable tableName="application_reviews">
       <column name="application_review_id" type="uuid">
@@ -132,6 +139,13 @@
       <column name="applicant_master_grade_lower_limit" type="varchar(255)"/>
       <column name="applicant_master_grade" type="varchar(255)"/>
       <column name="applicant_master_university" type="text"/>
+      <column name="applicant_no_bachelor_degree" type="boolean" defaultValueBoolean="false">
+        <constraints nullable="false"/>
+      </column>
+      <column name="applicant_no_master_degree" type="boolean" defaultValueBoolean="false">
+        <constraints nullable="false"/>
+      </column>
+      <column name="applicant_degree_status_explanation" type="varchar(1000)"/>
       <column name="reference_letters_confidential" type="boolean" defaultValueBoolean="true">
         <constraints nullable="false"/>
       </column>
