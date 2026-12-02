@@ -92,6 +92,7 @@
         [classStyling]="headerButtonClass + ' font-bold'"
         (click)="login()"
         label="header.login"
+        [loading]="loginLoading()"
         severity="primary"
         variant="text"
       />
@@ -137,7 +138,14 @@
           variant="outlined"
           [fullWidth]="true"
         />
-        <jhi-button (click)="login()" label="header.login" severity="primary" [fullWidth]="true" classStyling="font-bold" />
+        <jhi-button
+          (click)="login()"
+          label="header.login"
+          severity="primary"
+          [fullWidth]="true"
+          [loading]="loginLoading()"
+          classStyling="font-bold"
+        />
       </div>
     </div>
   </jhi-drawer>

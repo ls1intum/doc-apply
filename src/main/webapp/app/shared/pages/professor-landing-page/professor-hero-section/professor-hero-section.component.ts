@@ -38,6 +38,7 @@ export class ProfessorHeroSectionComponent {
   ];
 
   readonly accessRequestPending = inject(OnboardingOrchestratorService).accessRequestPending;
+  readonly redirectingToKeycloakLogin = inject(AuthFacadeService).redirectingToKeycloakLogin;
 
   private authFacadeService = inject(AuthFacadeService);
   private accountService = inject(AccountService);
