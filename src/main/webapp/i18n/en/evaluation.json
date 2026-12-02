@@ -105,6 +105,7 @@
       "applicationMotivation": "Motivation",
       "applicationSkills": "Skills",
       "applicationProjects": "Projects",
+      "degreeStatusExplanationTooltip": "The applicant has ticked that they do not hold a Bachelor's or Master's degree. In this field, they explain why, for example because they are still finishing it.",
       "applied": "Applied at",
       "start": "Earliest possible start date",
       "documentTitle": "Documents",
