@@ -10,31 +10,30 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class DateNormalizerTest {
 
+    /**
+     * Slash dates are read as US month/day unless the first part is greater than 12, and two-digit years below 30 map
+     * to the 2000s while the rest map to the 1900s.
+     *
+     * @param input the raw date string
+     * @param expected the expected ISO date
+     */
     @ParameterizedTest(name = "should normalize \"{0}\" to {1}")
     @CsvSource(
         {
-            // ISO date
             "1990-01-01,                1990-01-01",
-            // German dotted date
             "01.01.1990,                1990-01-01",
             "31.12.1985,                1985-12-31",
-            // US slash date (mm/dd/yyyy)
             "01/15/1990,                1990-01-15",
-            // EU slash date (dd/MM/yyyy disambiguated by day > 12)
             "15/01/1990,                1990-01-15",
-            // Two-digit year with pivot at 30
             "01/01/29,                  2029-01-01",
             "01/01/30,                  1930-01-01",
             "01/01/99,                  1999-01-01",
-            // English month names
             "'January 1, 1990',         1990-01-01",
             "'Jan 1, 1990',             1990-01-01",
-            // English month names with ordinal suffixes
             "'Jan 1st, 1990',           1990-01-01",
             "'January 2nd, 1990',       1990-01-02",
             "'Mar 3rd, 1990',           1990-03-03",
             "'April 4th, 1990',         1990-04-04",
-            // Whitespace trimming
             "'  1990-01-01  ',          1990-01-01",
         }
     )

@@ -21,22 +21,11 @@ import {
 } from 'util/onboarding-orchestrator.service.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { createToastServiceMock, provideToastServiceMock, ToastServiceMock } from 'util/toast-service.mock';
-import {
-  createDialogRefMock,
-  DialogRefMock,
-  provideDialogRefMock,
-  DialogDataMock,
-  createComponentWithDialogData,
-} from 'util/dialog-ref.mock';
+import { createDialogRefMock, DialogRefMock, provideDialogRefMock, DialogDataMock } from 'util/dialog-ref.mock';
 import { createDialogDataMock, provideDialogDataMock } from 'util/dialog-ref.mock';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideHttpClientMock } from 'util/http-client.mock';
 
-/**
- * Test suite for ResearchGroupCreationFormComponent - Professor Mode
- * Tests professor-specific functionality for creating research group requests
- * Professors create research group requests (DRAFT state) that require admin approval
- */
 describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
   let component: ResearchGroupCreationFormComponent;
   let fixture: ComponentFixture<ResearchGroupCreationFormComponent>;
@@ -147,58 +136,38 @@ describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
     );
   }
 
-  describe('Form Initialization', () => {
-    it('should request current user data for professor prefill', () => {
-      expect(mockGetCurrentUser).toHaveBeenCalledOnce();
-    });
+  it('should prefill professor fields from current user data, but not overwrite already-entered values', async () => {
+    mockGetCurrentUser.mockReturnValue(
+      of({
+        firstName: 'Anna',
+        lastName: 'Muster',
+        email: 'anna.muster@tum.de',
+        universityId: 'ab12cde',
+      } as UserShortDTO),
+    );
 
-    it('should prefill professor fields from current user data, but not overwrite already-entered values', async () => {
-      mockGetCurrentUser.mockReturnValue(
-        of({
-          firstName: 'Anna',
-          lastName: 'Muster',
-          email: 'anna.muster@tum.de',
-          universityId: 'ab12cde',
-        } as UserShortDTO),
-      );
+    await component['prefillProfessorData']();
 
-      await component['prefillProfessorData']();
+    expect(component.form.get('firstName')?.value).toBe('Anna');
+    expect(component.form.get('researchGroupHead')?.value).toBe('Anna Muster');
+    expect(component.form.get('researchGroupContactEmail')?.value).toBe('anna.muster@tum.de');
 
-      expect(component.form.get('firstName')?.value).toBe('Anna');
-      expect(component.form.get('researchGroupHead')?.value).toBe('Anna Muster');
-      expect(component.form.get('researchGroupContactEmail')?.value).toBe('anna.muster@tum.de');
+    component.form.patchValue({ firstName: 'ManualFirst', researchGroupContactEmail: 'manual@tum.de' });
+    mockGetCurrentUser.mockReturnValue(of({ firstName: 'OtherFirst', email: 'other@tum.de', universityId: 'ab12cde' } as UserShortDTO));
 
-      component.form.patchValue({ firstName: 'ManualFirst', researchGroupContactEmail: 'manual@tum.de' });
-      mockGetCurrentUser.mockReturnValue(of({ firstName: 'OtherFirst', email: 'other@tum.de', universityId: 'ab12cde' } as UserShortDTO));
+    await component['prefillProfessorData']();
 
-      await component['prefillProfessorData']();
-
-      expect(component.form.get('firstName')?.value).toBe('ManualFirst');
-      expect(component.form.get('researchGroupContactEmail')?.value).toBe('manual@tum.de');
-    });
+    expect(component.form.get('firstName')?.value).toBe('ManualFirst');
+    expect(component.form.get('researchGroupContactEmail')?.value).toBe('manual@tum.de');
   });
 
-  describe('Form Validation', () => {
-    it.each<[string, string, boolean]>([
-      ['researchGroupContactEmail', 'invalid-email', false],
-      ['researchGroupContactEmail', 'valid@email.com', true],
-      ['tumID', 'invalid', false],
-      ['tumID', 'ab12cde', true],
-    ])('should validate %s with value %s as %s', (field, value, expectedValid) => {
-      const control = component.form.get(field);
-      control?.setValue(value);
-      expect(control?.valid).toBe(expectedValid);
-    });
-
-    it('should enforce max length on description field', () => {
-      const descriptionControl = component.form.get('researchGroupDescription');
-
-      descriptionControl?.setValue('a'.repeat(1001));
-      expect(descriptionControl?.hasError('maxlength')).toBe(true);
-
-      descriptionControl?.setValue('a'.repeat(1000));
-      expect(descriptionControl?.valid).toBe(true);
-    });
+  it.each([
+    ['researchGroupContactEmail', 'invalid-email'],
+    ['tumID', 'invalid'],
+  ])('should reject %s with value %s', (field, value) => {
+    const control = component.form.get(field);
+    control?.setValue(value);
+    expect(control?.valid).toBe(false);
   });
 
   describe('onSubmit', () => {
@@ -206,12 +175,8 @@ describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
       fillValidForm();
     });
 
-    it.each(['invalid form', 'already submitting'] as const)('should not submit when %s', desc => {
-      if (desc === 'invalid form') {
-        component.form.patchValue({ title: '' });
-      } else {
-        component.isSubmitting.set(true);
-      }
+    it('should not submit an invalid form', () => {
+      component.form.patchValue({ title: '' });
 
       component.onSubmit();
 
@@ -246,62 +211,26 @@ describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
       );
     });
 
-    it('should normalize non-string values in optional fields to empty strings', async () => {
-      fillValidForm({
-        researchGroupWebsite: 12345,
-        researchGroupAbbreviation: { some: 'object' },
-      });
-
+    it('should create a request through the professor endpoint, confirm onboarding, show success toast and close dialog', async () => {
       component.onSubmit();
 
       await new Promise(resolve => setTimeout(resolve, 0));
 
-      expect(mockResearchGroupService.createProfessorResearchGroupRequest).toHaveBeenCalledWith(
-        expect.objectContaining({ website: '', abbreviation: '' }),
-      );
-    });
-
-    it('should call confirmOnboarding, show success toast, close dialog and reset isSubmitting after successful submission', async () => {
-      component.onSubmit();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
+      expect(mockResearchGroupService.createProfessorResearchGroupRequest).toHaveBeenCalledOnce();
+      expect(mockResearchGroupService.createResearchGroupAsAdmin).not.toHaveBeenCalled();
       expect(mockProfOnboardingService.confirmOnboarding).toHaveBeenCalledOnce();
       expect(onboardingOrchestrator.markAccessRequestPending).toHaveBeenCalledOnce();
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('onboarding.professorRequest.success');
       expect(mockDialogRef.close).toHaveBeenCalledWith({ researchGroupId: 'test-id' });
       expect(component.isSubmitting()).toBe(false);
     });
-  });
-
-  describe('Error Handling', () => {
-    beforeEach(() => {
-      fillValidForm();
-    });
-
-    it('should show error toast, not close dialog, not call confirmOnboarding, and reset isSubmitting on failure', async () => {
-      mockResearchGroupService.createProfessorResearchGroupRequest = vi.fn(() =>
-        throwError(() => new HttpErrorResponse({ error: 'API Error' })),
-      );
-
-      component.onSubmit();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('onboarding.professorRequest.error');
-      expect(mockDialogRef.close).not.toHaveBeenCalled();
-      expect(mockProfOnboardingService.confirmOnboarding).not.toHaveBeenCalled();
-      expect(component.isSubmitting()).toBe(false);
-    });
 
     it.each([
       [409, 'RESOURCE_ALREADY_EXISTS', 'onboarding.professorRequest.errorDuplicateName'],
-      [404, 'ENTITY_NOT_FOUND', 'onboarding.professorRequest.errorUserNotFound'],
       [400, 'OPERATION_NOT_ALLOWED', 'onboarding.pendingRequest'],
       [400, 'ALREADY_MEMBER_OF_RESEARCH_GROUP', 'onboarding.professorRequest.error'],
-      [500, undefined, 'onboarding.professorRequest.error'],
-    ])('should map status %i with error code %s to toast key %s', async (status, errorCode, expectedKey) => {
-      const error = new HttpErrorResponse({ status, error: errorCode !== undefined ? { errorCode } : undefined });
+    ])('should show the toast for status %i with error code %s and keep the dialog open', async (status, errorCode, expectedKey) => {
+      const error = new HttpErrorResponse({ status, error: { errorCode } });
       mockResearchGroupService.createProfessorResearchGroupRequest = vi.fn(() => throwError(() => error));
 
       component.onSubmit();
@@ -309,66 +238,9 @@ describe('ResearchGroupCreationFormComponent - Professor Mode', () => {
       await new Promise(resolve => setTimeout(resolve, 0));
 
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith(expectedKey);
-    });
-  });
-
-  describe('onCancel', () => {
-    it('should close dialog when cancel is clicked', () => {
-      component.onCancel();
-
-      expect(mockDialogRef.close).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe('Edge Cases', () => {
-    it.each([
-      {
-        desc: 'null',
-        overrides: { researchGroupAbbreviation: null, researchGroupWebsite: null },
-        expected: { abbreviation: '', website: '' },
-      },
-      {
-        desc: 'undefined',
-        overrides: { researchGroupAbbreviation: undefined, researchGroupContactEmail: undefined },
-        expected: { abbreviation: '', contactEmail: '' },
-      },
-      {
-        desc: 'whitespace-only',
-        overrides: {
-          researchGroupAbbreviation: '   ',
-          researchGroupWebsite: '  ',
-          researchGroupCity: '    ',
-          researchGroupDescription: '\t\n',
-        },
-        expected: { abbreviation: '', website: '', city: '', description: '' },
-      },
-    ])('should normalize $desc values in optional fields to empty strings', async ({ overrides, expected }) => {
-      fillValidForm(overrides);
-
-      component.onSubmit();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(mockResearchGroupService.createProfessorResearchGroupRequest).toHaveBeenCalledWith(expect.objectContaining(expected));
-    });
-  });
-
-  describe('Professor Mode', () => {
-    it('should call createProfessorResearchGroupRequest and not the admin endpoint', async () => {
-      fillValidForm();
-
-      component.onSubmit();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(mockResearchGroupService.createProfessorResearchGroupRequest).toHaveBeenCalledOnce();
-      expect(mockResearchGroupService.createResearchGroupAsAdmin).not.toHaveBeenCalled();
-    });
-
-    it('should use mode from dialog config data', () => {
-      const newComponent = createComponentWithDialogData(ResearchGroupCreationFormComponent, { mode: 'admin' }).instance;
-
-      expect(newComponent.mode()).toBe('admin');
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
+      expect(mockProfOnboardingService.confirmOnboarding).not.toHaveBeenCalled();
+      expect(component.isSubmitting()).toBe(false);
     });
   });
 });

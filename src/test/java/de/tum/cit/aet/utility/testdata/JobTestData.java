@@ -87,8 +87,6 @@ public final class JobTestData {
         return j;
     }
 
-    // --- Saved variants
-    // -------------------------------------------------------------------------
     public static Job saved(JobRepository repo, User prof, ResearchGroup rg, String title, JobState state, LocalDate startDate) {
         return repo.save(newJob(prof, rg, title, state, startDate));
     }

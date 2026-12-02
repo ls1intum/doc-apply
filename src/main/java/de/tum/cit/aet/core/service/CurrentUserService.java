@@ -34,10 +34,12 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @RequiredArgsConstructor
 public class CurrentUserService {
 
-    // UserRepository is kept here for the bootstrap user-lookup only. Domain operations on the
-    // user (e.g. recording AI consent) are delegated to UserService, while research-group lookups
-    // go directly through ResearchGroupRepository — depending on ResearchGroupService here would
-    // create a construction-time cycle, as it injects CurrentUserService.
+    /**
+     * Used for the bootstrap user lookup only. Domain operations on the user (e.g. recording AI consent)
+     * are delegated to {@link UserService}, while research-group lookups go directly through
+     * {@link ResearchGroupRepository}, because depending on {@code ResearchGroupService} here would create
+     * a construction-time cycle, as it injects this service.
+     */
     private final UserRepository userRepository;
     private final UserService userService;
     private final ResearchGroupRepository researchGroupRepository;

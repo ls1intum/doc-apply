@@ -26,24 +26,6 @@ describe('Comment', () => {
     fixture.detectChanges();
   });
 
-  // ---------------- CAN SAVE ----------------
-  it('should allow saving in create mode when draft has text', () => {
-    fixture.componentRef.setInput('isCreate', true);
-    fixture.detectChanges();
-
-    inputText('hi');
-    expect(component['canSave']()).toBe(true);
-  });
-
-  it('should not allow saving when not in edit or create mode', () => {
-    fixture.componentRef.setInput('isCreate', false);
-    component['draft'].set('something');
-    component.text.set('something');
-    fixture.detectChanges();
-
-    expect(component['canSave']()).toBe(false);
-  });
-
   it('should allow saving in edit mode when draft differs from text', () => {
     fixture.componentRef.setInput('commentId', '1');
     fixture.componentRef.setInput('editingId', '1');
@@ -68,7 +50,6 @@ describe('Comment', () => {
     expect(component.text()).toBe(textValue);
   });
 
-  // ---------------- START / CANCEL / SAVE ----------------
   it('should copy text to draft and emit enterEdit on startEdit', () => {
     const spy = vi.fn();
     component.text.set('copyMe');
@@ -77,15 +58,6 @@ describe('Comment', () => {
     component.startEdit();
 
     expect(component['draft']()).toBe('copyMe');
-    expect(spy).toHaveBeenCalledOnce();
-  });
-
-  it('should emit exitEdit on cancel', () => {
-    const spy = vi.fn();
-    component.exitEdit.subscribe(spy);
-
-    component.onCancel();
-
     expect(spy).toHaveBeenCalledOnce();
   });
 

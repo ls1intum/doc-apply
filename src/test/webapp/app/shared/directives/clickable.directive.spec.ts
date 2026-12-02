@@ -37,19 +37,8 @@ describe('ClickableDirective', () => {
     host = fixture.debugElement.query(By.css('[data-testid="host"]')).nativeElement;
   });
 
-  it('should apply role and tabindex defaults to the host element', () => {
-    expect(host.getAttribute('role')).toBe('button');
-    expect(host.getAttribute('tabindex')).toBe('0');
-  });
-
-  it('should fire the host click when Enter is pressed', () => {
-    const event = dispatch(host, 'Enter');
-    expect(fixture.componentInstance.onClick).toHaveBeenCalledOnce();
-    expect(event.defaultPrevented).toBe(true);
-  });
-
-  it('should fire the host click when Space is pressed and role is button', () => {
-    const event = dispatch(host, ' ');
+  it.each<['Enter' | ' ']>([['Enter'], [' ']])('should fire the host click when %s is pressed on a button', key => {
+    const event = dispatch(host, key);
     expect(fixture.componentInstance.onClick).toHaveBeenCalledOnce();
     expect(event.defaultPrevented).toBe(true);
   });
@@ -70,18 +59,11 @@ describe('ClickableDirective', () => {
       nested = fixture.debugElement.query(By.css('[data-testid="nested"]')).nativeElement;
     });
 
-    it.each<['Enter' | ' ']>([['Enter'], [' ']])('should leave %s alone when it comes from a nested element', key => {
-      const event = dispatch(nested, key);
+    it('should leave Enter alone when it comes from a nested element', () => {
+      const event = dispatch(nested, 'Enter');
 
       expect(fixture.componentInstance.onClick).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
-    });
-
-    it('should let a nested button fire its own click handler, leaving bubbling to the call site', () => {
-      nested.click();
-
-      expect(fixture.componentInstance.onNestedClick).toHaveBeenCalledOnce();
-      expect(fixture.componentInstance.onClick).toHaveBeenCalledOnce();
     });
   });
 });

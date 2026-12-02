@@ -42,7 +42,7 @@ public class CacheConfiguration {
 
     /**
      * Customizes the JCache manager by creating caches for specific domain entities and repositories.
-     * <p>
+     *
      * This method is automatically called by Spring and registers named caches using the JHipster
      * configuration and MapStruct mappings. Useful for enabling application-level caching.
      *

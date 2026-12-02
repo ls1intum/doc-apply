@@ -5,9 +5,11 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Word lists for the gender bias analysis. The English lists come from the gender decoder
+ * (https://gender-decoder.katmatfield.com/about), the German lists from the gender decoder's source code.
+ */
 public final class GenderBiasWordLists {
-
-    // ENGLISH WORD LISTS (From https://gender-decoder.katmatfield.com/about)
 
     public static final Set<String> ENGLISH_NON_INCLUSIVE = Collections.unmodifiableSet(
         new HashSet<>(
@@ -117,8 +119,6 @@ public final class GenderBiasWordLists {
             )
         )
     );
-
-    // GERMAN WORD LISTS (From gender decoder code itself)
 
     public static final Set<String> GERMAN_NON_INCLUSIVE = Collections.unmodifiableSet(
         new HashSet<>(

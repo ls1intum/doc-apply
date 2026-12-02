@@ -63,13 +63,13 @@ public class PDFBuilder {
     private static final DeviceRgb PRIMARY_COLOR = new DeviceRgb(0x18, 0x72, 0xDD);
     private static final DeviceRgb METADATA_COLOR = new DeviceRgb(0x8d, 0x8d, 0x8f);
 
-    // Reused across exports so converted HTML uses the same Helvetica font as the rest of the document.
+    /**
+     * Reused across exports so converted HTML uses the same Helvetica font as the rest of the document.
+     */
     private static final FontProvider HTML_FONT_PROVIDER = createHelveticaFontProvider();
 
-    // ----------------- Font Sizes -----------------
     private static final float FONT_SIZE_MAIN_HEADING = 18f;
 
-    // ----------------- Banner Image -----------------
     private static final float BANNER_MAX_WIDTH = 250f;
     private static final float BANNER_MAX_HEIGHT = 100f;
     private static final float BANNER_MARGIN_BOTTOM = 8f;
@@ -78,7 +78,6 @@ public class PDFBuilder {
     private static final float FONT_SIZE_TEXT = 10f;
     private static final float FONT_SIZE_METADATA = 7f;
 
-    // ----------------- Spacing -----------------
     private static final float MARGIN_PDF_TOP_AND_BOTTOM = 8f;
     private static final float MARGIN_HEADER_ITEMS_BOTTOM = 8f;
     private static final float MARGIN_TITLE_BOTTOM = 8f;
@@ -90,15 +89,12 @@ public class PDFBuilder {
     private static final float LINE_LEADING = 1.0f;
     private static final float METADATA_MARGIN_LEFT_RIGHT = 15f;
 
-    // ----------------- List & Text Layout -----------------
     private static final String BULLET_POINT_SYMBOL = "\u2022";
     private static final float LIST_SYMBOL_INDENT = 12f;
 
     public PDFBuilder(String mainHeading) {
         this.mainHeading = mainHeading;
     }
-
-    // ----------------- Header -----------------
 
     /**
      * Adds a header item to be displayed below the main heading
@@ -110,8 +106,6 @@ public class PDFBuilder {
         headerItems.add(item);
         return this;
     }
-
-    // ----------------- Overview -----------------
 
     public PDFBuilder setOverviewTitle(String title) {
         this.overviewTitle = title;
@@ -132,8 +126,6 @@ public class PDFBuilder {
         this.overviewDescription = htmlDescription;
         return this;
     }
-
-    // ----------------- Section Groups -----------------
 
     /**
      * Starts a new section group with the given title
@@ -191,8 +183,6 @@ public class PDFBuilder {
         currentGroup.sections.getLast().addDataRow(label, value);
         return this;
     }
-
-    // ----------------- Metadata -----------------
 
     /**
      * Sets the beginning of the metadata text to be displayed at the bottom of the
@@ -255,10 +245,11 @@ public class PDFBuilder {
         return this;
     }
 
-    // ----------------- Build PDF -----------------
-
     /**
-     * Builds and generates the PDF document with all configured content
+     * Builds and generates the PDF document with all configured content.
+     * The document is created with immediate flushing disabled, so every page stays in memory until the
+     * document closes: adding the metadata walks every page and fails on pages that were already flushed.
+     * A banner image that cannot be processed is skipped.
      *
      * @return the generated PDF as a Resource
      * @throws PDFGenerationException if PDF generation fails
@@ -267,14 +258,6 @@ public class PDFBuilder {
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             PdfWriter writer = new PdfWriter(baos);
             PdfDocument pdfDoc = new PdfDocument(writer);
-            // immediateFlush=false: keep all pages in memory until pdfDoc.close().
-            // The default (true) flushes intermediate pages as soon as they're full,
-            // which releases their PdfDictionary state. addMetadata() below walks
-            // every page via pdfDoc.getPage(i).getPageSize() and would NPE on the
-            // already-flushed pages (this.map == null inside iText's PdfDictionary).
-            // The bug only surfaced for multi-page PDFs (e.g. application details);
-            // single-page PDFs accidentally avoided it because the only page was
-            // still the "current" page when addMetadata ran.
             Document document = new Document(pdfDoc, pdfDoc.getDefaultPageSize(), false);
 
             document.setTopMargin(MARGIN_PDF_TOP_AND_BOTTOM);
@@ -283,12 +266,12 @@ public class PDFBuilder {
             PdfFont normalFont = PdfFontFactory.createFont(StandardFonts.HELVETICA);
             PdfFont boldFont = PdfFontFactory.createFont(StandardFonts.HELVETICA_BOLD);
 
-            // Header Items
+            // 1) Header items
             if (!headerItems.isEmpty()) {
                 addHeaderItems(document, normalFont);
             }
 
-            // Main Heading
+            // 2) Main heading
             Paragraph mainHeadingParagraph = new Paragraph(mainHeading)
                 .setFont(boldFont)
                 .setFontColor(PRIMARY_COLOR)
@@ -297,11 +280,10 @@ public class PDFBuilder {
                 .setMarginBottom(HEADER_MARGIN_BOTTOM);
             document.add(mainHeadingParagraph);
 
-            // Banner Image (if set)
+            // 3) Banner image, scaled to fit the maximum size while keeping its aspect ratio
             if (bannerImageBytes != null && bannerImageBytes.length > 0) {
                 try {
                     Image bannerImage = new Image(ImageDataFactory.create(bannerImageBytes));
-                    // Scale image to fit within max dimensions while maintaining aspect ratio
                     float originalWidth = bannerImage.getImageWidth();
                     float originalHeight = bannerImage.getImageHeight();
                     float scale = Math.min(BANNER_MAX_WIDTH / originalWidth, BANNER_MAX_HEIGHT / originalHeight);
@@ -311,17 +293,15 @@ public class PDFBuilder {
                     bannerImage.setHorizontalAlignment(HorizontalAlignment.CENTER);
                     bannerImage.setMarginBottom(BANNER_MARGIN_BOTTOM);
                     document.add(bannerImage);
-                } catch (Exception e) {
-                    // Log and continue without banner if image processing fails
-                }
+                } catch (Exception e) {}
             }
 
-            // Overview Section
+            // 4) Overview section
             if (!overviewItems.isEmpty()) {
                 addOverviewSection(document, normalFont, boldFont);
             }
 
-            // Section Groups
+            // 5) Section groups
             for (SectionGroup group : sectionGroups) {
                 if (group.title != null) {
                     Paragraph groupTitle = new Paragraph(group.title)
@@ -336,7 +316,7 @@ public class PDFBuilder {
                 }
             }
 
-            // Metadata
+            // 6) Metadata
             if (metadataText != null && !metadataText.isEmpty()) {
                 addMetadata(pdfDoc, normalFont);
             }
@@ -348,8 +328,6 @@ public class PDFBuilder {
             throw new PDFGenerationException("Failed to generate PDF", e);
         }
     }
-
-    // ----------------- Helpers -----------------
 
     /**
      * Adds header items in a single line separated by |
@@ -376,7 +354,7 @@ public class PDFBuilder {
     private void addOverviewSection(Document document, PdfFont normalFont, PdfFont boldFont) {
         Div container = new Div().setMarginBottom(MARGIN_OVERVIEW_SECTION_BOTTOM);
 
-        // Step 1: Add overview title if present
+        // 1) Overview title, if present
         if (overviewTitle != null) {
             Paragraph title = new Paragraph(overviewTitle)
                 .setFont(boldFont)
@@ -386,7 +364,7 @@ public class PDFBuilder {
             container.add(title);
         }
 
-        // Step 2: Create and populate overview items table
+        // 2) Overview items table
         Table table = new Table(2);
         table.setWidth(UnitValue.createPercentValue(100));
         table.setBorder(Border.NO_BORDER);
@@ -414,9 +392,8 @@ public class PDFBuilder {
 
         container.add(table);
 
-        // Step 3: Add overview description section if present
+        // 3) Overview description with its title, if present
         if (overviewDescription != null && !overviewDescription.isEmpty()) {
-            // Step 3a: Add description title
             if (overviewDescriptionTitle != null && !overviewDescriptionTitle.isEmpty()) {
                 Paragraph descTitle = new Paragraph(overviewDescriptionTitle)
                     .setFont(boldFont)
@@ -426,7 +403,6 @@ public class PDFBuilder {
                     .setMarginLeft(CONTENT_INDENT);
                 container.add(descTitle);
             }
-            // Step 3b: Parse and add HTML description content
             List<IBlockElement> elements = parseHtmlContent(overviewDescription, normalFont);
             for (IBlockElement element : elements) {
                 if (element instanceof Paragraph para) {
@@ -485,7 +461,11 @@ public class PDFBuilder {
     }
 
     /**
-     * Adds metadata text at the bottom of the last PDF page
+     * Adds metadata text at the bottom of the last PDF page. The site name is a clickable link whose
+     * default 1pt annotation border is cleared.
+     *
+     * @param pdfDoc     the document to annotate
+     * @param normalFont the font for the metadata text
      */
     private void addMetadata(PdfDocument pdfDoc, PdfFont normalFont) {
         int totalPages = pdfDoc.getNumberOfPages();
@@ -505,10 +485,8 @@ public class PDFBuilder {
 
             metadataParagraph.add(new Text(metadataText));
 
-            // add the site name as clickable Link
             Link siteLink = new Link(siteLinkLabel, PdfAction.createURI(SITE_URL));
             siteLink.setFontColor(PRIMARY_COLOR).setUnderline().setFont(normalFont).setFontSize(FONT_SIZE_METADATA);
-            // iText link annotations default to a 1pt border; clear it.
             siteLink.getLinkAnnotation().setBorder(new PdfArray(new float[] { 0, 0, 0 }));
 
             metadataParagraph.add(siteLink);
@@ -519,7 +497,6 @@ public class PDFBuilder {
 
             canvas.showTextAligned(metadataParagraph, pageSize.getWidth() / 2, MARGIN_PDF_TOP_AND_BOTTOM, TextAlignment.CENTER);
 
-            // --- Page Number ---
             Paragraph pageNumber = new Paragraph(String.format("%s %d %s %d", pageLabelPage, i, pageLabelOf, totalPages))
                 .setFont(normalFont)
                 .setFontSize(FONT_SIZE_METADATA)
@@ -587,8 +564,6 @@ public class PDFBuilder {
                             .setFontSize(FONT_SIZE_TEXT)
                             .setMarginBottom(MARGIN_DATA_ROW_BOTTOM)
                             .setMultipliedLeading(LINE_LEADING);
-                        // A direct import of iText's List class is required to distinguish it from
-                        // Java's List.
                     } else if (blockElement instanceof com.itextpdf.layout.element.List list) {
                         list
                             .setListSymbol(BULLET_POINT_SYMBOL)
@@ -622,7 +597,6 @@ public class PDFBuilder {
         return elements;
     }
 
-    // ----------------- Inner Classes -----------------
     private static class OverviewItem {
 
         String label;

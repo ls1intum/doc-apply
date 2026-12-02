@@ -47,13 +47,15 @@ public class AiFeatureToggleService {
         this.systemSettingRepository = systemSettingRepository;
     }
 
+    /**
+     * Loads the persisted manual toggle. The settings table may not exist during API docs generation
+     * (no-liquibase profile), in which case AI features stay enabled by default.
+     */
     @PostConstruct
     void init() {
         try {
             systemSettingRepository.findById(SETTING_KEY).ifPresent(setting -> manuallyEnabled = Boolean.parseBoolean(setting.getValue()));
-        } catch (Exception e) {
-            // Table may not exist during API docs generation (no-liquibase profile); default to enabled
-        }
+        } catch (Exception e) {}
     }
 
     /**

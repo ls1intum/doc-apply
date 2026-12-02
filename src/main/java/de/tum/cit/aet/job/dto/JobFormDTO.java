@@ -15,6 +15,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * The job data edited in the job creation form. The banner image is optional, suitableForDisabled marks a
+ * position suitable for persons with severe disabilities, and startDateByArrangement means the start date is
+ * agreed upon individually.
+ */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record JobFormDTO(
     UUID jobId,
@@ -34,9 +39,9 @@ public record JobFormDTO(
     String jobDescriptionEN,
     String jobDescriptionDE,
     @NotNull JobState state,
-    UUID imageId, // Optional job banner image
-    Boolean suitableForDisabled, // Position suitable for persons with severe disabilities
-    Boolean startDateByArrangement, // Start date is to be agreed upon individually
+    UUID imageId,
+    Boolean suitableForDisabled,
+    Boolean startDateByArrangement,
     Integer aiScore,
     List<ComplianceIssueDTO> complianceIssues,
     List<BiasedIssueDTO> biasedIssues

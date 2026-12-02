@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +39,6 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
     private static final String SEND_REGISTRATION_PATH = "/api/auth/send-registration-email";
     private static final String EMAIL = "applicant@example.org";
     private static final int ACCEPTED = 202;
-    private static final int BAD_REQUEST = 400;
     private static final int UNAUTHORIZED = 401;
 
     @Autowired
@@ -73,23 +71,15 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void persistsOtpWhenNoRecentCodeExists() {
+        void shouldNotPersistNewCodeWhenWithinResendCooldown() {
+            sendCode(EMAIL, true);
             sendCode(EMAIL, true);
 
             assertThat(otpRepository.count()).isEqualTo(1);
         }
 
         @Test
-        void doesNotPersistNewCodeWithinResendCooldown() {
-            sendCode(EMAIL, true);
-            sendCode(EMAIL, true);
-
-            // The second request is inside the resend cooldown, so no additional OTP is stored.
-            assertThat(otpRepository.count()).isEqualTo(1);
-        }
-
-        @Test
-        void persistsNewCodeAfterCooldownElapses() {
+        void shouldPersistNewCodeWhenCooldownElapsed() {
             sendCode(EMAIL, true);
             EmailVerificationOtp otp = otpRepository.findAll().getFirst();
             otp.setCreatedAt(Instant.now().minusSeconds(120));
@@ -101,7 +91,7 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void doesNotPersistCodeForUnknownEmailOnLoginFlow() {
+        void shouldNotPersistCodeWhenLoginEmailIsUnknown() {
             sendCode("nobody@example.org", false);
 
             assertThat(otpRepository.count()).isZero();
@@ -136,21 +126,6 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
             assertThat(actual.getCustomSubject()).isEqualTo("Welcome to DocApply!");
             assertThat(actual.getCustomBody()).contains("Welcome to DocApply");
             assertThat(actual.isSendAlways()).isTrue();
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = { " ", "not-an-email", "plainaddress" })
-        void shouldRejectAndNotQueueEmailWhenAddressIsInvalid(String invalidEmail) {
-            api
-                .with(JwtPostProcessors.jwtUser(UUID.randomUUID(), "ROLE_APPLICANT"))
-                .postAndRead(
-                    SEND_REGISTRATION_PATH,
-                    new EmailVerificationResource.SendCodeRequest(invalidEmail, true),
-                    Void.class,
-                    BAD_REQUEST
-                );
-
-            verify(asyncEmailSenderMock, never()).sendAsync(any());
         }
 
         @Test

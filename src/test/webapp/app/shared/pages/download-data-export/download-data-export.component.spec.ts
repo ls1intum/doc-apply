@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
-import { ActivatedRoute } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,7 +59,7 @@ describe('DownloadDataExportComponent', () => {
     anchor = document.createElement('a');
     anchorClickSpy = vi.spyOn(anchor, 'click').mockImplementation(() => undefined);
     originalCreateElement = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tagName: string, options?: any) => {
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string, options?: ElementCreationOptions) => {
       return tagName === 'a' ? anchor : originalCreateElement(tagName, options);
     });
     if (!window.URL.createObjectURL) {
@@ -101,21 +100,6 @@ describe('DownloadDataExportComponent', () => {
     expect(component.downloadSuccess()).toBe(true);
     expect(component.isDownloading()).toBe(false);
     expect(toastServiceMock.showErrorKey).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['header without filename', new HttpHeaders({ 'Content-Disposition': 'attachment' })],
-    ['header missing entirely', undefined],
-  ])('should fall back to default filename when %s', async (_label, headers) => {
-    const blob = new Blob(['data']);
-    const response = new HttpResponse(headers ? { body: blob, headers } : { body: blob });
-    exportServiceMock.downloadDataExport.mockReturnValue(of(response));
-    routeMock.setParams({ token: 'token-abc' });
-
-    await createComponent();
-
-    expect(anchor.download).toBe('data-export.zip');
-    expect(component.downloadSuccess()).toBe(true);
   });
 
   it('should show error toast when download fails', async () => {

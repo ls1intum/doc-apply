@@ -178,14 +178,11 @@ public class ApplicationResource {
 
     /**
      * Uploads documents for a specific application by an authenticated applicant.
-     * <p>
+     *
      * Accepts multipart file uploads and routes them based on {@code documentType}.
      * Only users with {@code ROLE_APPLICANT} are allowed.
-     * </p>
      *
-     * <p>
      * Unsupported types throw {@link NotImplementedException}.
-     * </p>
      *
      * @param applicationId UUID of the target application
      * @param documentType  type of document to upload

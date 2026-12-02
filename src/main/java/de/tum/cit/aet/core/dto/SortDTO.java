@@ -11,7 +11,8 @@ public record SortDTO(String sortBy, Direction direction) {
 
     /**
      * Converts this {@link SortDTO} to a Spring Data {@link Sort} object, validating the requested field
-     * against a predefined set of allowed sortable fields.
+     * against a predefined set of allowed sortable fields. Empty values sort first ascending and last
+     * descending, as users knew them before PostgreSQL.
      *
      * @param sortableFields a set of field names that are permitted to be used for sorting
      * @return a {@link Sort} instance representing the sorting configuration
@@ -27,7 +28,6 @@ public record SortDTO(String sortBy, Direction direction) {
         }
 
         Sort.Direction springDirection = Sort.Direction.fromString(direction.name());
-        // Empty values sort first ascending and last descending, as users knew them before PostgreSQL
         Sort.NullHandling nullHandling = springDirection.isAscending() ? Sort.NullHandling.NULLS_FIRST : Sort.NullHandling.NULLS_LAST;
         return Sort.by(new Sort.Order(springDirection, sortBy, nullHandling));
     }

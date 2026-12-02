@@ -42,11 +42,6 @@ export type ApplicationCreationPage1Data = {
   postcode: string;
 };
 
-export const selectLanguage: SelectOption[] = [
-  { value: 'de', name: 'German' },
-  { value: 'en', name: 'English' },
-];
-
 // Suppressed: flat object mapping logic causes high cyclomatic complexity, but function is safe and readable
 // codacy-disable-next-line
 export const getPage1FromApplication = (application: ApplicationForApplicantDTO): ApplicationCreationPage1Data => {
@@ -140,8 +135,6 @@ export default class ApplicationCreationPage1Component {
   readonly defaultBirthDate = new Date(2000, 0, 1);
 
   selectGenderLocal = selectGender;
-  selectLanguageLocal = selectLanguage;
-  selectNationalityLocal = selectNationality;
   accountService = inject(AccountService);
   translate = inject(TranslateService);
   formbuilder = inject(FormBuilder);

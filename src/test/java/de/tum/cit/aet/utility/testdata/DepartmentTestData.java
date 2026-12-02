@@ -32,8 +32,6 @@ public final class DepartmentTestData {
         return department;
     }
 
-    // --- Save to Repository variants -------------------------------------------------------------------------
-
     /**
      * Saved Department with default name.
      */

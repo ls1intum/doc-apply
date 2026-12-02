@@ -32,8 +32,6 @@ public final class InternalCommentTestData {
         return c;
     }
 
-    // --- Saved variants -------------------------------------------------------------------------
-
     /**
      * Saves a new InternalComment with given Application and Professor.
      */

@@ -16,7 +16,7 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
 
     private static final String COOKIE_NAME = "oauth2_auth_request";
-    // Derived at runtime (not a hardcoded literal) so it is just a deterministic test signing key.
+    /** Derived at runtime instead of written as a literal, since it is only a deterministic test signing key. */
     private static final String HMAC_SECRET = Base64.getEncoder().encodeToString(
         "unit-test-cookie-signing-key-not-a-real-secret".getBytes(StandardCharsets.UTF_8)
     );
@@ -85,14 +85,16 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         assertThat(repository.loadAuthorizationRequest(request)).isNull();
     }
 
+    /**
+     * A payload without a valid HMAC signature must be rejected and never deserialized.
+     */
     @Test
     void tamperedOrUnsignedCookieIsRejectedBeforeDeserialization() {
-        // A payload with no valid HMAC signature must be rejected and never deserialized.
         OAuth2AuthorizationRequest original = sampleRequest();
         MockHttpServletResponse saveResponse = new MockHttpServletResponse();
         repository.saveAuthorizationRequest(original, new MockHttpServletRequest(), saveResponse);
         String signed = saveResponse.getCookie(COOKIE_NAME).getValue();
-        String payloadOnly = signed.substring(0, signed.lastIndexOf('.')); // drop the signature
+        String payloadOnly = signed.substring(0, signed.lastIndexOf('.'));
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setCookies(new Cookie(COOKIE_NAME, payloadOnly + ".deadbeef"));
@@ -100,6 +102,9 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         assertThat(repository.loadAuthorizationRequest(request)).isNull();
     }
 
+    /**
+     * The same payload signed with a different secret must fail the signature check.
+     */
     @Test
     void cookieSignedWithDifferentSecretIsRejected() {
         OAuth2AuthorizationRequest original = sampleRequest();
@@ -114,7 +119,6 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setCookies(new Cookie(COOKIE_NAME, foreignSigned));
 
-        // Same payload, but signed with a different secret -> signature check fails.
         assertThat(repository.loadAuthorizationRequest(request)).isNull();
     }
 }

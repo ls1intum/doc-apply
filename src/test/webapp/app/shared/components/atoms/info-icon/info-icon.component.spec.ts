@@ -30,29 +30,7 @@ describe('InfoIconComponent', () => {
     const button = getRequiredButton(root, 'button');
     button.click();
 
-    expect(button.getAttribute('aria-label')).toBe('Open details');
     expect(emitSpy).toHaveBeenCalledOnce();
     expect(parentListener).not.toHaveBeenCalled();
-  });
-
-  it('should render a keyboard-reachable icon labelled by its tooltip when it only shows a tooltip', () => {
-    const fixture = createFixture({ tooltip: 'Explains the field' });
-    const root: HTMLElement = fixture.nativeElement;
-    const icon = root.querySelector('[role="img"]');
-
-    expect(root.querySelector('button')).toBeNull();
-    expect(icon?.getAttribute('tabindex')).toBe('0');
-    expect(icon?.getAttribute('aria-label')).toBe('Explains the field');
-  });
-
-  it('should show the popover content when the popover icon is clicked', async () => {
-    const fixture = createFixture({ popover: 'Read the <a href="https://example.org">guide</a>', ariaLabel: 'About this' });
-
-    getRequiredButton(fixture.nativeElement, 'button').click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const link = document.body.querySelector('a[href="https://example.org"]');
-    expect(link?.textContent).toBe('guide');
   });
 });

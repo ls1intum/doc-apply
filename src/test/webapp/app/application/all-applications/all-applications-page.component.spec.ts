@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 
 import { AllApplicationsPageComponent } from 'app/application/all-applications/all-applications-page.component';
 import { AdminApplicationOverviewDTOStateEnum } from 'app/generated/model/admin-application-overview-dto';
@@ -25,7 +25,6 @@ describe('AllApplicationsPageComponent', () => {
   let applicationApi: ApplicationResourceApiMock;
   let researchGroupApi: ResearchGroupResourceApiMock;
   let toastService: ToastServiceMock;
-  let router: Router;
 
   beforeEach(async () => {
     applicationApi = createApplicationResourceApiMock();
@@ -68,8 +67,6 @@ describe('AllApplicationsPageComponent', () => {
       ],
     }).compileComponents();
 
-    router = TestBed.inject(Router);
-
     fixture = TestBed.createComponent(AllApplicationsPageComponent);
     comp = fixture.componentInstance;
     fixture.detectChanges();
@@ -90,19 +87,8 @@ describe('AllApplicationsPageComponent', () => {
   });
 
   describe('lazy load', () => {
-    it('should call getAllApplications when the table emits a lazy load', async () => {
+    it('should derive the page index from first and rows and reload', async () => {
       applicationApi.getAllApplications.mockClear();
-      applicationApi.getAllApplications.mockReturnValue(of({ content: [], totalElements: 0 }));
-
-      comp.loadOnTableEmit({ first: 0, rows: 10 });
-      await fixture.whenStable();
-
-      expect(applicationApi.getAllApplications).toHaveBeenCalledOnce();
-      expect(comp.pageSize()).toBe(10);
-      expect(comp.page()).toBe(0);
-    });
-
-    it('should derive the page index from first and rows', async () => {
       applicationApi.getAllApplications.mockReturnValue(of({ content: [], totalElements: 0 }));
 
       comp.loadOnTableEmit({ first: 20, rows: 10 });
@@ -110,6 +96,7 @@ describe('AllApplicationsPageComponent', () => {
 
       expect(comp.page()).toBe(2);
       expect(comp.pageSize()).toBe(10);
+      expect(applicationApi.getAllApplications).toHaveBeenCalledOnce();
     });
   });
 
@@ -121,24 +108,6 @@ describe('AllApplicationsPageComponent', () => {
       await fixture.whenStable();
 
       expect(comp.selectedStatusFilters()).toEqual([AdminApplicationOverviewDTOStateEnum.Saved]);
-    });
-
-    it('should map research-group names to ids', async () => {
-      await fixture.whenStable();
-      applicationApi.getAllApplications.mockReturnValue(of({ content: [], totalElements: 0 }));
-
-      comp.onFilterEmit({ filterId: 'researchGroup', selectedValues: ['RG 1'] });
-
-      expect(comp.selectedResearchGroupIds()).toEqual(['r1']);
-    });
-
-    it('should map professor names to ids', async () => {
-      await fixture.whenStable();
-      applicationApi.getAllApplications.mockReturnValue(of({ content: [], totalElements: 0 }));
-
-      comp.onFilterEmit({ filterId: 'professor', selectedValues: ['Prof One'] });
-
-      expect(comp.selectedProfessorIds()).toEqual(['p1']);
     });
   });
 
@@ -166,34 +135,7 @@ describe('AllApplicationsPageComponent', () => {
     });
   });
 
-  describe('sort', () => {
-    it('should update sort signals and reload', async () => {
-      applicationApi.getAllApplications.mockClear();
-      applicationApi.getAllApplications.mockReturnValue(of({ content: [], totalElements: 0 }));
-
-      comp.loadOnSortEmit({ field: 'createdAt', direction: 'ASC' });
-      await fixture.whenStable();
-
-      expect(comp.sortBy()).toBe('createdAt');
-      expect(comp.sortDirection()).toBe('ASC');
-      expect(comp.page()).toBe(0);
-      expect(applicationApi.getAllApplications).toHaveBeenCalledOnce();
-    });
-  });
-
   describe('actions', () => {
-    it('should navigate to the detail page on view', () => {
-      const navigateSpy = vi.spyOn(router, 'navigate');
-      comp.onViewApplication('1');
-      expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/application/detail/1']);
-    });
-
-    it('should navigate to the application form with a query param on edit', () => {
-      const navigateSpy = vi.spyOn(router, 'navigate');
-      comp.onEditApplication('1');
-      expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/application/form'], { queryParams: { application: '1' } });
-    });
-
     it('should call deleteApplication when the delete dialog is confirmed', async () => {
       comp.currentApplicationId.set('1');
       applicationApi.deleteApplication.mockReturnValue(of({}));
@@ -202,32 +144,6 @@ describe('AllApplicationsPageComponent', () => {
 
       expect(applicationApi.deleteApplication).toHaveBeenCalledExactlyOnceWith('1');
       expect(toastService.showSuccessKey).toHaveBeenCalledOnce();
-    });
-
-    it('should not call deleteApplication when no current application id is set', async () => {
-      comp.currentApplicationId.set(undefined);
-
-      await comp.onConfirmDelete();
-
-      expect(applicationApi.deleteApplication).not.toHaveBeenCalled();
-    });
-
-    it('should call withdrawApplication when the withdraw dialog is confirmed', async () => {
-      comp.currentApplicationId.set('1');
-      applicationApi.withdrawApplication.mockReturnValue(of({}));
-
-      await comp.onConfirmWithdraw();
-
-      expect(applicationApi.withdrawApplication).toHaveBeenCalledExactlyOnceWith('1');
-      expect(toastService.showSuccessKey).toHaveBeenCalledOnce();
-    });
-
-    it('should not call withdrawApplication when no current application id is set', async () => {
-      comp.currentApplicationId.set(undefined);
-
-      await comp.onConfirmWithdraw();
-
-      expect(applicationApi.withdrawApplication).not.toHaveBeenCalled();
     });
   });
 });

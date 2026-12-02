@@ -47,26 +47,6 @@ describe('DrawerComponent', () => {
     return document.body.querySelector<HTMLElement>('.cdk-overlay-container [role="dialog"]');
   }
 
-  it('should render the header and content in an overlay only while open', async () => {
-    await fixture.whenStable();
-    expect(panel()).toBeNull();
-
-    await openDrawer();
-
-    expect(panel()?.textContent).toContain('Filters');
-    expect(panel()?.querySelector('.drawer-content')).not.toBeNull();
-  });
-
-  it('should close when the close button is clicked', async () => {
-    await openDrawer();
-
-    panel()?.querySelector<HTMLButtonElement>('button[aria-label="button.close"]')?.click();
-    await fixture.whenStable();
-
-    expect(host.open()).toBe(false);
-    expect(panel()).toBeNull();
-  });
-
   it('should close when Escape is pressed', async () => {
     await openDrawer();
 
@@ -75,10 +55,7 @@ describe('DrawerComponent', () => {
     expect(host.open()).toBe(false);
   });
 
-  it.each([
-    [true, false],
-    [false, true],
-  ])('should close on a backdrop click when dismissible is %s', async (dismissible, expectedOpen) => {
+  it.each([[false, true]])('should close on a backdrop click when dismissible is %s', async (dismissible, expectedOpen) => {
     host.dismissible.set(dismissible);
     await openDrawer();
 

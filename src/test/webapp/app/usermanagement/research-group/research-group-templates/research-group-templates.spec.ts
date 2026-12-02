@@ -40,31 +40,7 @@ describe('ResearchGroupTemplates', () => {
     });
   });
 
-  it('renders custom and default rows from a paged response', async () => {
-    const rows: EmailTemplateOverviewDTO[] = [
-      {
-        emailTemplateId: 'id-1',
-        emailType: EmailTemplateOverviewDTOEmailTypeEnum.ApplicationSent,
-        isCustom: true,
-        firstName: 'A',
-        lastName: 'B',
-      },
-      {
-        emailType: EmailTemplateOverviewDTOEmailTypeEnum.ApplicationAccepted,
-        isCustom: false,
-      },
-    ];
-    api.getTemplates.mockReturnValue(of({ content: rows, totalElements: 2 }));
-
-    const fixture = TestBed.createComponent(ResearchGroupTemplates);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(api.getTemplates).toHaveBeenCalledWith(0, 10);
-    expect(fixture.componentInstance['tableData']()).toHaveLength(2);
-  });
-
-  it('should flag only custom templates with one incomplete language as incomplete', async () => {
+  it('should load the first page and flag only custom templates with one incomplete language as incomplete', async () => {
     const complete = { subject: 'Subject', body: '<p>Text</p>' };
     const rows: EmailTemplateOverviewDTO[] = [
       {
@@ -82,10 +58,11 @@ describe('ResearchGroupTemplates', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
+    expect(api.getTemplates).toHaveBeenCalledWith(0, 10);
     expect(fixture.componentInstance['tableData']().map(row => row.incomplete)).toEqual([true, false, false]);
   });
 
-  it('shows an error toast when loading fails', async () => {
+  it('should show an error toast when loading fails', async () => {
     api.getTemplates.mockReturnValueOnce(throwError(() => new Error('boom')));
 
     const fixture = TestBed.createComponent(ResearchGroupTemplates);
@@ -95,7 +72,7 @@ describe('ResearchGroupTemplates', () => {
     expect(toast.showError).toHaveBeenCalledOnce();
   });
 
-  it('delete reloads the list', async () => {
+  it('should delete the template and reload the list', async () => {
     api.getTemplates.mockReturnValue(of({ content: [], totalElements: 0 }));
     api.deleteTemplate.mockReturnValue(of(undefined));
 

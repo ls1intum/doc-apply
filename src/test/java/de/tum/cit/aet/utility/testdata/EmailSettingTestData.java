@@ -26,7 +26,6 @@ public final class EmailSettingTestData {
         return newEmailSetting(user, emailType, enabled);
     }
 
-    // --- Convenience creators for common cases (unsaved) -----------------------------------------
     public static EmailSetting enabled(User user, EmailType emailType) {
         return newEmailSetting(user, emailType, true);
     }
@@ -35,7 +34,6 @@ public final class EmailSettingTestData {
         return newEmailSetting(user, emailType, false);
     }
 
-    // --- Saved variants -------------------------------------------------------------------------
     public static EmailSetting saved(EmailSettingRepository repo, User user, EmailType emailType, Boolean enabled) {
         return repo.save(newEmailSetting(user, emailType, enabled));
     }

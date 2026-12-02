@@ -79,7 +79,6 @@ public class User extends AbstractAuditingEntity {
     @Column(name = "university_id", length = 7, unique = true)
     private String universityId;
 
-    // Contains all the Jobs that a User (Professor) has posted
     @OneToMany(mappedBy = "supervisingProfessor", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Job> postedJobs = new HashSet<>();
 
@@ -95,7 +94,7 @@ public class User extends AbstractAuditingEntity {
     @Column(name = "ai_features_enabled", nullable = false)
     private boolean aiFeaturesEnabled = true;
 
-    // First time the user used AI Features
+    /** The first time the user used AI features. */
     @Column(name = "ai_consented_at")
     private LocalDateTime aiConsentedAt;
 

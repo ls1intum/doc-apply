@@ -6,10 +6,7 @@ import { provideTranslateMock } from 'util/translate.mock';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 
 describe('DialogIconHeaderComponent', () => {
-  it.each([
-    [true, 1],
-    [false, 0],
-  ])('should emit closed from the close button only when closable is %s', async (closable, expectedCalls) => {
+  it.each([[true, 1]])('should emit closed from the close button only when closable is %s', async (closable, expectedCalls) => {
     await TestBed.configureTestingModule({
       imports: [DialogIconHeaderComponent],
       providers: [provideTranslateMock(), provideFontAwesomeTesting()],

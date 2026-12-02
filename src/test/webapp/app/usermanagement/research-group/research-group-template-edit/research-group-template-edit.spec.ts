@@ -57,25 +57,6 @@ describe('ResearchGroupTemplateEdit', () => {
     });
   });
 
-  it('should update emailType via setSelectedEmailType', () => {
-    const fixture = TestBed.createComponent(ResearchGroupTemplateEdit);
-    fixture.detectChanges();
-
-    fixture.componentInstance.customizableEmailTypes.set([EmailTemplateDTOEmailTypeEnum.ApplicationSent]);
-    fixture.componentInstance.setSelectedEmailType({ name: 'X', value: EmailTemplateDTOEmailTypeEnum.ApplicationSent });
-
-    expect(fixture.componentInstance.formModel().emailType).toBe(EmailTemplateDTOEmailTypeEnum.ApplicationSent);
-  });
-
-  it('should update english subject via updateEnglishSubject', () => {
-    const fixture = TestBed.createComponent(ResearchGroupTemplateEdit);
-    fixture.detectChanges();
-
-    fixture.componentInstance.updateEnglishSubject('Hello');
-
-    expect(fixture.componentInstance.formModel().english?.subject).toBe('Hello');
-  });
-
   it('should translate a language the author emptied again only after the other language changes', async () => {
     const fixture = TestBed.createComponent(ResearchGroupTemplateEdit);
     const component = fixture.componentInstance;

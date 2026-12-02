@@ -14,7 +14,9 @@ import org.jsoup.select.Elements;
 @Slf4j
 public class TemplateUtil {
 
-    // match FreeMarker variables of format: {VARIABLE_NAME!}
+    /**
+     * Matches FreeMarker variables of the format {@code ${VARIABLE_NAME!}}.
+     */
     private static final Pattern FREEMARKER_VAR_PATTERN = Pattern.compile("\\$\\{\\s*([a-zA-Z0-9_]+)!}");
 
     /**
@@ -30,7 +32,7 @@ public class TemplateUtil {
 
     /**
      * Converts a FreeMarker HTML template to a format compatible with Quill's mention plugin.
-     * Recognized variables like <code>${APPLICANT_FIRST_NAME!}</code> in text nodes are replaced with
+     * Recognized variables like {@code ${APPLICANT_FIRST_NAME!}} in text nodes are replaced with
      * Quill mention HTML nodes. FreeMarker variables inside HTML attributes (e.g. href) are preserved as-is.
      *
      * @param html the input HTML containing FreeMarker variables

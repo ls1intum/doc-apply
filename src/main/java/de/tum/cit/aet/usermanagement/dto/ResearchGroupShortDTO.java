@@ -13,9 +13,7 @@ public class ResearchGroupShortDTO {
     private UUID researchGroupId;
     private String name;
 
-    public ResearchGroupShortDTO() {
-        // default constructor
-    }
+    public ResearchGroupShortDTO() {}
 
     public ResearchGroupShortDTO(ResearchGroup group) {
         this.researchGroupId = group.getResearchGroupId();

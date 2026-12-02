@@ -39,7 +39,8 @@ public class ApplicantRetentionService {
      * Processes a slice of application IDs for deletion based on the specified cutoff date.
      * If dryRun is true, it logs the actions that would be performed without executing them.
      * Otherwise, it deletes the application and all related data, including reviews, comments,
-     * document dictionaries, interviewees, and associated documents.
+     * document dictionaries, interviewees, and associated documents. The related data is deleted before
+     * the application, because the foreign keys do not cascade.
      *
      * @param applicationIds a slice of UUIDs representing the application IDs to process
      * @param dryRun if true, performs a dry run by logging actions without deleting data;
@@ -64,7 +65,6 @@ public class ApplicantRetentionService {
 
             log.info("Processing deletion for application with ID {}", applicationId);
 
-            // Delete related data first (no CASCADE)
             applicationReviewRepository.deleteByApplication(application);
             internalCommentRepository.deleteByApplication(application);
             documentService.deleteAllByApplicationId(application.getApplicationId());
@@ -78,10 +78,9 @@ public class ApplicantRetentionService {
 
     /**
      * Sends a one-time warning email to applicants whose closed application was last modified on the given warning day.
-     * <p>
+     *
      * The repository query matches only the calendar date of {@code warningCutoff} (time ignored) and filters to closed states,
      * so each eligible applicant is warned exactly on that day. Missing users are logged and skipped.
-     * </p>
      *
      * @param warningCutoff the day on which to send warnings (time component is ignored in the query)
      */

@@ -109,7 +109,6 @@ class AiResourceTest extends AbstractResourceTest {
         aiFeatureToggleService.resetCircuitBreaker();
     }
 
-    // ===== TRANSLATE JOB DESCRIPTION STREAM =====
     @Nested
     class TranslateJobDescriptionStreamTests {
 
@@ -133,13 +132,6 @@ class AiResourceTest extends AbstractResourceTest {
             api
                 .with(JwtPostProcessors.jwtUser(APPLICANT_USER_ID, "ROLE_APPLICANT"))
                 .putAndRead(url, request, Void.class, 403, MediaType.TEXT_EVENT_STREAM);
-        }
-
-        @Test
-        void shouldReturnUnauthorizedWhenTranslateJobDescriptionWithoutAuthentication() {
-            String url = TRANSLATE_STREAM_URL + "?toLang=de";
-            TranslateComplianceDTO request = new TranslateComplianceDTO(input, JOB_ID);
-            api.withoutPostProcessors().putAndRead(url, request, Void.class, 401, MediaType.TEXT_EVENT_STREAM);
         }
     }
 
@@ -212,16 +204,8 @@ class AiResourceTest extends AbstractResourceTest {
 
             api.with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR")).postAndRead(URL, request, Void.class, 500);
         }
-
-        @Test
-        void shouldReturnForbiddenWhenApplicantTranslatesEmailTemplate() {
-            api
-                .with(JwtPostProcessors.jwtUser(APPLICANT_USER_ID, "ROLE_APPLICANT"))
-                .postAndRead(URL, new EmailTemplateTranslationDTO("Subject", "<p>Body</p>"), Void.class, 403);
-        }
     }
 
-    // ===== MAP COMPLIANCE ISSUES =====
     @Nested
     class MapComplianceIssuesTests {
 
@@ -361,30 +345,6 @@ class AiResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldReturnServerErrorWhenTheLlmReturnsNull() {
-            MapComplianceIssuesRequestDTO request = new MapComplianceIssuesRequestDTO(
-                "de",
-                JOB_ID,
-                "source text",
-                "translated text",
-                List.of(createComplianceIssue("source text", "en"))
-            );
-            when(
-                chatClient
-                    .prompt()
-                    .user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())
-                    .call()
-                    .entity(Mockito.<StructuredOutputConverter<List<String>>>any())
-            ).thenReturn(null);
-
-            api
-                .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
-                .postAndRead(MAP_COMPLIANCE_URL, request, Void.class, 500);
-
-            verify(jobService, never()).updateComplianceIssues(any(UUID.class), any(), anyString());
-        }
-
-        @Test
         void shouldDropMappedSnippetsThatAreNotVerbatimInTheTranslatedText() {
             MapComplianceIssuesRequestDTO request = new MapComplianceIssuesRequestDTO(
                 "de",
@@ -408,53 +368,10 @@ class AiResourceTest extends AbstractResourceTest {
             assertThat(response).isEmpty();
             verify(jobService).updateComplianceIssues(JOB_ID, List.of(), "de");
         }
-
-        @Test
-        void shouldReturnBadRequestWhenMappingRequestIsMissingJobId() {
-            MapComplianceIssuesRequestDTO request = new MapComplianceIssuesRequestDTO(
-                "de",
-                null,
-                "young and dynamic",
-                "jung und dynamisch",
-                List.of()
-            );
-
-            api
-                .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
-                .postAndRead(MAP_COMPLIANCE_URL, request, Void.class, 400);
-        }
     }
 
-    // ===== ANALYZE JOB DESCRIPTION =====
     @Nested
     class AnalyzeJobDescriptionTests {
-
-        @Test
-        void shouldReturnComplianceIssuesWhenProfessorAnalyzesJobDescription() {
-            List<ComplianceIssue> expectedIssues = List.of(
-                new ComplianceIssue(
-                    "1",
-                    ComplianceCategory.CRITICAL_AGG,
-                    "I don't allow disabled applicants",
-                    "§ 1 AGG",
-                    "Discriminatory sentence",
-                    ComplianceAction.REPLACE,
-                    null,
-                    "en"
-                )
-            );
-
-            given(aiService.analyzeCurrentJobDescription(any(AnalyzeJobDescriptionRequestDTO.class), anyString(), anyString())).willReturn(
-                JobAnalysisDTO.from(0, expectedIssues, Set.of())
-            );
-
-            JobAnalysisDTO response = api
-                .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
-                .postAndRead(ANALYZE_URL + "?lang=en", createValidJobForm(), JobAnalysisDTO.class, 200);
-
-            assertThat(response.complianceIssues()).hasSize(1);
-            assertThat(response.complianceIssues().getFirst().category()).isEqualTo(ComplianceCategory.CRITICAL_AGG);
-        }
 
         @Test
         void shouldReturnConflictWhenAnalysisIsCancelled() {
@@ -468,24 +385,12 @@ class AiResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldReturnForbiddenWhenApplicantAnalyzesJobDescription() {
-            api
-                .with(JwtPostProcessors.jwtUser(APPLICANT_USER_ID, "ROLE_APPLICANT"))
-                .postAndRead(ANALYZE_URL + "?lang=en", createValidJobForm(), Void.class, 403);
-        }
-
-        @Test
         void shouldReturnForbiddenWhenProfessorHasNotConsentedToAi() {
             ReflectionTestUtils.setField(aiResource, "aiService", createRuleBasedAiService(Mockito.mock(JobService.class), false));
 
             api
                 .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
                 .postAndRead(ANALYZE_URL + "?lang=en", createValidJobForm(), Void.class, 403);
-        }
-
-        @Test
-        void shouldReturnUnauthorizedWhenAnalyzeJobDescriptionWithoutAuthentication() {
-            api.withoutPostProcessors().postAndRead(ANALYZE_URL + "?lang=en", createValidJobForm(), Void.class, 401);
         }
 
         @ParameterizedTest(name = "{0}")

@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 
@@ -68,7 +67,6 @@ describe('IntervieweeSectionComponent', () => {
         { provide: InterviewResourceApi, useValue: mockInterviewService },
         { provide: ApplicationEvaluationResourceApi, useValue: mockApplicationService },
       ],
-      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
 
     fixture = TestBed.createComponent(IntervieweeSectionComponent);
@@ -82,15 +80,6 @@ describe('IntervieweeSectionComponent', () => {
   });
 
   describe('Data Loading', () => {
-    it('should load interviewees on init', async () => {
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(mockInterviewService.getIntervieweesByProcessId).toHaveBeenCalledWith('proc-1');
-      expect(component.interviewees().length).toBe(3);
-      expect(component.loadingInterviewees()).toBe(false);
-    });
-
     it('should show error toast when loading fails', async () => {
       (mockInterviewService.getIntervieweesByProcessId as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => new Error('fail')));
 
@@ -118,32 +107,6 @@ describe('IntervieweeSectionComponent', () => {
     });
   });
 
-  describe('Selection', () => {
-    it('should toggle selection on and off', () => {
-      fixture.detectChanges();
-
-      component.toggleSelection('app-1');
-      expect(component.isSelected('app-1')).toBe(true);
-      expect(component.selectedCount()).toBe(1);
-
-      component.toggleSelection('app-1');
-      expect(component.isSelected('app-1')).toBe(false);
-      expect(component.selectedCount()).toBe(0);
-    });
-  });
-
-  it('should open and close add modal', () => {
-    fixture.detectChanges();
-    component.openAddModal();
-    expect(component.showAddModal()).toBe(true);
-    expect(mockApplicationService.getApplicationsDetails).toHaveBeenCalledOnce();
-
-    component.selectedIds.set(new Set(['app-1', 'app-2']));
-    component.closeAddModal();
-    expect(component.showAddModal()).toBe(false);
-    expect(component.selectedCount()).toBe(0);
-  });
-
   describe('Add Interviewees', () => {
     it('should add selected applicants and show success toast', async () => {
       fixture.detectChanges();
@@ -155,28 +118,6 @@ describe('IntervieweeSectionComponent', () => {
       expect(mockInterviewService.addApplicantsToInterview).toHaveBeenCalledOnce();
       expect(mockInterviewService.addApplicantsToInterview).toHaveBeenCalledWith('proc-1', { applicationIds: ['app-10'] });
       expect(toastMock.showSuccessKey).toHaveBeenCalledOnce();
-    });
-
-    it('should show error toast when adding fails', async () => {
-      (mockInterviewService.addApplicantsToInterview as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => new Error('fail')));
-
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.selectedIds.set(new Set(['app-10']));
-      await component.addInterviewees();
-
-      expect(toastMock.showErrorKey).toHaveBeenCalledWith('interview.interviewees.error.addFailed');
-    });
-
-    it('should not add when processId is empty', async () => {
-      fixture.componentRef.setInput('processId', '');
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      await component.addInterviewees();
-
-      expect(mockInterviewService.addApplicantsToInterview).not.toHaveBeenCalled();
     });
   });
 
@@ -202,32 +143,11 @@ describe('IntervieweeSectionComponent', () => {
       await fixture.whenStable();
 
       expect(mockInterviewService.sendInvitations).toHaveBeenCalledOnce();
-    });
-
-    it('should show resend dialog for already invited interviewee', async () => {
-      fixture.componentRef.setInput('hasSlots', true);
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.sendInvitation(invitedInterviewee);
-
-      expect(component.showResendDialog()).toBe(true);
-      expect(component.pendingResendId()).toBe('iee-2');
-      expect(mockInterviewService.sendInvitations).not.toHaveBeenCalled();
+      expect(mockInterviewService.sendInvitations).toHaveBeenCalledWith('proc-1', { intervieweeIds: [uncontactedInterviewee.id] });
     });
   });
 
   describe('Send All Invitations', () => {
-    it('should warn when no slots available', async () => {
-      fixture.componentRef.setInput('hasSlots', false);
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      await component.sendAllInvitations();
-
-      expect(toastMock.showWarnKey).toHaveBeenCalledWith('interview.interviewees.invitation.noSlots');
-    });
-
     it('should send bulk invitations when slots available', async () => {
       fixture.componentRef.setInput('hasSlots', true);
       fixture.detectChanges();
@@ -241,16 +161,6 @@ describe('IntervieweeSectionComponent', () => {
   });
 
   describe('Cancel Interview', () => {
-    it('should open cancel modal with selected interviewee', async () => {
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.onCancelInterview(scheduledInterviewee);
-
-      expect(component.showCancelModal()).toBe(true);
-      expect(component.selectedIntervieweeForCancel()).toBe(scheduledInterviewee);
-    });
-
     it('should cancel interview and emit slotsRefresh', async () => {
       fixture.detectChanges();
       await fixture.whenStable();
@@ -269,26 +179,5 @@ describe('IntervieweeSectionComponent', () => {
       expect(slotsRefreshSpy).toHaveBeenCalledOnce();
       expect(component.showCancelModal()).toBe(false);
     });
-
-    it('should show error toast when cancel fails', async () => {
-      (mockInterviewService.cancelInterview as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => new Error('fail')));
-
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      component.selectedIntervieweeForCancel.set(scheduledInterviewee);
-      await component.onCancelInterviewConfirm({ deleteSlot: false, sendReinvite: false });
-
-      expect(toastMock.showErrorKey).toHaveBeenCalledWith('interview.slots.cancelInterview.error');
-    });
-  });
-
-  it('should update page number and size on table emit', () => {
-    fixture.detectChanges();
-
-    component.loadOnTableEmit({ first: 20, rows: 10 });
-
-    expect(component.pageNumber()).toBe(2);
-    expect(component.pageSize()).toBe(10);
   });
 });

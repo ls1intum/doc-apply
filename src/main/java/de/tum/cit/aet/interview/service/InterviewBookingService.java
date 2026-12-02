@@ -70,23 +70,23 @@ public class InterviewBookingService {
     public BookingDTO getBookingData(UUID processId, YearMonth yearMonth, PageDTO pageDTO) {
         UUID userId = currentUserService.getUserId();
 
-        // 1. Load interview process with job
+        // 1) Load interview process with job
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> EntityNotFoundException.forId("InterviewProcess", processId));
 
-        // 2. Find interviewee for current user
+        // 2) Find interviewee for current user
         Interviewee interviewee = intervieweeRepository
             .findByProcessIdAndUserId(processId, userId)
             .orElseThrow(() -> new AccessDeniedException("You are not invited to this interview process"));
 
-        // 3. Check state - must be at least INVITED (not UNCONTACTED)
+        // 3) Check state - must be at least INVITED (not UNCONTACTED)
         IntervieweeState state = interviewService.calculateIntervieweeState(interviewee);
         if (state == IntervieweeState.UNCONTACTED) {
             throw new AccessDeniedException("You have not yet been invited to book an interview");
         }
 
-        // 4. Build response
+        // 4) Build response
         Job job = process.getJob();
 
         if (job.getState() == JobState.CLOSED || job.getState() == JobState.APPLICANT_FOUND) {
@@ -95,14 +95,14 @@ public class InterviewBookingService {
 
         ProfessorDTO supervisor = ProfessorDTO.fromJob(job);
 
-        // 5. Check if already booked
+        // 5) Check if already booked
         InterviewSlot bookedSlot = interviewee.getScheduledSlot();
         UserBookingInfoDTO bookingInfo = new UserBookingInfoDTO(
             bookedSlot != null,
             bookedSlot != null ? InterviewSlotDTO.fromEntity(bookedSlot) : null
         );
 
-        // 6. Get available slots (only if not already booked)
+        // 6) Get available slots (only if not already booked)
         List<InterviewSlotDTO> availableSlots = Collections.emptyList();
         if (bookedSlot == null) {
             availableSlots = loadAvailableSlots(processId, yearMonth, pageDTO);
@@ -135,17 +135,17 @@ public class InterviewBookingService {
     public InterviewSlotDTO bookSlot(UUID processId, UUID slotId) {
         UUID userId = currentUserService.getUserId();
 
-        // 1. Load interview process
+        // 1) Load interview process
         InterviewProcess process = interviewProcessRepository
             .findById(processId)
             .orElseThrow(() -> EntityNotFoundException.forId("InterviewProcess", processId));
 
-        // 2. Find interviewee for current user
+        // 2) Find interviewee for current user
         Interviewee interviewee = intervieweeRepository
             .findByProcessIdAndUserId(processId, userId)
             .orElseThrow(() -> new AccessDeniedException("You are not invited to this interview process"));
 
-        // 3. Check state - must be at least INVITED (not UNCONTACTED)
+        // 3) Check state - must be at least INVITED (not UNCONTACTED)
         IntervieweeState state = interviewService.calculateIntervieweeState(interviewee);
         if (state == IntervieweeState.UNCONTACTED) {
             throw new AccessDeniedException("You have not yet been invited to book an interview");
@@ -155,37 +155,37 @@ public class InterviewBookingService {
             throw new InterviewProcessClosedException("This interview process is closed because the linked job has been closed.");
         }
 
-        // 4. Check if user already has a booked slot
+        // 4) Check if user already has a booked slot
         if (interviewee.hasSlot()) {
             throw new BadRequestException("You already have a booked interview slot");
         }
 
-        // 5. Load the requested slot
+        // 5) Load the requested slot
         InterviewSlot slot = interviewSlotRepository
             .findById(slotId)
             .orElseThrow(() -> EntityNotFoundException.forId("InterviewSlot", slotId));
 
-        // 6. Validate slot belongs to this process
+        // 6) Validate slot belongs to this process
         if (!slot.getInterviewProcess().getId().equals(processId)) {
             throw new EntityNotFoundException("Slot not found in this interview process");
         }
 
-        // 7. Validate slot is in the future
+        // 7) Validate slot is in the future
         if (slot.getStartDateTime().isBefore(Instant.now())) {
             throw new BadRequestException("Cannot book a slot in the past");
         }
 
-        // 8. Validate slot is not already booked (race condition check)
+        // 8) Validate slot is not already booked (race condition check)
         if (slot.getIsBooked()) {
             throw new ResourceAlreadyExistsException("This slot has already been booked by another applicant");
         }
 
-        // 9. Book the slot: establish bidirectional relationship
+        // 9) Book the slot: establish bidirectional relationship
         slot.setInterviewee(interviewee);
         slot.setIsBooked(true);
         interviewee.getSlots().add(slot);
 
-        // 10. Auto-delete overlapping unbooked slots from other processes (cleanup)
+        // 10) Auto-delete overlapping unbooked slots from other processes (cleanup)
         Job job = process.getJob();
         UUID professorId = job.getSupervisingProfessor().getUserId();
         List<InterviewSlot> overlappingSlots = interviewSlotRepository.findOverlappingUnbookedSlots(
@@ -199,11 +199,11 @@ public class InterviewBookingService {
             interviewSlotRepository.deleteAll(overlappingSlots);
         }
 
-        // 11. Save entities
+        // 11) Save entities
         interviewSlotRepository.save(slot);
         intervieweeRepository.save(interviewee);
 
-        // 12. Send confirmation emails
+        // 12) Send confirmation emails
         sendBookingConfirmationEmails(slot, interviewee, job);
 
         log.info("Slot {} booked by interviewee {} for process {}", slotId, interviewee.getId(), processId);
@@ -217,7 +217,6 @@ public class InterviewBookingService {
         String icsContent = icsCalendarService.generateIcsContent(slot, job);
         String icsFileName = icsCalendarService.generateFileName(slot);
 
-        // Email to Applicant
         Email applicantEmail = Email.builder()
             .to(applicant)
             .emailType(EmailType.INTERVIEW_BOOKED_APPLICANT)
@@ -229,7 +228,6 @@ public class InterviewBookingService {
             .build();
         asyncEmailSender.sendAsync(applicantEmail);
 
-        // Email to Professor
         Email professorEmail = Email.builder()
             .to(professor)
             .emailType(EmailType.INTERVIEW_BOOKED_PROFESSOR)
@@ -243,7 +241,7 @@ public class InterviewBookingService {
     }
 
     /**
-     * Loads available slots with optional month filtering.
+     * Loads the available future slots, optionally limited to one month.
      *
      * @param processId the interview process ID
      * @param yearMonth optional year/month filter
@@ -255,14 +253,12 @@ public class InterviewBookingService {
         List<InterviewSlot> slots;
 
         if (yearMonth != null) {
-            // Filter by month (only future slots)
             ZonedDateTime monthStart = yearMonth.atDay(1).atStartOfDay(ZoneId.systemDefault());
             ZonedDateTime monthEnd = yearMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneId.systemDefault());
             slots = interviewSlotRepository
                 .findAvailableSlotsByProcessIdAndMonth(processId, Instant.now(), monthStart.toInstant(), monthEnd.toInstant(), pageable)
                 .getContent();
         } else {
-            // Load all future slots
             slots = interviewSlotRepository.findAvailableSlotsByProcessId(processId, Instant.now());
         }
 

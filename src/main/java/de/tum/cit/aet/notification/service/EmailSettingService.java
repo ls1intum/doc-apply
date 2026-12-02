@@ -25,13 +25,14 @@ public class EmailSettingService {
     /**
      * Checks if a user can be notified for a specific email type based on their settings.
      * Updates user email settings before checking to ensure all required settings exist.
+     * Runs in one transaction, so the settings created on the way are visible to the check that follows.
      *
      * @param emailType the type of email to check notification permission for
      * @param user      the user to check notification settings for
      * @return true if the user has enabled notifications for this email type, false otherwise
      * @throws IllegalStateException if the user doesn't have the required role to receive this email type
      */
-    @Transactional // ensures new settings are persisted and visible in the same DB transaction
+    @Transactional
     public boolean canNotify(EmailType emailType, User user) {
         updateUserEmailSettings(user);
 
@@ -46,11 +47,12 @@ public class EmailSettingService {
     /**
      * Retrieves all email settings for a specific user.
      * Updates user email settings before retrieval to ensure all required settings exist.
+     * Runs in one transaction, so the settings created on the way are visible to the read that follows.
      *
      * @param user the user to retrieve email settings for
      * @return a set of EmailSettingDTO objects representing the user's email preferences
      */
-    @Transactional // ensures new settings are persisted and visible in the same DB transaction
+    @Transactional
     public Set<EmailSettingDTO> getSettingsForUser(User user) {
         updateUserEmailSettings(user);
         return emailSettingRepository.findAllByUser(user).stream().map(EmailSettingDTO::fromEmailSetting).collect(Collectors.toSet());
@@ -59,13 +61,14 @@ public class EmailSettingService {
     /**
      * Updates email settings for a specific user with the provided settings.
      * Validates that the user has permission to modify each email type before updating.
+     * Runs in one transaction, so the settings created on the way are visible to the update that follows.
      *
      * @param settingDTOs a set of EmailSettingDTO objects containing the new email preferences
      * @param user        the user whose email settings should be updated
      * @return a set of updated EmailSettingDTO objects after successful persistence
      * @throws EmailSettingException if the user attempts to modify an email type they're not allowed to receive
      */
-    @Transactional // ensures new settings are persisted and visible in the same DB transaction
+    @Transactional
     public Set<EmailSettingDTO> updateSettingsForUser(Set<EmailSettingDTO> settingDTOs, User user) {
         updateUserEmailSettings(user);
 

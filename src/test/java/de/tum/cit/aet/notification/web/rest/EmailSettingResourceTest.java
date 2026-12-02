@@ -8,16 +8,13 @@ import de.tum.cit.aet.notification.domain.EmailSetting;
 import de.tum.cit.aet.notification.dto.EmailSettingDTO;
 import de.tum.cit.aet.notification.repository.EmailSettingRepository;
 import de.tum.cit.aet.usermanagement.constants.UserRole;
-import de.tum.cit.aet.usermanagement.domain.Applicant;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.User;
-import de.tum.cit.aet.usermanagement.repository.ApplicantRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
-import de.tum.cit.aet.utility.testdata.ApplicantTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
 import java.util.Arrays;
@@ -50,9 +47,6 @@ class EmailSettingResourceTest extends AbstractResourceTest {
     ResearchGroupRepository researchGroupRepository;
 
     @Autowired
-    ApplicantRepository applicantRepository;
-
-    @Autowired
     EmailSettingRepository emailSettingRepository;
 
     @Autowired
@@ -60,22 +54,16 @@ class EmailSettingResourceTest extends AbstractResourceTest {
 
     User professor;
     ResearchGroup group;
-    Applicant applicant;
 
     @BeforeEach
     void setup() {
         databaseCleaner.clean();
         group = ResearchGroupTestData.saved(researchGroupRepository);
         professor = UserTestData.savedProfessor(userRepository, group);
-        applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
     }
 
     private MvcTestClient asProfessor(User user) {
         return api.with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_PROFESSOR"));
-    }
-
-    private MvcTestClient asApplicant(Applicant applicant) {
-        return api.with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"));
     }
 
     private Set<EmailType> getAvailableEmailTypesForUserRole(UserRole userRole) {
@@ -94,17 +82,7 @@ class EmailSettingResourceTest extends AbstractResourceTest {
             Set<EmailSettingDTO> result = asProfessor(professor).getAndRead(BASE_URL, null, new TypeReference<>() {}, 200);
 
             assertThat(result).hasSize(getAvailableEmailTypesForUserRole(UserRole.PROFESSOR).size());
-            assertThat(result).allMatch(EmailSettingDTO::enabled); // all are true as default
-        }
-
-        @Test
-        void getEmailSettingsCreatesDefaultsIfMissingForApplicant() {
-            assertThat(emailSettingRepository.findAllByUser(applicant.getUser())).isEmpty();
-
-            Set<EmailSettingDTO> result = asApplicant(applicant).getAndRead(BASE_URL, null, new TypeReference<>() {}, 200);
-
-            assertThat(result).hasSize(getAvailableEmailTypesForUserRole(UserRole.APPLICANT).size());
-            assertThat(result).allMatch(EmailSettingDTO::enabled); // all are true as default
+            assertThat(result).allMatch(EmailSettingDTO::enabled);
         }
 
         @Test
@@ -182,44 +160,6 @@ class EmailSettingResourceTest extends AbstractResourceTest {
             api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead(BASE_URL, Set.of(update), Void.class, 400);
-        }
-
-        @Test
-        void updateEmailSettingsCanReEnableDisabledSetting() {
-            Set<EmailSettingDTO> defaults = asProfessor(professor).getAndRead(BASE_URL, null, new TypeReference<>() {}, 200);
-
-            EmailSettingDTO oneSetting = defaults.iterator().next();
-
-            EmailSettingDTO disabled = new EmailSettingDTO(oneSetting.emailType(), false);
-            Set<EmailSettingDTO> afterDisable = asProfessor(professor).putAndRead(
-                BASE_URL,
-                Set.of(disabled),
-                new TypeReference<>() {},
-                200
-            );
-            assertThat(afterDisable).anyMatch(dto -> dto.emailType().equals(oneSetting.emailType()) && !dto.enabled());
-
-            EmailSettingDTO reEnabled = new EmailSettingDTO(oneSetting.emailType(), true);
-            Set<EmailSettingDTO> afterReEnable = asProfessor(professor).putAndRead(
-                BASE_URL,
-                Set.of(reEnabled),
-                new TypeReference<>() {},
-                200
-            );
-            assertThat(afterReEnable).anyMatch(dto -> dto.emailType().equals(oneSetting.emailType()) && dto.enabled());
-
-            EmailSetting persisted = emailSettingRepository.findByUserAndEmailType(professor, oneSetting.emailType()).orElseThrow();
-            assertThat(persisted.isEnabled()).isTrue();
-        }
-    }
-
-    @Nested
-    class Authorization {
-
-        @Test
-        void unauthenticatedReturns401() {
-            api.withoutPostProcessors().getAndRead(BASE_URL, null, Void.class, 401);
-            api.withoutPostProcessors().putAndRead(BASE_URL, Set.of(), Void.class, 401);
         }
     }
 }

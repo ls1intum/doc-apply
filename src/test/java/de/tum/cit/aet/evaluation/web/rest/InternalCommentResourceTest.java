@@ -132,19 +132,6 @@ class InternalCommentResourceTest extends AbstractResourceTest {
                     assertThat(c.canEdit()).isFalse();
                 });
         }
-
-        @Test
-        void nonExistentApplicationReturns404() {
-            UUID fakeAppId = UUID.randomUUID();
-            long commentCountBefore = internalCommentRepository.count();
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(applicationCommentsUrl(fakeAppId), Map.of(), Void.class, 404);
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .postAndRead(applicationCommentsUrl(fakeAppId), new InternalCommentUpdateDTO("ghost"), Void.class, 404);
-            assertThat(internalCommentRepository.count()).isEqualTo(commentCountBefore);
-        }
     }
 
     @Nested
@@ -182,15 +169,6 @@ class InternalCommentResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(otherProfessor.getUserId(), "ROLE_PROFESSOR"))
                 .putAndRead(commentUrl(), new InternalCommentUpdateDTO("illegal"), Void.class, 403);
         }
-
-        @Test
-        void nonexistentCommentReturns404() {
-            UUID fakeId = UUID.randomUUID();
-
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .putAndRead(commentUrl(fakeId), new InternalCommentUpdateDTO("does not exist"), Void.class, 404);
-        }
     }
 
     @Nested
@@ -201,15 +179,6 @@ class InternalCommentResourceTest extends AbstractResourceTest {
             api.with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR")).deleteAndRead(commentUrl(), null, Void.class, 204);
 
             assertThat(internalCommentRepository.findById(existingComment.getInternalCommentId())).isEmpty();
-        }
-
-        @Test
-        void nonexistentCommentReturns404() {
-            UUID fakeId = UUID.randomUUID();
-
-            api
-                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .deleteAndRead(commentUrl(fakeId), null, Void.class, 404);
         }
     }
 

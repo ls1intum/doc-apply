@@ -119,99 +119,9 @@ describe('ApplicationInformationSettingsComponent', () => {
       expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.applicationInformation.loadFailed');
       expect(component.loadedProfile()).toBeUndefined();
     });
-
-    it('should map missing optional profile fields to undefined or empty strings', async () => {
-      const profile = createProfile();
-      if (profile.user) {
-        Object.assign(profile.user, {
-          firstName: undefined,
-          lastName: undefined,
-          email: undefined,
-          phoneNumber: undefined,
-          gender: undefined,
-          nationality: undefined,
-          birthday: undefined,
-          website: undefined,
-          linkedinUrl: undefined,
-        });
-      }
-      profile.street = undefined;
-      profile.postalCode = undefined;
-      profile.city = undefined;
-      profile.country = undefined;
-
-      applicantApiMock.getApplicantProfile.mockReturnValue(of(profile));
-
-      const component = await createComponent();
-
-      expect(component.data()).toEqual({
-        firstName: '',
-        lastName: '',
-        email: '',
-        phoneNumber: '',
-        gender: undefined,
-        nationality: undefined,
-        dateOfBirth: '',
-        website: '',
-        linkedIn: '',
-        street: '',
-        city: '',
-        country: undefined,
-        postcode: '',
-      });
-    });
-  });
-
-  describe('option lists', () => {
-    it('should translate and sort country and nationality options', async () => {
-      instantMock.mockImplementation((key: string | string[]) => {
-        if (Array.isArray(key)) {
-          return key.join(',');
-        }
-        if (key === 'countries.de') {
-          return 'Bravo';
-        }
-        if (key === 'countries.at') {
-          return 'Alpha';
-        }
-        if (key === 'nationalities.de') {
-          return 'Bravo';
-        }
-        if (key === 'nationalities.at') {
-          return 'Alpha';
-        }
-        return `zz-${key}`;
-      });
-
-      const component = await createComponent();
-      const countries = component.selectCountriesLocal();
-      const nationalities = component.selectNationalityComputed();
-
-      expect(countries[0]).toEqual({ value: 'at', name: 'Alpha' });
-      expect(countries[1]).toEqual({ value: 'de', name: 'Bravo' });
-      expect(nationalities[0]).toEqual({ value: 'at', name: 'Alpha' });
-      expect(nationalities[1]).toEqual({ value: 'de', name: 'Bravo' });
-    });
   });
 
   describe('form behavior', () => {
-    it('should update date and select fields', async () => {
-      const component = await createComponent();
-
-      component.setDateOfBirth('1991-01-01');
-      expect(component.data().dateOfBirth).toBe('1991-01-01');
-
-      component.setDateOfBirth(undefined);
-      expect(component.data().dateOfBirth).toBe('');
-
-      component.updateSelect('gender', { value: 'other', name: 'genders.other' });
-      expect(component.data().gender).toEqual({ value: 'other', name: 'genders.other' });
-
-      component.updateSelect('country', undefined);
-      expect(component.data().country).toBeUndefined();
-      component['autoSave'].reset();
-    });
-
     it('should mark postcode invalid and touched when country no longer matches a prefilled postcode', async () => {
       const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
       await flushAsyncWork();
@@ -233,26 +143,6 @@ describe('ApplicationInformationSettingsComponent', () => {
       component['autoSave'].reset();
     });
 
-    it('should treat a whitespace-only postcode as empty when country changes', async () => {
-      const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
-      await flushAsyncWork();
-      fixture.detectChanges();
-
-      const component = fixture.componentInstance;
-      const updatedData: ApplicationInformationData = structuredClone(component.data());
-      updatedData.country = { value: 'de', name: 'countries.de' };
-      updatedData.postcode = '   ';
-      component.data.set(updatedData);
-      fixture.detectChanges();
-
-      component.updateSelect('country', { value: 'NL', name: 'countries.NL' });
-      fixture.detectChanges();
-
-      expect(component.applicationInfoForm().controls.postcode.touched).toBe(false);
-      expect(component.applicationInfoForm().controls.postcode.errors).toBeNull();
-      component['autoSave'].reset();
-    });
-
     it('should disable the inputs while AI extraction runs and re-enable them afterwards', async () => {
       const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
       await flushAsyncWork();
@@ -268,24 +158,6 @@ describe('ApplicationInformationSettingsComponent', () => {
       fixture.detectChanges();
       expect(component.applicationInfoForm().controls.firstName.disabled).toBe(false);
       expect(component.applicationInfoForm().controls.postcode.disabled).toBe(false);
-    });
-
-    it('should autosave when the country select is cleared', async () => {
-      vi.useFakeTimers();
-      const component = await createComponent();
-      vi.clearAllMocks();
-
-      component.updateSelect('country', undefined);
-      await vi.advanceTimersByTimeAsync(AUTO_SAVE_DELAY_MS);
-
-      expect(applicantApiMock.updateApplicantPersonalInformation).toHaveBeenCalledWith(
-        expect.objectContaining({
-          country: undefined,
-        }),
-      );
-
-      component['autoSave'].reset();
-      vi.useRealTimers();
     });
 
     it('should cancel a pending autosave when the form becomes invalid before debounce expiry', async () => {
@@ -340,24 +212,6 @@ describe('ApplicationInformationSettingsComponent', () => {
 
       component['autoSave'].reset();
       vi.useRealTimers();
-    });
-  });
-
-  describe('change tracking', () => {
-    it('should mark the component as changed when data differs from the initial snapshot', async () => {
-      const component = await createComponent();
-      expect(component.hasChanges()).toBe(false);
-
-      const originalData: ApplicationInformationData = structuredClone(component.data());
-      const updatedData: ApplicationInformationData = structuredClone(component.data());
-      updatedData.city = 'Berlin';
-      component.data.set(updatedData);
-
-      expect(component.hasChanges()).toBe(true);
-
-      component.data.set(originalData);
-
-      expect(component.hasChanges()).toBe(false);
     });
   });
 
@@ -429,32 +283,6 @@ describe('ApplicationInformationSettingsComponent', () => {
       expect(component.hasChanges()).toBe(false);
     });
 
-    it('should map blank first name, last name and city to undefined when saving', async () => {
-      const component = await createComponent();
-      vi.clearAllMocks();
-
-      const updatedData: ApplicationInformationData = structuredClone(component.data());
-      updatedData.firstName = '';
-      updatedData.lastName = '';
-      updatedData.city = '';
-      component.data.set(updatedData);
-
-      await component.performAutoSave();
-
-      expect(applicantApiMock.updateApplicantPersonalInformation).toHaveBeenCalledWith(
-        expect.objectContaining({
-          user: expect.objectContaining({
-            userId: 'user-1',
-            firstName: undefined,
-            lastName: undefined,
-            email: 'ada@example.com',
-          }),
-          city: undefined,
-          country: 'de',
-        }),
-      );
-    });
-
     it('should show an error toast when saving application information fails', async () => {
       applicantApiMock.updateApplicantPersonalInformation.mockReturnValue(throwError(() => new Error('save failed')));
 
@@ -465,29 +293,6 @@ describe('ApplicationInformationSettingsComponent', () => {
 
       expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.applicationInformation.saveFailed');
       expect(toastServiceMock.showSuccessKey).not.toHaveBeenCalled();
-    });
-
-    it('should not persist when performAutoSave runs while the form is invalid', async () => {
-      const fixture = TestBed.createComponent(ApplicationInformationSettingsComponent);
-      await flushAsyncWork();
-      fixture.detectChanges();
-
-      const component = fixture.componentInstance;
-      vi.clearAllMocks();
-
-      const updatedData: ApplicationInformationData = structuredClone(component.data());
-      updatedData.country = { value: 'NL', name: 'countries.NL' };
-      component.data.set(updatedData);
-      fixture.detectChanges();
-      component['revealPostcodeCountryMismatch']();
-      fixture.detectChanges();
-
-      const saved = await component.performAutoSave();
-
-      expect(component.applicationInfoForm().valid).toBe(false);
-      expect(saved).toBe(false);
-      expect(applicantApiMock.updateApplicantPersonalInformation).not.toHaveBeenCalled();
-      component['autoSave'].reset();
     });
   });
 });

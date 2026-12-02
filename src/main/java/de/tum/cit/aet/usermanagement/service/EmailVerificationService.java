@@ -101,7 +101,7 @@ public class EmailVerificationService {
     /**
      * Generates a new OTP for the given email, invalidates any previous active OTPs,
      * saves the new OTP in the repository, and sends the verification code via email.
-     * <p>
+     *
      * For login flow (isRegistration == false), this method only sends the OTP if the user exists,
      * to avoid user enumeration. If the user does not exist, it returns without sending.
      * For registration flow (isRegistration == true), the OTP is sent regardless of user existence.
@@ -112,25 +112,25 @@ public class EmailVerificationService {
      */
     @Transactional
     public void sendCode(String rawEmail, String ip, boolean isRegistration) {
+        // 1) For the login flow, only send when the user exists
         String emailAddress = StringUtil.normalize(rawEmail, true);
 
-        // For login flow, only send if user exists
         if (!isRegistration && !userRepository.existsByEmailIgnoreCase(emailAddress)) {
             return;
         }
 
-        // Enforce the resend cooldown server-side: if a code was issued within the cooldown window, keep it
-        // and do not send another. Silently returning (rather than erroring) avoids user enumeration and
-        // prevents an attacker from flooding a target inbox with codes.
+        // 2) Enforce the resend cooldown server-side: if a code was issued within the cooldown window, keep it
+        //    and do not send another. Silently returning (rather than erroring) avoids user enumeration and
+        //    prevents an attacker from flooding a target inbox with codes.
         if (isWithinResendCooldown(emailAddress)) {
             LOGGER.info("OTP send skipped: within resend cooldown - emailId={} ip={}", emailLogId(emailAddress), ip);
             return;
         }
 
-        // Enforce single-active-code policy
+        // 3) Enforce the single-active-code policy
         emailVerificationOtpRepository.invalidateAllForEmail(emailAddress);
 
-        // Generate OTP
+        // 4) Generate the code and store only its salted hash
         String code = OtpUtil.generateNumeric(otpLength);
         String salt = OtpUtil.randomBase64(16);
         String hash = OtpUtil.hmacSha256Base64(otpHmacSecret, code + "|" + salt + "|" + emailAddress);
@@ -149,6 +149,7 @@ public class EmailVerificationService {
         evo.setIpHash(OtpUtil.hmacSha256Base64(otpHmacSecret, ip + "|" + salt));
         emailVerificationOtpRepository.save(evo);
 
+        // 5) Send the code by email
         User user = new User();
         user.setEmail(emailAddress);
 
@@ -179,7 +180,7 @@ public class EmailVerificationService {
 
     /**
      * Verifies the submitted OTP code for the given email and IP address.
-     * <p>
+     *
      * Security model: This method ONLY validates the OTP and marks it as used. It MUST NOT perform any side effects
      * like creating users, logging users in, or changing Keycloak state. Those actions are handled by OtpFlowService
      * after successful verification.
@@ -190,6 +191,7 @@ public class EmailVerificationService {
      */
     @Transactional(noRollbackFor = EmailVerificationFailedException.class)
     public void verifyCode(OtpCompleteDTO body, String ip) {
+        // 1) Find the active code for the email
         String normalizedEmail = StringUtil.normalize(body.email(), true);
         Instant now = Instant.now();
 
@@ -200,6 +202,7 @@ public class EmailVerificationService {
             throw new EmailVerificationFailedException();
         }
 
+        // 2) Compare in constant time; on a mismatch, atomically count the attempt and burn the code once the limit is reached
         EmailVerificationOtp otp = activeOtp.get();
 
         String cleanedCode = body.code() == null ? "" : body.code().trim();
@@ -208,12 +211,11 @@ public class EmailVerificationService {
         boolean ok = OtpUtil.constantTimeEquals(expected, otp.getCodeHash());
 
         if (!ok) {
-            // Atomically increment attempts and burn if limit is reached
             emailVerificationOtpRepository.incrementAttemptsIfActive(otp.getId(), now);
             throw new EmailVerificationFailedException();
         }
 
-        // Mark used atomically (race safety)
+        // 3) Mark the code used atomically, so a concurrent verification cannot use it as well
         if (emailVerificationOtpRepository.markUsedIfActive(otp.getId(), now) == 0) {
             LOGGER.warn("OTP race: markUsedIfActive returned 0 - emailId={} ip={}", emailLogId(normalizedEmail), ip);
             throw new EmailVerificationFailedException();
@@ -246,7 +248,7 @@ public class EmailVerificationService {
      * to be used in logs. The identifier is derived by computing an HMAC-SHA256
      * hash of the email using the configured {@code otpHmacSecret} and truncating
      * the result to 12 characters.
-     * <p>
+     *
      * This avoids writing the plain email address into logs while still allowing
      * correlation of repeated events for the same user.
      *

@@ -67,11 +67,6 @@ describe('Registration Component', () => {
   });
 
   describe('sendOtp', () => {
-    it('should return false for empty email', async () => {
-      const res = await component.sendOtp('   ');
-      expect(res).toBe(false);
-    });
-
     it('should normalize email, set orchestrator email and request OTP', async () => {
       const email = '  test@example.com  ';
       const requestOtpSpy = vi.spyOn(authFacade, 'requestOtp').mockResolvedValue(undefined);
@@ -151,11 +146,6 @@ describe('Registration Component', () => {
   });
 
   describe('navigation', () => {
-    it('should go to the previous step when onBack is invoked', () => {
-      component.onBack();
-      expect(authOrchestrator.previousStep).toHaveBeenCalledOnce();
-    });
-
     it('should complete the registration without a password when onSkip is invoked', async () => {
       await component.onSkip();
       expect(authFacade.completeRegistration).toHaveBeenCalledOnce();

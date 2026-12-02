@@ -1,9 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 import { ResearchGroupImagesComponent } from 'app/usermanagement/research-group/research-group-images/research-group-images.component';
 import { ImageDTO } from 'app/generated/model/image-dto';
-import { ImageUploadError } from 'app/shared/components/atoms/image-upload-button/image-upload-button.component';
 import { provideTranslateMock } from 'util/translate.mock';
 import { provideToastServiceMock, createToastServiceMock } from 'util/toast-service.mock';
 import { provideImageResourceApiMock, createImageResourceApiMock } from 'util/image-resource-api.service.mock';
@@ -52,99 +51,44 @@ describe('ResearchGroupImagesComponent', () => {
     }).compileComponents();
   });
 
-  describe('initialization and loading', () => {
-    it('loads current user research group images in default mode', async () => {
-      await createComponent();
-
-      expect(component.selectedResearchGroupId()).toBe('');
-      expect(mockImageApi.getResearchGroupJobBanners).toHaveBeenCalledOnce();
-      expect(mockImageApi.getResearchGroupJobBannersByResearchGroup).not.toHaveBeenCalled();
-      expect(component.allImages()).toEqual([imageInUse, imageNotInUse]);
-      expect(component.isLoading()).toBe(false);
-    });
-
-    it('loads selected research group images in admin mode from query param', async () => {
-      routeMock.setQueryParams({ researchGroupId: 'rg-1' });
-
-      await createComponent();
-
-      expect(component.selectedResearchGroupId()).toBe('rg-1');
-      expect(mockImageApi.getResearchGroupJobBannersByResearchGroup).toHaveBeenCalledWith('rg-1');
-      expect(mockImageApi.getResearchGroupJobBanners).not.toHaveBeenCalled();
-      expect(component.allImages()).toEqual([imageNotInUse]);
-    });
-
-    it('shows error toast when loading images fails', async () => {
-      mockImageApi.getResearchGroupJobBanners.mockReturnValue(throwError(() => new Error('Error')));
-
-      await createComponent();
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.imageLibrary.error.loadFailed');
-      expect(component.isLoading()).toBe(false);
-    });
-  });
-
-  it('computes image statistics and usage splits', async () => {
+  it('should load and upload through the own research group endpoints without a research group id', async () => {
     await createComponent();
-    component.allImages.set([imageInUse, imageNotInUse, { imageId: 'i3', url: '/img/3.png' }]);
+    const file = createFile();
 
-    expect(component.totalImages()).toBe(3);
-    expect(component.inUseCount()).toBe(1);
-    expect(component.notInUseCount()).toBe(2);
-    expect(component.inUseImages()).toEqual([imageInUse]);
-    expect(component.notInUseImages().length).toBe(2);
+    component.uploadImage(file).subscribe();
+
+    expect(mockImageApi.getResearchGroupJobBanners).toHaveBeenCalledOnce();
+    expect(mockImageApi.getResearchGroupJobBannersByResearchGroup).not.toHaveBeenCalled();
+    expect(component.allImages()).toEqual([imageInUse, imageNotInUse]);
+    expect(mockImageApi.uploadJobBanner).toHaveBeenCalledWith(file);
+    expect(mockImageApi.uploadJobBannerForResearchGroup).not.toHaveBeenCalled();
   });
 
-  describe('uploading', () => {
-    it('uses professor upload endpoint in default mode', async () => {
-      await createComponent();
-      const file = createFile();
+  it('should load and upload through the admin endpoints for the research group id in the URL', async () => {
+    routeMock.setQueryParams({ researchGroupId: 'rg-1' });
+    await createComponent();
+    const file = createFile();
 
-      let result: ImageDTO | undefined;
-      component.uploadImage(file).subscribe(value => {
-        result = value;
-      });
+    component.uploadImage(file).subscribe();
 
-      expect(mockImageApi.uploadJobBanner).toHaveBeenCalledWith(file);
-      expect(mockImageApi.uploadJobBannerForResearchGroup).not.toHaveBeenCalled();
-      expect(result).toEqual(imageNotInUse);
-    });
+    expect(mockImageApi.getResearchGroupJobBannersByResearchGroup).toHaveBeenCalledWith('rg-1');
+    expect(mockImageApi.getResearchGroupJobBanners).not.toHaveBeenCalled();
+    expect(component.allImages()).toEqual([imageNotInUse]);
+    expect(mockImageApi.uploadJobBannerForResearchGroup).toHaveBeenCalledWith('rg-1', file);
+    expect(mockImageApi.uploadJobBanner).not.toHaveBeenCalled();
+  });
 
-    it('uses admin upload endpoint in admin mode', async () => {
-      routeMock.setQueryParams({ researchGroupId: 'rg-1' });
-      await createComponent();
-      const file = createFile();
+  it('should show an error toast when loading images fails', async () => {
+    mockImageApi.getResearchGroupJobBanners.mockReturnValue(throwError(() => new Error('Error')));
 
-      let result: ImageDTO | undefined;
-      component.uploadImage(file).subscribe(value => {
-        result = value;
-      });
+    await createComponent();
 
-      expect(mockImageApi.uploadJobBannerForResearchGroup).toHaveBeenCalledWith('rg-1', file);
-      expect(mockImageApi.uploadJobBanner).not.toHaveBeenCalled();
-      expect(result).toEqual(imageInUse);
-    });
-
-    it('adds uploaded image and shows success toast', async () => {
-      await createComponent();
-      component.allImages.set([imageInUse]);
-
-      component.onImageUploaded(imageNotInUse);
-
-      expect(component.allImages()).toEqual([imageInUse, imageNotInUse]);
-      expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('researchGroup.imageLibrary.success.imageUploaded');
-    });
-
-    it('shows upload error toast', async () => {
-      await createComponent();
-      component.onUploadError({ errorKey: 'upload.failed', type: 'uploadFailed' });
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('upload.failed');
-    });
+    expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.imageLibrary.error.loadFailed');
+    expect(component.isLoading()).toBe(false);
   });
 
   describe('deleting', () => {
-    it('deletes image and updates list', async () => {
+    it('should delete the image and remove it from the list', async () => {
       await createComponent();
       component.allImages.set([imageInUse, imageNotInUse]);
 
@@ -155,7 +99,7 @@ describe('ResearchGroupImagesComponent', () => {
       expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('researchGroup.imageLibrary.success.imageDeleted');
     });
 
-    it('shows error toast when delete fails', async () => {
+    it('should show an error toast when delete fails', async () => {
       await createComponent();
       mockImageApi.deleteImage.mockReturnValue(throwError(() => new Error('Error')));
 

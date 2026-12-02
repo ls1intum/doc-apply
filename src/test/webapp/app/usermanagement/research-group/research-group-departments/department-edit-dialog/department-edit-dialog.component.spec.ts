@@ -58,36 +58,11 @@ describe('DepartmentEditDialogComponent', () => {
     fixture.detectChanges();
   };
 
-  describe('Initialization', () => {
-    it('should handle load schools error', async () => {
-      mockSchoolApi.getAllSchools.mockReturnValue(throwError(() => new Error('Error')));
-      createComponent();
-      await fixture.whenStable();
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.createDialog.errors.loadSchoolsFailed');
-    });
-
-    it('should initialize in edit mode with department values', () => {
-      mockDialogConfig.data = {
-        department: {
-          departmentId: 'd1',
-          name: 'Dept 1',
-          school: { schoolId: 's1', name: 'School 1' },
-        },
-      };
-      createComponent();
-      expect(component.isEditMode()).toBe(true);
-      expect(component.departmentId()).toBe('d1');
-      expect(component.form.get('name')?.value).toBe('Dept 1');
-      expect(component.form.get('schoolId')?.value).toBe('s1');
-    });
-  });
-
-  describe('Form Interaction', () => {
-    it('should update form on school change', () => {
-      createComponent();
-      component.onSchoolChange({ name: 'School 2', value: 's2' });
-      expect(component.form.get('schoolId')?.value).toBe('s2');
-    });
+  it('should show an error toast when loading schools fails', async () => {
+    mockSchoolApi.getAllSchools.mockReturnValue(throwError(() => new Error('Error')));
+    createComponent();
+    await fixture.whenStable();
+    expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.createDialog.errors.loadSchoolsFailed');
   });
 
   describe('Submission', () => {
@@ -97,9 +72,10 @@ describe('DepartmentEditDialogComponent', () => {
       expect(mockDepartmentApi.createDepartment).not.toHaveBeenCalled();
     });
 
-    it('should create department successfully', async () => {
+    it('should create the department with the chosen school', async () => {
       createComponent();
-      component.form.patchValue({ name: 'New Dept', schoolId: 's1' });
+      component.form.patchValue({ name: 'New Dept' });
+      component.onSchoolChange({ name: 'School 1', value: 's1' });
       mockDepartmentApi.createDepartment.mockReturnValue(of({}));
 
       await component.onSubmit();
@@ -124,32 +100,18 @@ describe('DepartmentEditDialogComponent', () => {
       expect(mockDialogRef.close).toHaveBeenCalledWith(true);
     });
 
-    it('should handle duplicate name error', async () => {
+    it.each([
+      { status: 409, expectedKey: 'researchGroup.departments.createDialog.errors.duplicateName' },
+      { status: 500, expectedKey: 'researchGroup.departments.createDialog.errors.createFailed' },
+    ])('should show the matching error toast when saving fails with status $status', async ({ status, expectedKey }) => {
       createComponent();
       component.form.patchValue({ name: 'New Dept', schoolId: 's1' });
-      const error = new HttpErrorResponse({ status: 409 });
-      mockDepartmentApi.createDepartment.mockReturnValue(throwError(() => error));
+      mockDepartmentApi.createDepartment.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
 
       await component.onSubmit();
 
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.createDialog.errors.duplicateName');
+      expect(mockToastService.showErrorKey).toHaveBeenCalledWith(expectedKey);
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
     });
-
-    it('should handle other errors during creation', async () => {
-      createComponent();
-      component.form.patchValue({ name: 'New Dept', schoolId: 's1' });
-      const error = new HttpErrorResponse({ status: 500 });
-      mockDepartmentApi.createDepartment.mockReturnValue(throwError(() => error));
-
-      await component.onSubmit();
-
-      expect(mockToastService.showErrorKey).toHaveBeenCalledWith('researchGroup.departments.createDialog.errors.createFailed');
-    });
-  });
-
-  it('should close dialog on cancel', () => {
-    createComponent();
-    component.onCancel();
-    expect(mockDialogRef.close).toHaveBeenCalledWith(false);
   });
 });

@@ -145,7 +145,6 @@ public class AppTokenService {
         try {
             AuthResponseDTO result = transactionTemplate.execute(status -> rotate(refreshToken));
             pending.complete(result);
-            // Cache the successful result for the grace window; a failure is dropped immediately in the catch.
             rotationCacheEvictor.schedule(
                 () -> inFlightRefreshes.remove(refreshToken, pending),
                 ROTATION_REPLAY_GRACE_SECONDS,
@@ -171,7 +170,6 @@ public class AppTokenService {
 
         AppRefreshToken record = refreshTokenRepository.findById(jti).orElseThrow(() -> new UnauthorizedException("Unknown refresh token"));
 
-        // Atomically claim the token; an already-revoked token or a lost claim is treated as theft.
         if (record.isRevoked() || refreshTokenRepository.revokeIfActive(jti) == 0) {
             refreshTokenRepository.revokeAllForUser(userId);
             log.warn("Refresh token replay detected for user {}; revoked all sessions", userId);

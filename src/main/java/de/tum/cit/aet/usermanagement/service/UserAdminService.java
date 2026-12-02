@@ -247,9 +247,9 @@ public class UserAdminService {
         // 2) An admin asking for this person back overrides any deletion marker left on their id.
         deletedUserRepository.deleteById(kcUser.id());
 
-        // 3) Link the local row to that identity, taking the name and email from Keycloak.
+        // 3) Link the local row to that identity, taking the name and email from Keycloak, and carry the
+        //    university id over so the imported row is recognisable as a TUM member.
         User user = userService.upsertUser(kcUser.id().toString(), kcUser.email(), kcUser.firstName(), kcUser.lastName());
-        // Carry the university id over so the imported row is recognisable as a TUM member.
         if (user.getUniversityId() == null && kcUser.universityId() != null) {
             user.setUniversityId(kcUser.universityId());
             userRepository.save(user);

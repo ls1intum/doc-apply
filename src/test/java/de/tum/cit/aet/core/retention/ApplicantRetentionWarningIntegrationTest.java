@@ -85,12 +85,15 @@ class ApplicantRetentionWarningIntegrationTest {
 
     private ResearchGroup researchGroup;
 
+    /**
+     * Sets deletion to 90 days, which leaves enough room for the 28-day warning window.
+     */
     @BeforeEach
     void setUp() {
         mockSender = Mockito.mock(AsyncEmailSender.class);
         ReflectionTestUtils.setField(applicantRetentionService, "sender", mockSender);
 
-        properties.setDaysBeforeDeletion(90); // give enough headroom for the 28-day warning window
+        properties.setDaysBeforeDeletion(90);
 
         School school = SchoolTestData.savedDefault(schoolRepository);
         researchGroup = ResearchGroupTestData.saved(researchGroupRepository, DepartmentTestData.savedDefault(departmentRepository, school));
@@ -149,14 +152,14 @@ class ApplicantRetentionWarningIntegrationTest {
         );
         Applicant recentApplicant = ApplicantTestData.savedWithExistingUser(applicantRepository, recentApplicantUser);
         Application recentClosedApplication = createApplication(job, recentApplicant, ApplicationState.REJECTED);
-        setLastModified(recentClosedApplication, warningCutoff.plusDays(1)); // newer than cutoff
+        setLastModified(recentClosedApplication, warningCutoff.plusDays(1));
 
         User activeApplicantUser = ApplicantTestData.saveApplicant(
             "active-" + UUID.randomUUID().toString().substring(0, 8) + "@test.local",
             userRepository
         );
         Applicant activeApplicant = ApplicantTestData.savedWithExistingUser(applicantRepository, activeApplicantUser);
-        Application activeApplication = createApplication(job, activeApplicant, ApplicationState.SENT); // not in closed set
+        Application activeApplication = createApplication(job, activeApplicant, ApplicationState.SENT);
         setLastModified(activeApplication, warningCutoff.minusDays(2));
 
         applicantRetentionJob.warnApplicantOfDataDeletion();

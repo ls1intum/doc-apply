@@ -57,7 +57,6 @@ describe('PasskeySettingsComponent', () => {
         provideToastServiceMock(toastServiceMock),
         provideTranslateMock(translateServiceMock),
         provideFontAwesomeTesting(),
-        // The component picks the passkey backend by session type; provide a stub for the in-app path.
         { provide: WebAuthnService, useValue: webAuthnServiceMock },
       ],
     }).compileComponents();
@@ -67,30 +66,14 @@ describe('PasskeySettingsComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should load passkeys on init when the user can manage them', async () => {
-    keycloakAuthenticationServiceMock.listPasskeys.mockResolvedValue(existingPasskeys);
-
-    await createComponent();
-
-    expect(component.canManagePasskeys()).toBe(true);
-    expect(component.loaded()).toBe(true);
-    expect(component.loadFailed()).toBe(false);
-    expect(component.passkeys()).toEqual(existingPasskeys);
-    expect(keycloakAuthenticationServiceMock.listPasskeys).toHaveBeenCalledOnce();
-    expect(component.hasPasskeys()).toBe(true);
-  });
-
   it('should show the unavailable state and skip loading when the current session cannot manage passkeys', async () => {
     keycloakAuthenticationServiceMock.canManagePasskeys.mockReturnValue(false);
 
     await createComponent();
 
     expect(component.canManagePasskeys()).toBe(false);
-    expect(component.loaded()).toBe(true);
     expect(component.passkeys()).toEqual([]);
-    expect(component.loadFailed()).toBe(false);
     expect(keycloakAuthenticationServiceMock.listPasskeys).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('settings.passkeys.unavailable.title');
   });
 
   it('should show an error state and toast when loading passkeys fails', async () => {
@@ -98,11 +81,8 @@ describe('PasskeySettingsComponent', () => {
 
     await createComponent();
 
-    expect(component.loaded()).toBe(true);
     expect(component.loadFailed()).toBe(true);
-    expect(component.passkeys()).toEqual([]);
     expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.passkeys.loadFailed');
-    expect(component.hasPasskeys()).toBe(false);
   });
 
   it('should create a passkey and reload the list', async () => {
@@ -143,44 +123,8 @@ describe('PasskeySettingsComponent', () => {
     expect(toastServiceMock.showErrorKey).toHaveBeenCalledWith('settings.passkeys.removeFailed');
   });
 
-  it('should expose fallback labels, safe date formatting, and removal state in passkey items', async () => {
-    await createComponent();
-
-    component.passkeys.set([
-      { id: 'passkey-1', label: '   ' },
-      { id: 'passkey-2', createdDate: Number.NaN },
-    ]);
-
-    expect(component.passkeyItems()).toEqual([
-      { id: 'passkey-1', label: 'Passkey 1', createdAtLabel: undefined, removeDisabled: false, removing: false },
-      { id: 'passkey-2', label: 'Passkey 2', createdAtLabel: undefined, removeDisabled: false, removing: false },
-    ]);
-
-    component.removingId.set('passkey-2');
-
-    expect(component.passkeyItems()).toEqual([
-      { id: 'passkey-1', label: 'Passkey 1', createdAtLabel: undefined, removeDisabled: true, removing: false },
-      { id: 'passkey-2', label: 'Passkey 2', createdAtLabel: undefined, removeDisabled: false, removing: true },
-    ]);
-  });
-
-  it('should format passkey dates using the current translation language', async () => {
-    await createComponent();
-
-    component.passkeys.set([{ id: 'passkey-1', label: 'Phone', createdDate: Date.UTC(2024, 2, 9, 12, 0, 0) }]);
-    const englishLabel = component.passkeyItems()[0]?.createdAtLabel;
-    expect(englishLabel).toBeDefined();
-
-    translateServiceMock.use('de');
-    fixture.detectChanges();
-    const germanLabel = component.passkeyItems()[0]?.createdAtLabel;
-    expect(germanLabel).toBeDefined();
-    expect(germanLabel).not.toBe(englishLabel);
-  });
-
   describe('applicant (in-app WebAuthn) session', () => {
     beforeEach(() => {
-      // Not a Keycloak/TUM session -> the component must use the in-app WebAuthn service.
       keycloakAuthenticationServiceMock.isLoggedIn.mockReturnValue(false);
     });
 

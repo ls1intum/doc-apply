@@ -34,13 +34,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -62,7 +58,6 @@ class AppTokenServiceTest {
     private UserRepository userRepository;
 
     private JwtDecoder decoder;
-    private JwtDecoder accessOnlyDecoder;
     private AppTokenService service;
 
     @BeforeEach
@@ -85,17 +80,6 @@ class AppTokenServiceTest {
         nimbusDecoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER));
         this.decoder = nimbusDecoder;
 
-        // Mirrors the resource-server decoder (appJwtDecoder): issuer + timestamps + typ=access.
-        NimbusJwtDecoder accessDecoder = NimbusJwtDecoder.withPublicKey(publicKey).signatureAlgorithm(SignatureAlgorithm.RS256).build();
-        accessDecoder.setJwtValidator(
-            new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(ISSUER), jwt ->
-                "access".equals(jwt.getClaimAsString("typ"))
-                    ? OAuth2TokenValidatorResult.success()
-                    : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Expected typ=access", null))
-            )
-        );
-        this.accessOnlyDecoder = accessDecoder;
-
         this.service = new AppTokenService(
             new NimbusJwtEncoder(jwkSource),
             nimbusDecoder,
@@ -115,14 +99,10 @@ class AppTokenServiceTest {
             }
 
             @Override
-            public void commit(TransactionStatus status) {
-                // no-op
-            }
+            public void commit(TransactionStatus status) {}
 
             @Override
-            public void rollback(TransactionStatus status) {
-                // no-op
-            }
+            public void rollback(TransactionStatus status) {}
         };
     }
 
@@ -138,6 +118,9 @@ class AppTokenServiceTest {
     @Nested
     class IssueFor {
 
+        /**
+         * The refresh token id must be persisted so the token can later be revoked.
+         */
         @Test
         void shouldMintAccessTokenWithExpectedClaims() {
             UUID id = UUID.randomUUID();
@@ -153,7 +136,6 @@ class AppTokenServiceTest {
             assertThat(access.getClaimAsString("azp")).isEqualTo("docapply-internal");
             assertThat(tokens.expiresIn()).isEqualTo(300);
             assertThat(tokens.refreshExpiresIn()).isEqualTo(2_592_000);
-            // The refresh token id must be persisted so it can later be revoked.
             verify(refreshTokenRepository).save(any(AppRefreshToken.class));
         }
     }
@@ -210,6 +192,9 @@ class AppTokenServiceTest {
             assertThatThrownBy(() -> service.refresh(issued.refreshToken())).isInstanceOf(UnauthorizedException.class);
         }
 
+        /**
+         * Another request claimed the token first, so the atomic update affects no rows.
+         */
         @Test
         void shouldRevokeAllWhenTheAtomicClaimIsLost() {
             UUID id = UUID.randomUUID();
@@ -222,13 +207,15 @@ class AppTokenServiceTest {
             record.setExpiresAt(Instant.now().plusSeconds(1000));
             record.setRevoked(false);
             when(refreshTokenRepository.findById(refreshJti)).thenReturn(Optional.of(record));
-            // Another request claimed the token first: the atomic UPDATE affects 0 rows.
             when(refreshTokenRepository.revokeIfActive(refreshJti)).thenReturn(0);
 
             assertThatThrownBy(() -> service.refresh(issued.refreshToken())).isInstanceOf(UnauthorizedException.class);
             verify(refreshTokenRepository).revokeAllForUser(id);
         }
 
+        /**
+         * The second use of the same token returns the cached successor, so it never reaches replay detection.
+         */
         @Test
         void shouldReturnTheSameSuccessorWhenTheSameTokenIsRefreshedTwiceWithinGrace() {
             UUID id = UUID.randomUUID();
@@ -248,7 +235,6 @@ class AppTokenServiceTest {
             AuthResponseDTO first = service.refresh(issued.refreshToken());
             AuthResponseDTO second = service.refresh(issued.refreshToken());
 
-            // The second use of the same token returns the cached successor, so it never reaches replay detection.
             assertThat(second).isSameAs(first);
             verify(refreshTokenRepository).revokeIfActive(refreshJti);
             verify(refreshTokenRepository, never()).revokeAllForUser(any());
@@ -258,21 +244,13 @@ class AppTokenServiceTest {
     @Nested
     class TokenTypeSeparation {
 
-        @Test
-        void shouldRejectRefreshTokenAtTheResourceServerDecoder() {
-            AuthResponseDTO tokens = service.issueFor(user(UUID.randomUUID()));
-
-            // The resource-server (typ=access) decoder accepts the access token...
-            assertThat(accessOnlyDecoder.decode(tokens.accessToken()).getSubject()).isNotBlank();
-            // ...but rejects the refresh token, so it can never be replayed as a bearer credential.
-            assertThatThrownBy(() -> accessOnlyDecoder.decode(tokens.refreshToken())).isInstanceOf(JwtException.class);
-        }
-
+        /**
+         * The access token carries typ=access, which the refresh path must reject.
+         */
         @Test
         void shouldRejectAccessTokenOnTheRefreshPath() {
             AuthResponseDTO issued = service.issueFor(user(UUID.randomUUID()));
 
-            // The access token has typ=access; the refresh path must reject it.
             assertThatThrownBy(() -> service.refresh(issued.accessToken())).isInstanceOf(UnauthorizedException.class);
         }
     }

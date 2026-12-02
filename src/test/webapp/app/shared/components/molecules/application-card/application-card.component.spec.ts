@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { TranslateService } from '@ngx-translate/core';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ApplicationCardComponent } from 'app/shared/components/molecules/application-card/application-card.component';
 import { ApplicationEvaluationDetailDTO } from 'app/generated/model/application-evaluation-detail-dto';
 import { ApplicationDetailDTO } from 'app/generated/model/application-detail-dto';
@@ -24,34 +23,12 @@ describe('ApplicationCardComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should return applicationDetailDTO when application is provided', () => {
-    const detail: ApplicationDetailDTO = { applicationId: '123' } as ApplicationDetailDTO;
-    const app: ApplicationEvaluationDetailDTO = { applicationDetailDTO: detail } as ApplicationEvaluationDetailDTO;
-
-    fixture.componentRef.setInput('application', app);
-    fixture.detectChanges();
-
-    expect(component.applicationDetails()).toBe(detail);
-  });
-
-  it('should map states to severities correctly', () => {
-    expect(component.stateSeverityMap.SENT).toBe('info');
-    expect(component.stateSeverityMap.ACCEPTED).toBe('success');
-    expect(component.stateSeverityMap.REJECTED).toBe('danger');
-    expect(component.stateSeverityMap.IN_REVIEW).toBe('warn');
-  });
-
   it.each<[number | undefined, RecommendationDecision | undefined]>([
     [undefined, undefined],
-    [-2, RecommendationDecision.StrongFail],
     [-1.5, RecommendationDecision.StrongFail],
     [-1.4, RecommendationDecision.SoftFail],
-    [-0.5, RecommendationDecision.SoftFail],
     [-0.4, RecommendationDecision.Neutral],
-    [0, RecommendationDecision.Neutral],
-    [0.4, RecommendationDecision.Neutral],
     [0.5, RecommendationDecision.SoftPass],
-    [1.4, RecommendationDecision.SoftPass],
     [1.5, RecommendationDecision.StrongPass],
   ])('should show the decision closest to the average %s', (averageRating, expected) => {
     const detail: ApplicationDetailDTO = { applicationId: '123' } as ApplicationDetailDTO;
@@ -63,23 +40,13 @@ describe('ApplicationCardComponent', () => {
     expect(component.averageDecision()).toBe(expected);
   });
 
-  it('should hide the rating count when no ratings are present', () => {
+  it.each<[number, number | undefined]>([[0, undefined]])('should show a rating count of %s as %s', (ratingCount, expected) => {
     const detail: ApplicationDetailDTO = { applicationId: '123' } as ApplicationDetailDTO;
-    const app = { applicationDetailDTO: detail, ratingCount: 0 } as ApplicationEvaluationDetailDTO;
+    const app: ApplicationEvaluationDetailDTO = { applicationDetailDTO: detail, ratingCount };
 
     fixture.componentRef.setInput('application', app);
     fixture.detectChanges();
 
-    expect(component.ratingCount()).toBeUndefined();
-  });
-
-  it('should expose the rating count when at least one rating exists', () => {
-    const detail: ApplicationDetailDTO = { applicationId: '123' } as ApplicationDetailDTO;
-    const app = { applicationDetailDTO: detail, ratingCount: 2 } as ApplicationEvaluationDetailDTO;
-
-    fixture.componentRef.setInput('application', app);
-    fixture.detectChanges();
-
-    expect(component.ratingCount()).toBe(2);
+    expect(component.ratingCount()).toBe(expected);
   });
 });

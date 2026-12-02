@@ -211,7 +211,6 @@ public final class DocumentTestData {
                 classpathResource,
                 filename
             );
-            // Override the name with the explicit logical name passed in.
             doc.setName(name);
             return documentRepository.saveAndFlush(doc);
         } else {

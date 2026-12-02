@@ -88,13 +88,13 @@ export const tvlGrades = [
   { value: JobFormDTOTvlGradeEnum.E15, name: JobFormDTOTvlGradeEnum.E15 },
 ];
 
-export const locationNameToValueMap = new Map(locations.map(option => [option.name, option.value]));
-export const locationValueToNameMap = new Map(locations.map(option => [option.value as string, option.name]));
-export const subjectAreaNameToValueMap = new Map(subjectAreas.map(option => [option.name, option.value]));
+const locationNameToValueMap = new Map(locations.map(option => [option.name, option.value]));
+const locationValueToNameMap = new Map(locations.map(option => [option.value as string, option.name]));
+const subjectAreaNameToValueMap = new Map(subjectAreas.map(option => [option.name, option.value]));
 export const subjectAreaValueToNameMap = new Map(subjectAreas.map(option => [option.value as string, option.name]));
-export const fundingTypeValueToNameMap = new Map(fundingTypes.map(option => [option.value as string, option.name]));
-export const tvlGradesValueToNameMap = new Map(tvlGrades.map(option => [option.value as string, option.name]));
-export const recommendationTypeValueToNameMap = new Map(recommendationTypes.map(option => [option.value as string, option.name]));
+const fundingTypeValueToNameMap = new Map(fundingTypes.map(option => [option.value as string, option.name]));
+const tvlGradesValueToNameMap = new Map(tvlGrades.map(option => [option.value as string, option.name]));
+const recommendationTypeValueToNameMap = new Map(recommendationTypes.map(option => [option.value as string, option.name]));
 
 export function mapLocationNames(translationKeys: string[]): JobFormDTOLocationEnum[] {
   return translationKeys
@@ -146,7 +146,7 @@ export function getRecommendationTypeTranslationKey(recommendationType: string |
  * @param value - A string (e.g., "Garching Hochbrueck")
  * @returns A string in enum format (e.g., "GARCHING_HOCHBRUECK")
  */
-export function toEnumString(value: string): string {
+function toEnumString(value: string): string {
   if (/^[A-Z_]+$/.test(value)) {
     return value;
   }

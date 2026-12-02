@@ -50,6 +50,9 @@ class MultiRealmJwtDecoderTest {
             assertThat(result).isSameAs(expectedJwt);
         }
 
+        /**
+         * The app issuer must be validated locally, never through the remote (network) decoder factory.
+         */
         @Test
         void shouldUseLocalAppDecoderForAppIssuer() {
             String token = jwtWithIssuer(APP_ISSUER);
@@ -70,7 +73,6 @@ class MultiRealmJwtDecoderTest {
             Jwt result = decoder.decode(token);
 
             assertThat(result).isSameAs(expectedJwt);
-            // The app issuer must be validated locally, never via the remote (network) factory.
             assertThat(remoteFactoryCalls.get()).isZero();
         }
 

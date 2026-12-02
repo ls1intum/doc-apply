@@ -12,7 +12,7 @@ public final class SqlQueryUtil {
 
     /**
      * Appends dynamic filter conditions to the given SQL query and binds corresponding parameters.
-     * For each dynamic filter, generates a SQL <code>IN</code> clause and parameter name,
+     * For each dynamic filter, generates a SQL {@code IN} clause and parameter name,
      * and updates the parameter map with the filter values.
      *
      * @param sql the {@link StringBuilder} containing the SQL query to append to
@@ -47,7 +47,7 @@ public final class SqlQueryUtil {
     }
 
     /**
-     * Builds an SQL <code>ORDER BY</code> clause from the given {@link Sort} object.
+     * Builds an SQL {@code ORDER BY} clause from the given {@link Sort} object.
      * Maps user-specified sort properties to SQL columns, applies a default sort if none are provided,
      * and optionally appends a secondary sort column for deterministic ordering.
      *
@@ -55,7 +55,7 @@ public final class SqlQueryUtil {
      * @param sortColumns a map of sort property names to SQL column names
      * @param defaultSortColumn the SQL column to use if no user sort is provided
      * @param secondarySortColumn an optional secondary SQL column to ensure deterministic ordering (may be {@code null})
-     * @return the generated SQL <code>ORDER BY</code> clause as a string
+     * @return the generated SQL {@code ORDER BY} clause as a string
      */
     public static String buildOrderByClause(
         @NonNull Sort sort,
@@ -76,11 +76,9 @@ public final class SqlQueryUtil {
         }
 
         if (!hadUserSort) {
-            // use default sort column as fallback
             order.append(defaultSortColumn).append(" DESC");
         }
 
-        // deterministic finishing key
         if (secondarySortColumn != null) {
             order.append(" ,").append(secondarySortColumn);
         }

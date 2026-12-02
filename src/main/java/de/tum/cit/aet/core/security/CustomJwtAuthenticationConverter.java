@@ -27,7 +27,6 @@ public class CustomJwtAuthenticationConverter implements Converter<Jwt, Abstract
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
-        // Create user if missing and fetch database entity
         User user = authenticationService.provisionUserIfMissing(jwt);
 
         List<String> roles = user

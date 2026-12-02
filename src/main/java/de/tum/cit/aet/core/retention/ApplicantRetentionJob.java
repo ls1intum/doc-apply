@@ -27,13 +27,13 @@ public class ApplicantRetentionJob {
 
     /**
      * Scheduled job that performs applicant retention cleanup based on configured settings.
-     * <p>
+     *
      * If retention is disabled or no valid run configuration is available, the method exits early.
      * Otherwise, it builds a run configuration, processes candidate records within the maximum
      * runtime window, and logs a summary including dry-run status, cutoff timestamp, number of
      * candidates seen, actual runtime, and configured maximum runtime.
+     * Runs daily at 03:27 UTC unless {@code applicant.retention.cron} overrides it.
      */
-    // Runs daily at 03:27 UTC (override with applicant.retention.cron)
     @Scheduled(cron = "${applicant.retention.cron:0 27 3 * * *}", zone = "UTC")
     public void deleteApplicantData() {
         if (!Boolean.TRUE.equals(properties.getEnabled())) {
@@ -64,13 +64,13 @@ public class ApplicantRetentionJob {
 
     /**
      * Warns applicants exactly 28 days before their data deletion date.
-     * <p>
+     *
      * Runs daily (configurable via {@code applicant.retention.cron}), computes the warning date as
      * {@code nowUtc - (daysBeforeDeletion - 28)}, and invokes
      * {@link ApplicantRetentionService#warnApplicantOfDataDeletion(LocalDateTime)}.
      * The repository compares only the calendar date (ignoring time), so warnings fire once on that day.
      * Skips execution when {@code daysBeforeDeletion} is not set or below the 28-day warning offset.
-     * </p>
+     *
      */
     @Scheduled(cron = "${applicant.retention.cron:0 27 3 * * *}", zone = "UTC")
     public void warnApplicantOfDataDeletion() {
@@ -85,8 +85,6 @@ public class ApplicantRetentionJob {
 
         applicantRetentionService.warnApplicantOfDataDeletion(warningCutoff);
     }
-
-    // ------------ Helper methods ------------
 
     private ApplicationRunConfig buildRunConfig() {
         Integer daysBeforeDeletion = properties.getDaysBeforeDeletion();

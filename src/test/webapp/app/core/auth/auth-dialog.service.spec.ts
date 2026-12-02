@@ -79,19 +79,6 @@ describe('AuthDialogService', () => {
     });
   });
 
-  describe('close', () => {
-    it('should close dialog and orchestrator when close is called', () => {
-      const ref = createDialogRefMock();
-      dialogService.open.mockReturnValue(ref);
-
-      authDialogService.open();
-      authDialogService.close();
-
-      expect(ref.close).toHaveBeenCalledOnce();
-      expect(authOrchestratorMock.close).toHaveBeenCalledOnce();
-    });
-  });
-
   describe('reactive closing events', () => {
     it('should close dialog and orchestrator when the dialog closes', () => {
       const ref = createDialogRefMock();

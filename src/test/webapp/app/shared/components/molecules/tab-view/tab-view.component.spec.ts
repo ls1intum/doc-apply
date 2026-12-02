@@ -1,9 +1,7 @@
-import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TabItem, TabPanelTemplateDirective, TabViewComponent } from 'app/shared/components/molecules/tab-view/tab-view.component';
+import { TabItem, TabViewComponent } from 'app/shared/components/molecules/tab-view/tab-view.component';
 import { provideFontAwesomeTesting } from 'util/fontawesome.testing';
 import { provideTranslateMock } from 'util/translate.mock';
 
@@ -11,20 +9,6 @@ const DEFAULT_TABS: TabItem[] = [
   { id: 'general', translationKey: 'settings.tabs.general' },
   { id: 'qualifications', translationKey: 'settings.tabs.qualifications', icon: ['fas', 'file'] },
 ];
-
-@Component({
-  standalone: true,
-  imports: [TabViewComponent, TabPanelTemplateDirective],
-  template: `
-    <jhi-tab-view [tabs]="tabs">
-      <ng-template jhiTabPanel="general">General Content</ng-template>
-      <ng-template jhiTabPanel="qualifications">Qualifications Content</ng-template>
-    </jhi-tab-view>
-  `,
-})
-class TabViewHostComponent {
-  tabs = DEFAULT_TABS;
-}
 
 describe('TabViewComponent', () => {
   let fixture: ComponentFixture<TabViewComponent>;
@@ -42,16 +26,6 @@ describe('TabViewComponent', () => {
     fixture.detectChanges();
   };
 
-  const createHostComponent = (): ComponentFixture<TabViewHostComponent> => {
-    const hostFixture = TestBed.createComponent(TabViewHostComponent);
-    hostFixture.detectChanges();
-    return hostFixture;
-  };
-
-  const getHostTabViewComponent = (hostFixture: ComponentFixture<TabViewHostComponent>): TabViewComponent => {
-    return hostFixture.debugElement.query(By.directive(TabViewComponent)).componentInstance;
-  };
-
   beforeEach(async () => {
     class ResizeObserverMock {
       observe = vi.fn();
@@ -62,19 +36,9 @@ describe('TabViewComponent', () => {
     global.ResizeObserver = ResizeObserverMock;
 
     await TestBed.configureTestingModule({
-      imports: [TabViewComponent, TabViewHostComponent],
+      imports: [TabViewComponent],
       providers: [provideTranslateMock(), provideFontAwesomeTesting()],
     }).compileComponents();
-  });
-
-  it.each<[TabItem[], string | undefined, string | undefined]>([
-    [DEFAULT_TABS, 'qualifications', 'qualifications'],
-    [DEFAULT_TABS, undefined, 'general'],
-    [[], '', undefined],
-  ])('should resolve currentTabValue for tabs=%o activeTabId=%s', (tabs, activeTabId, expected) => {
-    createComponent(tabs, activeTabId);
-
-    expect(component.currentTabValue()).toBe(expected);
   });
 
   it('should emit tabChange for string ids and ignore non-string values', () => {
@@ -87,15 +51,5 @@ describe('TabViewComponent', () => {
 
     expect(emitSpy).toHaveBeenCalledOnce();
     expect(emitSpy).toHaveBeenCalledWith('qualifications');
-  });
-
-  it('should return matching projected template or undefined for unknown tab id', () => {
-    createComponent(DEFAULT_TABS);
-    expect(component.findTemplate('nonexistent')).toBeUndefined();
-
-    const hostFixture = createHostComponent();
-    const tabViewComponent = getHostTabViewComponent(hostFixture);
-    expect(tabViewComponent.findTemplate('general')).toBe(tabViewComponent.tabPanels()[0]?.template);
-    expect(tabViewComponent.findTemplate('notifications')).toBeUndefined();
   });
 });

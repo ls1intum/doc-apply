@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Configuration properties for user retention and scheduled cleanup behavior.
- * <p>
+ *
  * Includes settings for inactivity thresholds, applicant data deletion timing,
  * job execution parameters (cron, batch size, max runtime), and placeholders for
  * representing deleted users (ID, email, names, language). Supports enabling/disabling

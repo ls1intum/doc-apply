@@ -66,6 +66,7 @@ public class EmailService {
     /**
      * Sends an email and includes retry logic for transient mailing errors.
      * If email sending is disabled, it will log the email contents instead.
+     * A failed send throws a MailingException, which triggers the retry.
      *
      * @param email the email to be sent
      */
@@ -85,7 +86,7 @@ public class EmailService {
             return;
         }
 
-        sendEmail(email, subject, body); // throws MailingException on failure
+        sendEmail(email, subject, body);
     }
 
     /**

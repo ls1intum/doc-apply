@@ -8,9 +8,7 @@ import java.util.function.Supplier;
  */
 public final class OptionalUtils {
 
-    private OptionalUtils() {
-        // prevent instantiation
-    }
+    private OptionalUtils() {}
 
     public static <T, E extends RuntimeException> T getOrThrow(Optional<T> optional, Supplier<E> exceptionSupplier) {
         return optional.orElseThrow(exceptionSupplier);

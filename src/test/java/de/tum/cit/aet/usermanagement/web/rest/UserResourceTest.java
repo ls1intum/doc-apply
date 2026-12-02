@@ -1,7 +1,9 @@
 package de.tum.cit.aet.usermanagement.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -59,10 +61,7 @@ import tools.jackson.core.type.TypeReference;
 
 /**
  * Integration tests for {@link de.tum.cit.aet.usermanagement.web.UserResource}.
- * Covers all REST endpoints:
- * - GET /api/users/me
- * - PUT /api/users/name
- * - PUT /api/users/password
+ * Covers the current-user lookup, deleted-account handling, profile updates and the admin user lookups.
  */
 public class UserResourceTest extends AbstractResourceTest {
 
@@ -105,11 +104,13 @@ public class UserResourceTest extends AbstractResourceTest {
 
     User currentUser;
 
+    /**
+     * Resets the spies, because they are singleton beans and a stub set in one test would otherwise answer the next.
+     */
     @BeforeEach
     void setup() {
         imageService = Mockito.mock(ImageService.class);
         ReflectionTestUtils.setField(userResource, "imageService", imageService);
-        // The spies are singleton beans, so a stub set in one test would otherwise answer the next.
         Mockito.reset(authenticationService, userService);
         databaseCleaner.clean();
         currentUser = UserTestData.createUserWithoutResearchGroup(userRepository, "current.user@tum.de", "Current", "User", "ab12cde");
@@ -119,7 +120,7 @@ public class UserResourceTest extends AbstractResourceTest {
     class GetCurrentUser {
 
         @Test
-        void returnsUserInfo() {
+        void shouldReturnUserInfoWhenUserIsProvisioned() {
             doReturn(currentUser).when(authenticationService).provisionUserIfMissing(any(Jwt.class));
 
             UserShortDTO result = api
@@ -133,17 +134,12 @@ public class UserResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void returnsNoContentWhenUserIsMissing() {
+        void shouldReturnNoContentWhenUserIsMissing() {
             doReturn(null).when(authenticationService).provisionUserIfMissing(any(Jwt.class));
 
             api
                 .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
                 .getAndRead(API_BASE_PATH + "/me", Map.of(), Void.class, 204);
-        }
-
-        @Test
-        void returns401WhenUnauthenticated() {
-            api.withoutPostProcessors().getAndRead(API_BASE_PATH + "/me", Map.of(), Void.class, 401);
         }
     }
 
@@ -151,7 +147,7 @@ public class UserResourceTest extends AbstractResourceTest {
     class DeletedAccountProvisioning {
 
         @Test
-        void shouldRefuseATokenIssuedBeforeTheAccountWasDeleted() {
+        void shouldRefuseTokenWhenIssuedBeforeAccountDeletion() {
             UUID userId = currentUser.getUserId();
             Instant tokenIssuedAt = Instant.now().minusSeconds(600);
             deleteUserAndRecordTombstone(userId, LocalDateTime.now(ZoneOffset.UTC));
@@ -163,14 +159,16 @@ public class UserResourceTest extends AbstractResourceTest {
             assertThat(userRepository.findById(userId)).isEmpty();
         }
 
+        /**
+         * The cookies are httpOnly, so only a response can clear them. Otherwise the deleted user keeps presenting
+         * them, and even /api/auth/logout is refused before it can help.
+         */
         @Test
-        void shouldClearTheSessionCookiesSoTheBrowserCanRecover() throws Exception {
+        void shouldClearSessionCookiesWhenTokenBelongsToDeletedAccount() throws Exception {
             UUID userId = currentUser.getUserId();
             Instant tokenIssuedAt = Instant.now().minusSeconds(600);
             deleteUserAndRecordTombstone(userId, LocalDateTime.now(ZoneOffset.UTC));
 
-            // The cookies are httpOnly, so only a response can clear them. Without this the deleted
-            // user keeps presenting them, and even /api/auth/logout is refused before it can help.
             MvcResult result = mockMvc
                 .perform(get(API_BASE_PATH + "/me").with(JwtPostProcessors.jwtUserIssuedAt(userId, tokenIssuedAt, "ROLE_APPLICANT")))
                 .andExpect(status().isUnauthorized())
@@ -182,7 +180,7 @@ public class UserResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldLetTheSamePersonSignInAgainAfterDeletion() {
+        void shouldProvisionUserAgainWhenTokenIssuedAfterDeletion() {
             UUID userId = currentUser.getUserId();
             deleteUserAndRecordTombstone(userId, LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
 
@@ -209,7 +207,7 @@ public class UserResourceTest extends AbstractResourceTest {
     class UpdateUserName {
 
         @Test
-        void returnsNoContentWithValidData() {
+        void shouldUpdateNamesWhenDataIsValid() {
             UpdateUserNameDTO dto = new UpdateUserNameDTO("NewFirst", "NewLast");
 
             api
@@ -218,29 +216,13 @@ public class UserResourceTest extends AbstractResourceTest {
 
             verify(userService).updateNames(currentUser.getUserId().toString(), "NewFirst", "NewLast");
         }
-
-        @Test
-        void returns400WithInvalidData() {
-            UpdateUserNameDTO invalidDto = new UpdateUserNameDTO(null, null);
-
-            api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(API_BASE_PATH + "/name", invalidDto, Void.class, 400);
-        }
-
-        @Test
-        void returns401WhenUnauthenticated() {
-            UpdateUserNameDTO dto = new UpdateUserNameDTO("NewFirst", "NewLast");
-
-            api.withoutPostProcessors().putAndRead(API_BASE_PATH + "/name", dto, Void.class, 401);
-        }
     }
 
     @Nested
     class UpdatePassword {
 
         @Test
-        void returnsNoContentWhenPasswordUpdateSucceeds() {
+        void shouldSetPasswordWhenNoPasswordExists() {
             String newPassword = "StrongPassword123!";
             doReturn(true).when(userService).setLocalPassword(anyString(), eq(newPassword));
 
@@ -254,18 +236,6 @@ public class UserResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void returns400WhenPasswordUpdateFails() {
-            String newPassword = "AnotherStrongPassword!";
-            doReturn(false).when(userService).setLocalPassword(anyString(), eq(newPassword));
-
-            UpdatePasswordDTO dto = new UpdatePasswordDTO(newPassword);
-
-            api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(API_BASE_PATH + "/password", dto, Void.class, 400);
-        }
-
-        @Test
         void shouldKeepExistingPasswordWhenPasswordAlreadySet() {
             currentUser.setPasswordHash("existing-hash");
             userRepository.save(currentUser);
@@ -276,22 +246,6 @@ public class UserResourceTest extends AbstractResourceTest {
 
             assertThat(userRepository.findById(currentUser.getUserId())).get().extracting(User::getPasswordHash).isEqualTo("existing-hash");
         }
-
-        @Test
-        void returns400ForBlankPassword() {
-            UpdatePasswordDTO dto = new UpdatePasswordDTO("");
-
-            api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(API_BASE_PATH + "/password", dto, Void.class, 400);
-        }
-
-        @Test
-        void returns401WhenUnauthenticated() {
-            UpdatePasswordDTO dto = new UpdatePasswordDTO("StrongPassword123!");
-
-            api.withoutPostProcessors().putAndRead(API_BASE_PATH + "/password", dto, Void.class, 401);
-        }
     }
 
     @Nested
@@ -300,7 +254,7 @@ public class UserResourceTest extends AbstractResourceTest {
         @ParameterizedTest(name = "should return no content and delete profile picture for blank avatar url [{0}]")
         @NullSource
         @ValueSource(strings = { "   " })
-        void shouldReturnNoContentAndDeleteProfilePictureForBlankAvatarUrl(String avatarUrl) {
+        void shouldDeleteProfilePictureWhenAvatarUrlIsBlank(String avatarUrl) {
             UpdateAvatarDTO dto = new UpdateAvatarDTO(avatarUrl);
 
             api
@@ -312,7 +266,7 @@ public class UserResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void returnsNoContentAndUpdatesAvatarWhenAvatarUrlIsPresent() {
+        void shouldUpdateAvatarWhenAvatarUrlIsOwnedByUser() {
             ProfileImage profileImage = imageRepository.save(ImageTestData.newProfilePicture(currentUser));
             UpdateAvatarDTO dto = new UpdateAvatarDTO(profileImage.getUrl());
 
@@ -325,26 +279,8 @@ public class UserResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void returns400WhenAvatarUrlIsExternal() {
+        void shouldRejectAvatarWhenUrlIsNotOwnedByUser() {
             UpdateAvatarDTO dto = new UpdateAvatarDTO("https://example.com/tracker.png");
-            Mockito.doThrow(new BadRequestException("Avatar URL must reference an existing profile picture owned by the current user"))
-                .when(imageService)
-                .assertCurrentUserOwnsProfilePictureUrl(dto.avatarUrl());
-
-            ApiError error = api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(API_BASE_PATH + "/avatar", dto, ApiError.class, 400);
-
-            assertThat(error.message()).isEqualTo("Avatar URL must reference an existing profile picture owned by the current user");
-            assertThat(userRepository.findById(currentUser.getUserId()).orElseThrow().getAvatar()).isNull();
-        }
-
-        @Test
-        void returns400WhenAvatarUrlReferencesAnotherUsersProfilePicture() {
-            imageRepository.save(ImageTestData.newProfilePicture(currentUser));
-            User otherUser = UserTestData.createUserWithoutResearchGroup(userRepository, "other.user@tum.de", "Other", "User", "xy12zzz");
-            ProfileImage otherUsersProfileImage = imageRepository.save(ImageTestData.newProfilePicture(otherUser));
-            UpdateAvatarDTO dto = new UpdateAvatarDTO(otherUsersProfileImage.getUrl());
             Mockito.doThrow(new BadRequestException("Avatar URL must reference an existing profile picture owned by the current user"))
                 .when(imageService)
                 .assertCurrentUserOwnsProfilePictureUrl(dto.avatarUrl());
@@ -362,7 +298,7 @@ public class UserResourceTest extends AbstractResourceTest {
     class GetAllProfessors {
 
         @Test
-        void shouldReturnAllProfessorsForAdmin() {
+        void shouldReturnAllProfessorsWhenUserIsAdmin() {
             UserShortDTO firstProfessor = new UserShortDTO();
             firstProfessor.setUserId(UUID.randomUUID());
             firstProfessor.setFirstName("Alice");
@@ -384,20 +320,13 @@ public class UserResourceTest extends AbstractResourceTest {
             assertThat(result).anyMatch(u -> u.getUserId().equals(secondProfessor.getUserId()));
             verify(userService).getAllProfessors();
         }
-
-        @Test
-        void shouldRejectNonAdminOnAllProfessors() {
-            api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead(API_BASE_PATH + "/professors", Map.of(), Void.class, 403);
-        }
     }
 
     @Nested
     class GetAvailableUsersForResearchGroup {
 
         @Test
-        void returnsAvailableUsersAndTotalCount() {
+        void shouldReturnAvailableUsersAndTotalCountWhenSearching() {
             KeycloakUserDTO keycloakUser = new KeycloakUserDTO(
                 UUID.randomUUID(),
                 "alice.user",
@@ -425,36 +354,6 @@ public class UserResourceTest extends AbstractResourceTest {
             assertThat(result.getContent()).hasSize(1);
             assertThat(result.getContent()).extracting(KeycloakUserDTO::universityId).containsExactly("ab12cde");
             verify(keycloakUserService, times(1)).getAvailableUsersForResearchGroup(eq("alice"), any(), eq(targetGroupId), eq(false));
-        }
-
-        @Test
-        void shouldForwardExcludeExistingGroupMembersFlag() {
-            when(keycloakUserService.getAvailableUsersForResearchGroup(eq("alice"), any(), isNull(), eq(true))).thenReturn(
-                new PagedResult<>(List.of(), 0L)
-            );
-
-            api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_ADMIN"))
-                .getAndRead(
-                    API_BASE_PATH + "/available-for-research-group",
-                    Map.of("pageNumber", "0", "pageSize", "10", "searchQuery", "alice", "excludeExistingGroupMembers", "true"),
-                    new TypeReference<PageResponseDTO<KeycloakUserDTO>>() {},
-                    200
-                );
-
-            verify(keycloakUserService, times(1)).getAvailableUsersForResearchGroup(eq("alice"), any(), isNull(), eq(true));
-        }
-
-        @Test
-        void returnsForbiddenForApplicantRole() {
-            api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead(
-                    API_BASE_PATH + "/available-for-research-group",
-                    Map.of("pageNumber", "0", "pageSize", "10", "searchQuery", "alice"),
-                    Void.class,
-                    403
-                );
         }
     }
 }

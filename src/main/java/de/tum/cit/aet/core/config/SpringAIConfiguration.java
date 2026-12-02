@@ -22,7 +22,7 @@ public class SpringAIConfiguration {
 
     /**
      * Default Chat Client for AI features.
-     * Uses the manually configured Azure OpenAI model if available.
+     * Uses the manually configured Azure OpenAI model if available, otherwise the first available model.
      *
      * @param chatModels chat models that can be used (optional)
      * @return a configured ChatClient with default options, or null if model is not available
@@ -39,7 +39,7 @@ public class SpringAIConfiguration {
                 model.getDefaultOptions().getTemperature()
             );
         }
-        ChatModel chatModel = chatModels.getFirst(); // Use the first available model
+        ChatModel chatModel = chatModels.getFirst();
 
         return ChatClient.builder(chatModel).build();
     }

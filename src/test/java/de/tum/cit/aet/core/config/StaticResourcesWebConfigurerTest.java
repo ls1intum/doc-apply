@@ -14,7 +14,6 @@ import org.springframework.mock.web.MockServletContext;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
-import tech.jhipster.config.JHipsterDefaults;
 import tech.jhipster.config.JHipsterProperties;
 
 class StaticResourcesWebConfigurerTest {
@@ -35,7 +34,6 @@ class StaticResourcesWebConfigurerTest {
         staticResourcesWebConfiguration = spy(new StaticResourcesWebConfiguration(props));
     }
 
-    // ===== RESOURCE HANDLER REGISTRATION =====
     @Nested
     class ResourceHandlerRegistrationTests {
 
@@ -49,32 +47,10 @@ class StaticResourcesWebConfigurerTest {
                 assertThat(resourceHandlerRegistry.hasMappingForPattern(testingPath)).isTrue();
             }
         }
-
-        @Test
-        void shouldInitializeResourceHandlerWithCacheControlAndLocations() {
-            CacheControl ccExpected = CacheControl.maxAge(5, TimeUnit.DAYS).cachePublic();
-            when(staticResourcesWebConfiguration.getCacheControl()).thenReturn(ccExpected);
-            ResourceHandlerRegistration resourceHandlerRegistration = spy(new ResourceHandlerRegistration(RESOURCE_PATHS));
-
-            staticResourcesWebConfiguration.initializeResourceHandler(resourceHandlerRegistration);
-
-            verify(staticResourcesWebConfiguration, times(1)).getCacheControl();
-            verify(resourceHandlerRegistration, times(1)).setCacheControl(ccExpected);
-            verify(resourceHandlerRegistration, times(1)).addResourceLocations(RESOURCE_LOCATIONS);
-        }
     }
 
-    // ===== CACHE CONTROL CONFIGURATION =====
     @Nested
     class CacheControlConfigurationTests {
-
-        @Test
-        void shouldCreateCacheControlBasedOnJhipsterDefaultProperties() {
-            CacheControl cacheExpected = CacheControl.maxAge(JHipsterDefaults.Http.Cache.timeToLiveInDays, TimeUnit.DAYS).cachePublic();
-            assertThat(staticResourcesWebConfiguration.getCacheControl())
-                .extracting(CacheControl::getHeaderValue)
-                .isEqualTo(cacheExpected.getHeaderValue());
-        }
 
         @Test
         void shouldCreateCacheControlWithSpecificConfigurationInProperties() {

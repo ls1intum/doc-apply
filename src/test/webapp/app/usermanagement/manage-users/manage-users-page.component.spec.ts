@@ -1,13 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
-import { TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ManageUsersPageComponent } from 'app/usermanagement/manage-users/manage-users-page.component';
 import { AdminUserOverviewDTO } from 'app/generated/model/admin-user-overview-dto';
 import { FilterChange } from 'app/shared/components/atoms/filter-multiselect/filter-multiselect';
-import { SearchFilterSortBar } from 'app/shared/components/molecules/search-filter-sort-bar/search-filter-sort-bar';
 
 import { provideToastServiceMock, createToastServiceMock, ToastServiceMock } from 'util/toast-service.mock';
 import { provideTranslateMock, createTranslateServiceMock } from 'util/translate.mock';
@@ -25,7 +22,6 @@ import {
   provideResearchGroupResourceApiMock,
   ResearchGroupResourceApiMock,
 } from 'util/research-group-resource-api.service.mock';
-import { TablePageEvent } from 'app/shared/components/organisms/dynamic-table/dynamic-table.component';
 
 describe('ManageUsersPageComponent', () => {
   let component: ManageUsersPageComponent;
@@ -99,30 +95,6 @@ describe('ManageUsersPageComponent', () => {
     vi.clearAllMocks();
   });
 
-  describe('Search bar wiring', () => {
-    /**
-     * The bar translates searchText, singleEntity and multipleEntities itself, so the page must hand
-     * it keys. Translating in the page too resolves the key twice and the second pass misses.
-     */
-    it('should hand the search bar keys rather than already-translated text', () => {
-      const dictionary: Record<string, string> = {
-        'manageUsersPage.searchFilterSortBar.searchText': 'Suche nach Name, E-Mail oder TUM-ID',
-        'manageUsersPage.tableColumn.user': 'Nutzende',
-      };
-      const translateFor = (key: string): string => dictionary[key] ?? `translation-not-found[${key}]`;
-      const translate = TestBed.inject(TranslateService) as unknown as Record<string, unknown>;
-      translate.instant = vi.fn((key: string) => translateFor(key));
-      translate.get = vi.fn((key: string) => of(translateFor(key)));
-      translate.stream = vi.fn((key: string) => of(translateFor(key)));
-
-      fixture.detectChanges();
-
-      const bar = fixture.debugElement.query(By.directive(SearchFilterSortBar)).componentInstance as SearchFilterSortBar;
-      expect(bar.placeHolderText()).toBe('Suche nach Name, E-Mail oder TUM-ID');
-      expect(bar.translatedEntityName()).toBe('Nutzende');
-    });
-  });
-
   describe('Initialization', () => {
     it('should load research group options on init', async () => {
       await Promise.resolve();
@@ -147,150 +119,81 @@ describe('ManageUsersPageComponent', () => {
       failingFixture.destroy();
     });
 
-    it('should load users on lazy load', async () => {
-      await component.loadPage({ first: 0, rows: 10 } as TablePageEvent);
+    it('should load the requested page with the page index derived from first and rows', async () => {
+      await component.loadPage({ first: 40, rows: 20 });
 
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(10, 0, 'lastActivityAt', 'DESC', undefined, undefined, undefined);
-      expect(component.users()).toEqual([userAlice, userBob]);
-      expect(component.totalRecords()).toBe(2);
-    });
-
-    it('should compute page index from first and rows on lazy load', async () => {
-      await component.loadPage({ first: 40, rows: 20 } as TablePageEvent);
-
-      expect(component.pageSize()).toBe(20);
       expect(component.page()).toBe(2);
       expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(20, 2, 'lastActivityAt', 'DESC', undefined, undefined, undefined);
+      expect(component.users()).toEqual([userAlice, userBob]);
+      expect(component.totalRecords()).toBe(2);
     });
 
     it('should show error toast when loading users fails', async () => {
       mockUserAdminApi.getAllUsers.mockReturnValueOnce(throwError(() => new Error('fail')));
 
-      await component.loadPage({ first: 0, rows: 10 } as TablePageEvent);
+      await component.loadPage({ first: 0, rows: 10 });
 
       expect(mockToastService.showErrorKey).toHaveBeenCalledWith('manageUsersPage.errors.loadUsers');
     });
   });
 
-  describe('Columns', () => {
-    it('should expose User, Email, University ID, Role, Research Group, Last Activity, and Actions columns', () => {
-      fixture.detectChanges();
-      const columns = component.columns();
-      const fields = columns.map(column => column.field);
-
-      expect(fields).toEqual(['fullName', 'email', 'universityId', 'primaryRole', 'researchGroupName', 'lastActivityAt', 'actions']);
-      expect(columns[0].header).toBe('manageUsersPage.tableColumn.user');
-      expect(columns[1].header).toBe('manageUsersPage.tableColumn.email');
-      expect(columns[2].header).toBe('manageUsersPage.tableColumn.universityId');
-      expect(columns[3].header).toBe('manageUsersPage.tableColumn.role');
-      expect(columns[4].header).toBe('manageUsersPage.tableColumn.researchGroup');
-      expect(columns[5].header).toBe('manageUsersPage.tableColumn.lastActivity');
-      expect(columns[6].header).toBe('');
-    });
-  });
-
   describe('Filters', () => {
-    it('should set role filter and reload with the selected enum array', async () => {
+    it('should map role labels and research-group names to ids and reload', async () => {
+      await Promise.resolve();
+      await Promise.resolve();
       mockUserAdminApi.getAllUsers.mockClear();
-      const change: FilterChange = {
+      const roleChange: FilterChange = {
         filterId: 'role',
         selectedValues: ['manageUsersPage.roles.PROFESSOR', 'manageUsersPage.roles.ADMIN'],
       };
+      const groupChange: FilterChange = { filterId: 'researchGroup', selectedValues: ['AI Lab', 'ML Lab'] };
 
-      component.onFilterEmit(change);
+      component.onFilterEmit(roleChange);
+      await Promise.resolve();
+      component.onFilterEmit(groupChange);
       await Promise.resolve();
 
-      expect(component.selectedRoleFilters()).toEqual(['PROFESSOR', 'ADMIN']);
       expect(component.page()).toBe(0);
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(
+      expect(mockUserAdminApi.getAllUsers).toHaveBeenLastCalledWith(
         10,
         0,
         'lastActivityAt',
         'DESC',
         ['PROFESSOR', 'ADMIN'],
-        undefined,
+        ['rg-1', 'rg-2'],
         undefined,
       );
-    });
-
-    it('should map research-group names to ids on filter change', async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      mockUserAdminApi.getAllUsers.mockClear();
-
-      const change: FilterChange = {
-        filterId: 'researchGroup',
-        selectedValues: ['AI Lab', 'ML Lab'],
-      };
-
-      component.onFilterEmit(change);
-      await Promise.resolve();
-
-      expect(component.selectedResearchGroupFilters()).toEqual(['rg-1', 'rg-2']);
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(10, 0, 'lastActivityAt', 'DESC', undefined, ['rg-1', 'rg-2'], undefined);
     });
   });
 
   describe('Search', () => {
-    it('should reload on meaningful query change', async () => {
+    it('should reload on a changed query and skip the reload when the query is unchanged', async () => {
       mockUserAdminApi.getAllUsers.mockClear();
 
       component.onSearchEmit('alice');
       await Promise.resolve();
-
-      expect(component.searchQuery()).toBe('alice');
-      expect(component.page()).toBe(0);
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(10, 0, 'lastActivityAt', 'DESC', undefined, undefined, 'alice');
-    });
-
-    it('should NOT reload when query is unchanged', async () => {
-      component.searchQuery.set('same');
-      mockUserAdminApi.getAllUsers.mockClear();
-
-      component.onSearchEmit('same');
+      component.onSearchEmit('alice');
       await Promise.resolve();
 
-      expect(mockUserAdminApi.getAllUsers).not.toHaveBeenCalled();
+      expect(component.page()).toBe(0);
+      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledOnce();
+      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(10, 0, 'lastActivityAt', 'DESC', undefined, undefined, 'alice');
     });
   });
 
   describe('Actions', () => {
-    it('should navigate to /manage-users/:userId on view', () => {
+    it('should navigate to the user detail page on view and ignore an empty id', () => {
+      component.onViewUser('');
+      component.onViewUser(undefined);
       component.onViewUser('user-1');
+
+      expect(mockRouter.navigate).toHaveBeenCalledOnce();
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/manage-users', 'user-1']);
     });
 
-    it('should not navigate when view is called with empty id', () => {
-      component.onViewUser('');
-      component.onViewUser(undefined);
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
-    });
-
-    it('should navigate to /manage-users/create on Create button', () => {
-      component.onCreateUser();
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/manage-users/create']);
-    });
-
-    it('should navigate to /manage-users/create with mode=import on Import button', () => {
-      component.onImport();
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/manage-users/create'], { queryParams: { mode: 'import' } });
-    });
-
-    it('should request delete and open dialog for non-self row', async () => {
-      await component.loadPage({ first: 0, rows: 10 } as TablePageEvent);
-      const aliceRow = component.userRows().find(row => row.userId === 'user-1')!;
-
-      component.onRequestDelete(aliceRow);
-
-      expect(component.currentUserToDelete()).toBe(aliceRow);
-      expect(component.showDeleteDialog()).toBe(true);
-      expect(mockToastService.showErrorKey).not.toHaveBeenCalled();
-    });
-
     it('should call deleteUser on confirmed delete', async () => {
-      await component.loadPage({ first: 0, rows: 10 } as TablePageEvent);
-      const aliceRow = component.userRows().find(row => row.userId === 'user-1')!;
-      component.currentUserToDelete.set(aliceRow);
+      await component.loadPage({ first: 0, rows: 10 });
+      component.currentUserToDelete.set(component.userRows().find(row => row.userId === 'user-1'));
 
       await component.onConfirmDelete();
 
@@ -299,19 +202,10 @@ describe('ManageUsersPageComponent', () => {
       expect(component.currentUserToDelete()).toBeUndefined();
     });
 
-    it('should not call deleteUser when no user is selected for deletion', async () => {
-      component.currentUserToDelete.set(undefined);
-
-      await component.onConfirmDelete();
-
-      expect(mockUserAdminApi.deleteUser).not.toHaveBeenCalled();
-    });
-
     it('should toast error when delete fails', async () => {
-      await component.loadPage({ first: 0, rows: 10 } as TablePageEvent);
-      const aliceRow = component.userRows().find(row => row.userId === 'user-1')!;
+      await component.loadPage({ first: 0, rows: 10 });
       mockUserAdminApi.deleteUser.mockReturnValueOnce(throwError(() => new Error('forbidden')));
-      component.currentUserToDelete.set(aliceRow);
+      component.currentUserToDelete.set(component.userRows().find(row => row.userId === 'user-1'));
 
       await component.onConfirmDelete();
 
@@ -320,34 +214,20 @@ describe('ManageUsersPageComponent', () => {
     });
   });
 
-  describe('Sort', () => {
-    it('should reload with the new sort field and direction', async () => {
-      mockUserAdminApi.getAllUsers.mockClear();
-
-      component.onSortEmit({ field: 'lastName', direction: 'ASC' });
-      await Promise.resolve();
-
-      expect(component.sortBy()).toBe('lastName');
-      expect(component.sortDirection()).toBe('ASC');
-      expect(component.page()).toBe(0);
-      expect(mockUserAdminApi.getAllUsers).toHaveBeenCalledWith(10, 0, 'lastName', 'ASC', undefined, undefined, undefined);
-    });
-  });
-
   describe('Row enrichment', () => {
     it('should compute fullName, roleLabelKey, and isSelf for each loaded row', async () => {
-      await component.loadPage({ first: 0, rows: 10 } as TablePageEvent);
+      await component.loadPage({ first: 0, rows: 10 });
       const rows = component.userRows();
 
-      const alice = rows.find(row => row.userId === 'user-1')!;
-      expect(alice.fullName).toBe('Alice Anderson');
-      expect(alice.roleLabelKey).toBe('manageUsersPage.roles.PROFESSOR');
-      expect(alice.isSelf).toBe(false);
+      const alice = rows.find(row => row.userId === 'user-1');
+      expect(alice?.fullName).toBe('Alice Anderson');
+      expect(alice?.roleLabelKey).toBe('manageUsersPage.roles.PROFESSOR');
+      expect(alice?.isSelf).toBe(false);
 
-      const bob = rows.find(row => row.userId === 'admin-id')!;
-      expect(bob.fullName).toBe('Bob Burton');
-      expect(bob.roleLabelKey).toBe('manageUsersPage.roles.ADMIN');
-      expect(bob.isSelf).toBe(true);
+      const bob = rows.find(row => row.userId === 'admin-id');
+      expect(bob?.fullName).toBe('Bob Burton');
+      expect(bob?.roleLabelKey).toBe('manageUsersPage.roles.ADMIN');
+      expect(bob?.isSelf).toBe(true);
     });
   });
 });

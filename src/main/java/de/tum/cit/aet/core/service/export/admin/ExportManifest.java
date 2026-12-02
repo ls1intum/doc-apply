@@ -13,19 +13,17 @@ import java.util.UUID;
  * many entities of each category were expected (discovered in the database),
  * how many made it into the produced ZIP, and which ones failed and why.
  *
- * <p>The {@link Payload#status()} reported by {@link #finish()} is the
+ * The {@link Payload#status()} reported by {@link #finish()} is the
  * authoritative answer to "is this export complete?":
- * <ul>
- *   <li>{@link Status#COMPLETE} — for every category, {@code expected ==
- *       exported} and the failures list is empty. Safe to hand over.</li>
- *   <li>{@link Status#PARTIAL} — at least one entity is missing or failed.
- *       Inspect the {@code failures} list and re-run the export.</li>
- *   <li>{@link Status#ABORTED} — the response stream died mid-build (e.g.
- *       async timeout, client disconnect). The ZIP is incomplete by
- *       construction; never trust it.</li>
- * </ul>
+ * - {@link Status#COMPLETE} — for every category, {@code expected ==
+ *   exported} and the failures list is empty. Safe to hand over.
+ * - {@link Status#PARTIAL} — at least one entity is missing or failed.
+ *   Inspect the {@code failures} list and re-run the export.
+ * - {@link Status#ABORTED} — the response stream died mid-build (e.g.
+ *   async timeout, client disconnect). The ZIP is incomplete by
+ *   construction; never trust it.
  *
- * <p>An instance lives for the duration of one export request and is passed
+ * An instance lives for the duration of one export request and is passed
  * down through the strategies as an explicit parameter. It is rendered to
  * {@code manifest.json} at the root of the produced ZIP so recipients (and
  * legal) can verify completeness without trusting the server-side log.

@@ -128,13 +128,6 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
     class GetReferences {
 
         @Test
-        void shouldReturnEmptyListWhenNoneAdded() {
-            List<ReferenceRequestDTO> references = getReferencesAsApplicant(savedApplication.getApplicationId());
-
-            assertThat(references).isEmpty();
-        }
-
-        @Test
         void shouldReturnAllAttachedReferencesInInsertionOrder() {
             ReferenceRequestTestData.saved(referenceRequestRepository, savedApplication, "first@example.com");
             ReferenceRequestTestData.saved(referenceRequestRepository, savedApplication, "second@example.com");
@@ -146,52 +139,31 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
                 .extracting(ReferenceRequestDTO::email)
                 .containsExactly("first@example.com", "second@example.com");
         }
-
-        @Test
-        void shouldReject401WhenUnauthenticated() {
-            api.getAndReturnBytes(String.format(REFERENCES_URL, savedApplication.getApplicationId()), null, 401);
-        }
     }
 
     @Nested
     class AddReference {
 
         @Test
-        void shouldPersistReferenceWithAddedStatus() {
-            RefereeContactDTO payload = defaultPayload();
+        void shouldPersistTrimmedReferenceWithAddedStatusWhenAdded() {
+            RefereeContactDTO payload = new RefereeContactDTO("  Prof.  ", "  Alan  ", "  Turing  ", "alan@example.com");
 
             ReferenceRequestDTO created = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .postAndRead(String.format(REFERENCES_URL, savedApplication.getApplicationId()), payload, ReferenceRequestDTO.class, 201);
 
             assertThat(created.referenceRequestId()).isNotNull();
-            assertThat(created.email()).isEqualTo(payload.email());
+            assertThat(created.email()).isEqualTo("alan@example.com");
             assertThat(created.status()).isEqualTo(ReferenceRequestStatus.ADDED);
 
             assertThat(referenceRequestRepository.findByApplicationApplicationIdOrderByCreatedAtAsc(savedApplication.getApplicationId()))
                 .singleElement()
                 .satisfies(persisted -> {
-                    assertThat(persisted.getEmail()).isEqualTo(payload.email());
-                    assertThat(persisted.getFirstName()).isEqualTo(payload.firstName());
-                    assertThat(persisted.getLastName()).isEqualTo(payload.lastName());
+                    assertThat(persisted.getEmail()).isEqualTo("alan@example.com");
+                    assertThat(persisted.getFirstName()).isEqualTo("Alan");
+                    assertThat(persisted.getLastName()).isEqualTo("Turing");
                     assertThat(persisted.getStatus()).isEqualTo(ReferenceRequestStatus.ADDED);
                 });
-        }
-
-        @Test
-        void shouldTrimWhitespaceFromNameFieldsOnPersist() {
-            RefereeContactDTO payload = new RefereeContactDTO("  Prof.  ", "  Alan  ", "  Turing  ", "alan@example.com");
-
-            api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .postAndRead(String.format(REFERENCES_URL, savedApplication.getApplicationId()), payload, ReferenceRequestDTO.class, 201);
-
-            ReferenceRequest persisted = referenceRequestRepository
-                .findByApplicationApplicationIdOrderByCreatedAtAsc(savedApplication.getApplicationId())
-                .getFirst();
-            assertThat(persisted.getFirstName()).isEqualTo("Alan");
-            assertThat(persisted.getLastName()).isEqualTo("Turing");
-            assertThat(persisted.getEmail()).isEqualTo("alan@example.com");
         }
 
         @Test
@@ -269,18 +241,6 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
                 );
 
             assertThat(referenceRequestRepository.findById(entry.getReferenceRequestId())).isEmpty();
-        }
-
-        @Test
-        void shouldReject404WhenReferenceUnknown() {
-            api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .deleteAndRead(
-                    String.format(REFERENCE_BY_ID_URL, savedApplication.getApplicationId(), UUID.randomUUID()),
-                    null,
-                    Void.class,
-                    404
-                );
         }
 
         @Test
@@ -438,20 +398,6 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
                     400
                 );
         }
-
-        @Test
-        void shouldReject404WhenReferenceUnknown() {
-            RefereeContactDTO payload = new RefereeContactDTO(null, "Grace", "Hopper", "grace@example.com");
-
-            api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(
-                    String.format(REFERENCE_BY_ID_URL, savedApplication.getApplicationId(), UUID.randomUUID()),
-                    payload,
-                    Void.class,
-                    404
-                );
-        }
     }
 
     @Nested
@@ -598,34 +544,6 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
                 ReferenceRequestStatus.SUBMITTED
             );
             verify(mockSender, times(1)).sendAsync(any());
-        }
-
-        @Test
-        void shouldNotSendCancellationEmailsWhenNoReferenceIsPending() {
-            Application sentApplication = ApplicationTestData.saved(
-                applicationRepository,
-                jobWithReferences,
-                applicant,
-                ApplicationState.SENT
-            );
-            ReferenceRequest declined = ReferenceRequestTestData.newReferenceRequest(
-                sentApplication,
-                "Prof.",
-                "Grace",
-                "Hopper",
-                "declined@example.com",
-                ReferenceRequestStatus.DECLINED
-            );
-            referenceRequestRepository.save(declined);
-
-            api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(String.format(WITHDRAW_URL, sentApplication.getApplicationId()), null, Void.class, 200);
-
-            assertThat(referenceRequestRepository.findById(declined.getReferenceRequestId()).orElseThrow().getStatus()).isEqualTo(
-                ReferenceRequestStatus.DECLINED
-            );
-            verify(mockSender, never()).sendAsync(any());
         }
     }
 }

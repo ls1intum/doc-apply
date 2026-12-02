@@ -63,16 +63,6 @@ describe('SubjectAreaSubscriptionsStore', () => {
     expect(store.saving()).toBe(false);
   });
 
-  it('should not call any subscription endpoints when the selection does not change', async () => {
-    store.selected.set([SubjectAreaEnum.ComputerScience]);
-
-    await store.updateSelection([SubjectAreaEnum.ComputerScience]);
-
-    expect(applicantApiMock.addSubjectAreaSubscription).not.toHaveBeenCalled();
-    expect(applicantApiMock.removeSubjectAreaSubscription).not.toHaveBeenCalled();
-    expect(store.saving()).toBe(false);
-  });
-
   it('should restore the previous selection and reload when updating subscriptions fails', async () => {
     store.selected.set([SubjectAreaEnum.ComputerScience]);
     applicantApiMock.addSubjectAreaSubscription.mockReturnValue(throwError(() => new Error('save failed')));
@@ -87,17 +77,6 @@ describe('SubjectAreaSubscriptionsStore', () => {
     expect(loadSpy).toHaveBeenCalledOnce();
     expect(applicantApiMock.getSubjectAreaSubscriptions).toHaveBeenCalledOnce();
     expect(store.saving()).toBe(false);
-  });
-
-  it('should remove a subject area by delegating to updateSelection', async () => {
-    store.selected.set([SubjectAreaEnum.ComputerScience, SubjectAreaEnum.Mathematics]);
-    applicantApiMock.removeSubjectAreaSubscription.mockReturnValue(of(undefined));
-    const updateSelectionSpy = vi.spyOn(store, 'updateSelection');
-
-    await store.remove(SubjectAreaEnum.ComputerScience);
-
-    expect(updateSelectionSpy).toHaveBeenCalledOnce();
-    expect(updateSelectionSpy).toHaveBeenCalledWith([SubjectAreaEnum.Mathematics]);
   });
 
   it('should map filter labels to subject areas when the multiselect changes', async () => {

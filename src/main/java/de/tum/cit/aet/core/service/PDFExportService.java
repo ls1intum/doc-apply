@@ -47,10 +47,10 @@ public class PDFExportService {
 
     private final UserRepository userRepository;
 
-    // ------------------- Main methods -------------------
-
     /**
      * Exports application details to PDF. All timestamps are rendered in UTC.
+     * When no request is active, for example in the admin bulk export's background task, the header
+     * falls back to the applicant's name.
      *
      * @param app    the ApplicationDetailDTO containing application data
      * @param labels translation labels for PDF content
@@ -59,10 +59,7 @@ public class PDFExportService {
     public Resource exportApplicationToPDF(ApplicationDetailDTO app, Map<String, String> labels) {
         PDFBuilder builder = new PDFBuilder(labels.get("headline") + "'" + app.jobTitle() + "'");
 
-        // currentUserFullNameOrEmpty() wraps the request-scoped proxy so it
-        // degrades to Optional.empty() when called off-request (e.g. the
-        // admin bulk export's background task executor). We then fall back
-        // to the applicant's name so the header still makes sense.
+        // 1) Header with the current user or the applicant as the author
         String displayName = currentUserFullNameOrEmpty().orElseGet(() ->
             app.applicant() != null && app.applicant().user() != null ? app.applicant().user().name() : ""
         );
@@ -70,13 +67,12 @@ public class PDFExportService {
             .addHeaderItem(labels.get("applicationBy") + displayName + labels.get("forPosition") + "'" + app.jobTitle() + "'")
             .addHeaderItem(labels.get("status") + UiTextFormatter.formatEnumValue(app.applicationState()));
 
+        // 2) Job overview and description in the requested language
         String lang = labels.getOrDefault("lang", "en");
         if (app.jobId() != null) {
             JobDetailDTO job = jobService.getJobDetails(app.jobId());
-            // Determine job description language and content
             String descriptionForExport = selectJobDescriptionForLang(job.jobDescriptionEN(), job.jobDescriptionDE(), lang);
 
-            // Overview Section if no in preview
             builder
                 .setOverviewTitle(labels.get("overview"))
                 .addOverviewItem(labels.get("supervisor"), getValue(app.supervisingProfessorName()))
@@ -114,13 +110,13 @@ public class PDFExportService {
                 .setOverviewDescription(descriptionForExport);
         }
 
-        // Personal Statements Group
+        // 3) Personal statements
         builder.startSectionGroup(labels.get("personalStatements"));
         builder.startInfoSection(labels.get("motivation")).addSectionContent(getValue(app.motivation()));
         builder.startInfoSection(labels.get("skills")).addSectionContent(getValue(app.specialSkills()));
         builder.startInfoSection(labels.get("researchExperience")).addSectionContent(getValue(app.projects()));
 
-        // Recommendation Letters Group (one row per requested referee with their current status)
+        // 4) Recommendation letters, one row per requested referee with their current status
         if (app.references() != null && !app.references().isEmpty()) {
             builder.startSectionGroup(labels.get("references"));
             builder.startInfoSection(labels.get(""));
@@ -132,7 +128,7 @@ public class PDFExportService {
             }
         }
 
-        // Personal Information Group
+        // 5) Personal information
         builder.startSectionGroup(labels.get("personalInformation"));
 
         builder
@@ -159,14 +155,14 @@ public class PDFExportService {
             builder.addSectionData(labels.get("linkedIn"), getValue(app.applicant().user().linkedinUrl()));
         }
 
-        // Bachelor Section
+        // 6) Bachelor degree
         builder
             .startInfoSection(labels.get("bachelorInfo"))
             .addSectionData(labels.get("degreeName"), getValue(app.applicant().bachelorDegreeName()))
             .addSectionData(labels.get("university"), getValue(app.applicant().bachelorUniversity()))
             .addSectionData(labels.get("grade"), labels.getOrDefault("bachelorGradeDisplay", getValue(app.applicant().bachelorGrade())));
 
-        // Master Section
+        // 7) Master degree
         if (app.applicant().masterDegreeName() != null) {
             builder
                 .startInfoSection(labels.get("masterInfo"))
@@ -175,7 +171,7 @@ public class PDFExportService {
                 .addSectionData(labels.get("grade"), labels.getOrDefault("masterGradeDisplay", getValue(app.applicant().masterGrade())));
         }
 
-        // Metadata
+        // 8) Metadata
         String metadataText = buildMetadataText(labels);
         builder.setMetadata(metadataText);
         builder.setMetadataEnd(labels.get("metaEndText"));
@@ -198,7 +194,7 @@ public class PDFExportService {
 
         PDFBuilder builder = new PDFBuilder(job.title());
 
-        // Add banner image if available
+        // 1) Banner image, if available
         if (job.imageId() != null) {
             try {
                 byte[] imageBytes = imageService.getImageBytes(job.imageId());
@@ -208,6 +204,7 @@ public class PDFExportService {
             }
         }
 
+        // 2) Header, with the job state only for professors and employees
         builder.addHeaderItem(labels.get("jobBy") + job.supervisingProfessorName() + labels.get("forJob") + "'" + job.title() + "'");
         try {
             if (currentUserService.isProfessor() || currentUserService.isEmployee()) {
@@ -219,7 +216,7 @@ public class PDFExportService {
 
         String lang = labels.getOrDefault("lang", "en");
 
-        // Overview Section
+        // 3) Overview
         addJobOverview(
             builder,
             labels,
@@ -239,16 +236,16 @@ public class PDFExportService {
             )
         );
 
-        // Job Details Section
+        // 4) Job details
         String descriptionForExport = selectJobDescriptionForLang(job.jobDescriptionEN(), job.jobDescriptionDE(), lang);
         addJobDetailsSection(builder, labels, descriptionForExport);
 
-        // Research Group Section
+        // 5) Research group and statements
         addResearchGroupSection(builder, job.researchGroup(), labels);
 
         addStatementSections(builder, labels, job.suitableForDisabled());
 
-        // Metadata
+        // 6) Metadata
         String metadataText = buildMetadataText(labels);
         builder.setMetadata(metadataText);
         builder.setMetadataEnd(labels.get("metaEndText"));
@@ -269,7 +266,7 @@ public class PDFExportService {
     public Resource exportJobPreviewToPDF(JobFormDTO jobFormDTO, Map<String, String> labels) {
         PDFBuilder builder = new PDFBuilder(jobFormDTO.title());
 
-        // Add banner image if available
+        // 1) Banner image, if available
         if (jobFormDTO.imageId() != null) {
             try {
                 byte[] imageBytes = imageService.getImageBytes(jobFormDTO.imageId());
@@ -279,6 +276,7 @@ public class PDFExportService {
             }
         }
 
+        // 2) Header
         String supervisingProfessorName = userRepository
             .findById(jobFormDTO.supervisingProfessor())
             .map(user -> (user.getFirstName() + " " + user.getLastName()).trim())
@@ -290,7 +288,7 @@ public class PDFExportService {
 
         String lang = labels.getOrDefault("lang", "en");
 
-        // Overview Section
+        // 3) Overview
         addJobOverview(
             builder,
             labels,
@@ -314,16 +312,17 @@ public class PDFExportService {
             )
         );
 
-        // Job Details Section
+        // 4) Job details
         String descriptionForExport = selectJobDescriptionForLang(jobFormDTO.jobDescriptionEN(), jobFormDTO.jobDescriptionDE(), lang);
         addJobDetailsSection(builder, labels, descriptionForExport);
 
-        // Metadata
+        // 5) Metadata
         builder.setMetadata(buildMetadataText(labels));
         builder.setMetadataEnd(labels.get("metaEndText"));
         builder.setSiteLinkLabel(siteSettingService.getSiteName());
         builder.setPageLabels(labels.get("page"), labels.get("of"));
 
+        // 6) Research group, if the current user is a professor, and statements
         try {
             ResearchGroup group = currentUserService.getResearchGroupIfProfessor();
             addResearchGroupSection(builder, group, labels);
@@ -351,6 +350,7 @@ public class PDFExportService {
         String jobTitle = job == null || job.getTitle() == null ? "-" : job.getTitle();
         String applicantName = formatApplicantName(app);
 
+        // 1) Header
         PDFBuilder builder = new PDFBuilder(labels.get("interviewHeading") + jobTitle);
         builder.addHeaderItem(labels.get("applicantInfo") + ": " + applicantName);
         builder.addHeaderItem(labels.get("status") + formatRating(interviewee.getRating(), labels));
@@ -358,7 +358,7 @@ public class PDFExportService {
             builder.addHeaderItem(labels.get("invitedAt") + formatInstantDateTime(interviewee.getLastInvited()));
         }
 
-        // Schedule
+        // 2) Schedule
         builder.startSectionGroup(labels.get("interviewSchedule"));
         List<InterviewSlot> slots = interviewee.getSlots() == null ? List.of() : interviewee.getSlots();
         if (slots.isEmpty()) {
@@ -384,14 +384,14 @@ public class PDFExportService {
             }
         }
 
-        // Assessment
+        // 3) Assessment
         builder.startSectionGroup(labels.get("interviewAssessment"));
         builder
             .startInfoSection(labels.get("interviewRating"))
             .addSectionData(labels.get("interviewRating"), formatRating(interviewee.getRating(), labels));
         builder.startInfoSection(labels.get("interviewNotes")).addSectionContent(getValue(interviewee.getAssessmentNotes()));
 
-        // Footer
+        // 4) Footer
         builder.setMetadata(buildMetadataText(labels));
         builder.setMetadataEnd(labels.get("metaEndText"));
         builder.setSiteLinkLabel(siteSettingService.getSiteName());
@@ -399,8 +399,6 @@ public class PDFExportService {
 
         return builder.build();
     }
-
-    // ------------------- Helper methods -------------------
 
     private String formatApplicantName(Application app) {
         if (app == null) {
@@ -609,9 +607,9 @@ public class PDFExportService {
      * Returns the current user's full name if a request scope is active and
      * the user is authenticated, otherwise {@link Optional#empty()}.
      *
-     * <p>{@link CurrentUserService} is a request-scoped bean accessed through
+     * {@link CurrentUserService} is a request-scoped bean accessed through
      * a CGLIB proxy; every method call on it tries to resolve the real bean
-     * from the current request <em>before</em> invoking the method body. On
+     * from the current request before invoking the method body. On
      * a regular HTTP-bound thread that resolves fine, but when a PDF is
      * rendered from a background task (e.g. the admin bulk export running on
      * the shared {@code taskExecutor}), there is no request scope and the
@@ -654,8 +652,6 @@ public class PDFExportService {
     public String generateJobFilenameForPreview(JobFormDTO jobFormDTO, String jobLabel) {
         return sanitizeFilename(jobFormDTO.title()) + "_" + jobLabel + ".pdf";
     }
-
-    // Helper methods
 
     private String getValue(String value) {
         return (value != null && !value.isEmpty()) ? value : "-";

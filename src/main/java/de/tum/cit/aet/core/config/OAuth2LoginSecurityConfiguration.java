@@ -191,6 +191,9 @@ public class OAuth2LoginSecurityConfiguration {
     /**
      * Higher-priority filter chain that handles only the OAuth2 login endpoints via redirect-based
      * {@code oauth2Login}, leaving the stateless resource-server chain to serve {@code /api/**}.
+     * CSRF protection is disabled because OAuth2 login relies on the {@code state} parameter on these
+     * endpoints. Apple posts the name as a {@code user} form field on first consent, so it is captured
+     * before authentication.
      *
      * @param http                          the HTTP security builder
      * @param oauth2LoginSuccessHandler     handler that issues the app session on success
@@ -216,12 +219,9 @@ public class OAuth2LoginSecurityConfiguration {
             response.sendRedirect(redirectBase + "/?login_error=oauth");
 
         http
-            // Only the redirect-based OAuth2 endpoints; the resource-server chain handles everything else.
             .securityMatcher("/oauth2/**", "/login/oauth2/**")
-            // OAuth2 login relies on the `state` parameter for CSRF protection on these endpoints.
             .csrf(CsrfConfigurer::disable)
             .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-            // Apple posts the name as a `user` form field on first consent; capture it before authentication.
             .addFilterBefore(appleUserAttributesFilter, OAuth2LoginAuthenticationFilter.class)
             .oauth2Login(oauth ->
                 oauth

@@ -21,9 +21,6 @@ public final class ApplicationReviewTestData {
         return r;
     }
 
-    // --- Saved variants
-    // -------------------------------------------------------------------------
-
     public static ApplicationReview saved(ApplicationReviewRepository repo, Application application, User reviewedBy, String reason) {
         return repo.save(newReview(application, reviewedBy, reason));
     }

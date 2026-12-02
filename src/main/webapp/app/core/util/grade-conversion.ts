@@ -172,7 +172,7 @@ function generateLetterScale(upperLimit: string, lowerLimit: string): Map<string
  * @param grade - German grade (1.0 - 4.0)
  * @returns Formatted grade string
  */
-export function formatGrade(grade: number | null): string | null {
+function formatGrade(grade: number | null): string | null {
   if (grade === null) {
     return null;
   }
@@ -189,7 +189,7 @@ export function formatGrade(grade: number | null): string | null {
  * @param grade - Actual grade to convert
  * @returns Formatted German grade string or null
  */
-export function convertAndFormatGermanGrade(
+function convertAndFormatGermanGrade(
   upperLimit: string | undefined,
   lowerLimit: string | undefined,
   grade: string | undefined,
@@ -217,11 +217,7 @@ export function convertAndFormatGermanGrade(
  * @param grade - Actual grade to convert
  * @returns Converted German grade as string, or empty string if conversion fails or grade is undefined
  */
-export function displayGradeWithConversion(
-  upperLimit: string | undefined,
-  lowerLimit: string | undefined,
-  grade: string | undefined,
-): string {
+function displayGradeWithConversion(upperLimit: string | undefined, lowerLimit: string | undefined, grade: string | undefined): string {
   if (!hasText(grade)) {
     return '';
   }

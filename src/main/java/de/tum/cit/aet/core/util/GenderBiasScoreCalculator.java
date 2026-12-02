@@ -33,7 +33,8 @@ public final class GenderBiasScoreCalculator {
     /**
      * Determines the final gender score from available analyses.
      * This approach ensures scoring stability and consistency across multilingual job descriptions after
-     * translation.
+     * translation. When both language versions are available, the combined score is used; otherwise it
+     * falls back to the single-language score.
      *
      * @param originalAnalysis Analysis results for the primary description language.
      * @param translatedAnalysis Analysis results for the secondary/translated language.
@@ -47,11 +48,9 @@ public final class GenderBiasScoreCalculator {
         String originalText,
         String translatedText
     ) {
-        // If both language versions are available, the combined version is set.
         if (originalAnalysis != null && translatedAnalysis != null) {
             return calculateCombinedScore(originalAnalysis, translatedAnalysis, originalText, translatedText);
         }
-        // If only one lang is present, it falls back to the single-language score calculation.
         if (originalAnalysis != null) {
             return calculateScore(originalAnalysis, originalText);
         }

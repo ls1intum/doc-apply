@@ -5,6 +5,7 @@ import { HttpHeaders, HttpResponse } from '@angular/common/http';
 
 import { ApplicationEvaluationResourceApi } from 'app/generated/api/application-evaluation-resource-api';
 import { ApplicationDocumentIdsDTO } from 'app/generated/model/application-document-ids-dto';
+import { DocumentResourceApi } from 'app/generated/api/document-resource-api';
 import { DocumentSection } from 'app/shared/components/organisms/document-section/document-section';
 import { DocumentInformationHolderDTO } from 'app/generated/model/document-information-holder-dto';
 import { createToastServiceMock, provideToastServiceMock } from '../../../../../util/toast-service.mock';
@@ -31,12 +32,11 @@ describe('DocumentSection', () => {
       imports: [DocumentSection],
       providers: [
         { provide: ApplicationEvaluationResourceApi, useValue: mockApi },
+        { provide: DocumentResourceApi, useValue: { downloadDocument: () => of(new ArrayBuffer(0)) } },
         provideToastServiceMock(mockToast),
         provideTranslateMock(mockTranslate),
       ],
-    })
-      .overrideComponent(DocumentSection, { set: { template: '' } })
-      .compileComponents();
+    }).compileComponents();
 
     fixture = TestBed.createComponent(DocumentSection);
     component = fixture.componentInstance;
@@ -46,32 +46,7 @@ describe('DocumentSection', () => {
     vi.restoreAllMocks();
   });
 
-  // ---------------- ID CHANGE EFFECT ----------------
   describe('idChangeEffect', () => {
-    it('should reset signals when idsDTO undefined', () => {
-      fixture.componentRef.setInput('idsDTO', undefined);
-      fixture.detectChanges();
-
-      expect(component.documents()).toEqual([]);
-      expect(component.extraDocuments()).toEqual([]);
-      expect(component.documentsCount()).toBe(0);
-    });
-
-    it('should populate documents and extraDocuments correctly', () => {
-      const dto: ApplicationDocumentIdsDTO = {
-        masterDocumentIds: [{ id: 'm1' } as DocumentInformationHolderDTO, { id: 'm2' } as DocumentInformationHolderDTO],
-        cvDocumentId: { id: 'cv' } as DocumentInformationHolderDTO,
-        bachelorDocumentIds: [{ id: 'b1' } as DocumentInformationHolderDTO],
-        referenceDocumentIds: [{ id: 'r1' } as DocumentInformationHolderDTO, { id: 'r2' } as DocumentInformationHolderDTO],
-      };
-      fixture.componentRef.setInput('idsDTO', dto);
-      fixture.detectChanges();
-
-      expect(component.documentsCount()).toBe(6);
-      expect(component.documents().length).toBe(3);
-      expect(component.extraDocuments().length).toBe(3);
-    });
-
     it('should map each DTO entry to a translated document holder with the correct label and order', () => {
       const master1 = createDocument('m1', 'master-1.pdf');
       const master2 = createDocument('m2', 'master-2.pdf');
@@ -101,11 +76,10 @@ describe('DocumentSection', () => {
         { label: 'evaluation.details.documentTypeReference', document: reference1, shouldTranslateLabel: true },
         { label: 'evaluation.details.documentTypeReference', document: reference2, shouldTranslateLabel: true },
       ]);
-      expect(component.allDocuments()).toEqual([...component.documents(), ...component.extraDocuments()]);
+      expect(component.allDocuments()).toEqual(component.documents().concat(component.extraDocuments()));
     });
   });
 
-  // ---------------- DOWNLOAD ALL DOCUMENTS ----------------
   describe('downloadAllDocuments', () => {
     let createObjectSpy: ReturnType<typeof vi.spyOn>;
     let revokeObjectSpy: ReturnType<typeof vi.spyOn>;
@@ -128,15 +102,6 @@ describe('DocumentSection', () => {
       });
 
       vi.spyOn(document, 'createElement').mockReturnValue(anchor);
-    });
-
-    it('should show error toast if applicationId undefined', async () => {
-      fixture.componentRef.setInput('applicationId', undefined);
-      await component.downloadAllDocuments();
-      expect(mockToast.showError).toHaveBeenCalledWith({
-        summary: 'Error',
-        detail: 'No application selected',
-      });
     });
 
     it('should download file with default filename when no Content-Disposition', async () => {

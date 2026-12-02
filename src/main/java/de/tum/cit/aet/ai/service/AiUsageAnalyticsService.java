@@ -26,8 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Aggregates recorded {@link de.tum.cit.aet.ai.domain.AiUsageEvent}s into time-bucketed trigger
  * counts for the admin analytics dashboard.
  *
- * <p>Bucketing is done in Java (rather than via database-specific date truncation) to stay
- * portable; AI trigger volume is low enough that fetching the events in the window is cheap.</p>
+ * Bucketing is done in Java (rather than via database-specific date truncation) to stay
+ * portable; AI trigger volume is low enough that fetching the events in the window is cheap.
  */
 @Service
 public class AiUsageAnalyticsService {
@@ -135,13 +135,21 @@ public class AiUsageAnalyticsService {
         };
     }
 
+    /**
+     * Resolves the start of the analytics window. "All time" starts at the earliest recorded event,
+     * or the current bucket if none exist yet.
+     *
+     * @param range       the selected time range
+     * @param now         the current time
+     * @param granularity the bucket size the start is truncated to
+     * @return the truncated window start
+     */
     private LocalDateTime resolveWindowStart(AiUsageTimeRange range, LocalDateTime now, AiUsageGranularity granularity) {
         LocalDateTime rawStart = switch (range) {
             case LAST_DAY -> now.minusDays(1);
             case LAST_WEEK -> now.minusWeeks(1);
             case LAST_MONTH -> now.minusMonths(1);
             case LAST_THREE_MONTHS -> now.minusMonths(3);
-            // "All time" starts at the earliest recorded event, or the current bucket if none exist yet.
             case ALL_TIME -> aiUsageEventRepository.findEarliestCreatedAt().orElse(now);
         };
         return truncate(rawStart, granularity);

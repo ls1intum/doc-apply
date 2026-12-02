@@ -107,11 +107,9 @@ public class Job extends AbstractAuditingEntity {
     @Column(name = "recommendation_type")
     private RecommendationType recommendationType;
 
-    // Contains all the Applications that are submitted to this Job
     @OneToMany(mappedBy = "job", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Application> applications;
 
-    // Compliance fields for score calculation
     @Column(name = "ai_score")
     private Integer aiScore;
 

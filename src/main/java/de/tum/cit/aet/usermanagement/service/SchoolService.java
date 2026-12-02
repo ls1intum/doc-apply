@@ -80,7 +80,6 @@ public class SchoolService {
     public List<SchoolDTO> getAllSchoolsWithDepartments() {
         List<School> schools = schoolRepository.findAll(Sort.by(Sort.Direction.ASC, "name"));
 
-        // Fetch all departments in a single query and group by school ID
         Map<UUID, List<Department>> departmentsBySchoolId = departmentRepository
             .findAllByOrderBySchoolSchoolIdAscNameAsc()
             .stream()

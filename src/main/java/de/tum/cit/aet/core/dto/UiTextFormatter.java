@@ -70,17 +70,16 @@ public class UiTextFormatter {
             return diffMonths + " months ago";
         }
 
-        // Years in intervals of 0.5
         double diffYears = Math.round((diffDays / 365.0) * 2) / 2.0;
         return diffYears <= 1 ? "1 year ago" : diffYears + " years ago";
     }
 
     /**
      * Calculates a human-readable label in **English** indicating how much time is left until a given application deadline.
-     * <p>
+     *
      * If the deadline is null, a default message like "No application deadline" is returned to indicate
      * an open or unspecified deadline.
-     * <p>
+     *
      * Examples of returned values:
      * - "No application deadline" (if deadline is null)
      * - "Apply by today"
@@ -130,10 +129,10 @@ public class UiTextFormatter {
 
     /**
      * Calculates a human-readable label in **German** indicating how much time is left until a given application deadline.
-     * <p>
+     *
      * If the deadline is null, a default message like "Keine Bewerbungsfrist" is returned to indicate
      * an open or unspecified deadline.
-     * <p>
+     *
      * Examples of returned values:
      * - "Keine Bewerbungsfrist" (if deadline is null)
      * - "Bis heute bewerben"

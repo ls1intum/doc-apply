@@ -50,7 +50,9 @@ public class SubjectAreaSubscriptionService {
 
     /**
      * Adds a subject area subscription for the authenticated applicant.
-     * If the subscription already exists, it is not added again.
+     * If the subscription already exists, it is not added again. A concurrent request may create the same
+     * subscription after the existence check, so a constraint violation is accepted when the subscription
+     * now exists.
      *
      * @param subjectArea the subject area to subscribe to
      */
@@ -69,7 +71,6 @@ public class SubjectAreaSubscriptionService {
         try {
             applicantRepository.saveAndFlush(applicant);
         } catch (DataIntegrityViolationException e) {
-            // A concurrent request may have created the same subscription after the existence check.
             applicantRepository
                 .findById(userId)
                 .filter(existingApplicant -> existingApplicant.getSubjectAreaSubscriptions().contains(subjectArea))

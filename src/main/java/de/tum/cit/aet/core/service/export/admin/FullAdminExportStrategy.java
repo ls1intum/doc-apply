@@ -36,30 +36,14 @@ import tools.jackson.databind.ObjectMapper;
  * land in {@code orphans/jobs/}, and the top-level {@code _machine_readable/}
  * folder carries flat JSON dumps of every entity for re-import.
  *
- * <p>Top level structure produced:
- * <pre>
- * admin_full/
- * ├── README_ADMIN_EXPORT_*.txt
- * ├── _machine_readable/
- * │   ├── jobs.json
- * │   ├── applications.json
- * │   ├── users.json
- * │   └── research_groups.json
- * ├── research_groups_overview.xlsx
- * ├── &lt;abbrev&gt;/                                  (UUID-free; ids are in the JSON)
- * │   ├── _machine_readable/research_group.json
- * │   ├── members_overview.xlsx
- * │   └── jobs/
- * │       ├── open/
- * │       │   ├── jobs_overview.xlsx
- * │       │   ├── _machine_readable/jobs.json
- * │       │   └── job_&lt;slug&gt;/...
- * │       ├── expired/...
- * │       ├── closed/...
- * │       └── drafts/...
- * └── orphans/
- *     └── jobs/...   (jobs with no research group; usually empty)
- * </pre>
+ * The top level holds a README, {@code _machine_readable/} ({@code jobs.json}, {@code applications.json},
+ * {@code users.json}, {@code research_groups.json}), {@code research_groups_overview.xlsx}, one folder
+ * per research group and {@code orphans/jobs/}. Each research group folder holds
+ * {@code _machine_readable/research_group.json}, {@code members_overview.xlsx} and
+ * {@code jobs/open/}, {@code jobs/expired/}, {@code jobs/closed/} and {@code jobs/drafts/}.
+ * Folder names carry no UUID suffix, because every entity's id is already in the JSON files; slug
+ * collisions get an auto-incrementing suffix. Every bucket includes all application states, including
+ * {@code SAVED}, because the full admin export is the comprehensive backup.
  */
 @Slf4j
 @Component
@@ -82,7 +66,7 @@ public class FullAdminExportStrategy {
      * @param manifest export-wide audit trail recording every entity that makes it into the ZIP
      */
     public void exportFull(ZipOutputStream zos, ExportManifest manifest) {
-        // 1. Active research groups only — DRAFT and DENIED groups are excluded by design.
+        // 1) Active research groups only; DRAFT and DENIED groups are excluded by design
         List<ResearchGroup> allRgs = researchGroupRepository.findAll();
         List<ResearchGroup> groups = allRgs
             .stream()
@@ -102,7 +86,7 @@ public class FullAdminExportStrategy {
             );
         }
 
-        // Pre-group all jobs by research group id so each group folder can read its own list once.
+        // 2) Pre-group all jobs by research group id so each group folder can read its own list once
         List<Job> allJobs = jobRepository.findAll();
         Map<UUID, List<Job>> jobsByRg = allJobs
             .stream()
@@ -111,13 +95,9 @@ public class FullAdminExportStrategy {
 
         manifest.expect(ExportManifest.Category.RESEARCH_GROUP, groups.size());
 
-        // No UUID suffixes in folder names — every entity's id is already in
-        // the JSON files inside _machine_readable/. Slug collisions (same
-        // abbreviation/title twice) are handled by an auto-incrementing suffix.
+        // 3) One folder per research group, with its jobs split into the four state buckets
         FolderNameAllocator rgAllocator = new FolderNameAllocator(false);
         for (ResearchGroup rg : groups) {
-            // Use the full research group title; abbreviations collide too easily
-            // ("AET", null, …) and the slug() helper trims it to a safe length.
             String rgFolder = rgAllocator.allocate(rg.getName(), rg.getResearchGroupId()) + "/";
             try {
                 researchGroupsExportStrategy.writeGroupFolder(zos, rgFolder, rg, true);
@@ -135,7 +115,6 @@ public class FullAdminExportStrategy {
                 continue;
             }
 
-            // Split this research group's jobs into the four state buckets.
             List<Job> openJobs = jobsExportStrategy.filterJobs(rgJobs, AdminExportType.JOBS_OPEN);
             List<Job> expiredJobs = jobsExportStrategy.filterJobs(rgJobs, AdminExportType.JOBS_EXPIRED);
             List<Job> closedJobs = jobsExportStrategy.filterJobs(rgJobs, AdminExportType.JOBS_CLOSED);
@@ -144,18 +123,16 @@ public class FullAdminExportStrategy {
                 .filter(j -> j.getState() == JobState.DRAFT)
                 .toList();
 
-            // Full admin is the comprehensive backup — every bucket includes
-            // SAVED applications too so nothing is silently dropped.
             writeBucket(zos, rgFolder + "jobs/open/", openJobs, true, manifest);
             writeBucket(zos, rgFolder + "jobs/expired/", expiredJobs, true, manifest);
             writeBucket(zos, rgFolder + "jobs/closed/", closedJobs, true, manifest);
             writeBucket(zos, rgFolder + "jobs/drafts/", draftJobs, true, manifest);
         }
 
-        // 2. Top-level research groups overview workbook (only ACTIVE groups, matches the loop above).
+        // 4) Top-level research groups overview workbook, with the same active groups as the loop above
         researchGroupsExportStrategy.writeOverviewSheet(zos, "research_groups_overview.xlsx", groups);
 
-        // 3. Orphan jobs (no research group) — defensive; healthy data should leave this empty.
+        // 5) Orphan jobs without a research group; healthy data leaves this empty
         List<Job> orphanJobs = allJobs
             .stream()
             .filter(j -> j.getResearchGroup() == null)
@@ -164,7 +141,7 @@ public class FullAdminExportStrategy {
             jobsExportStrategy.writeJobsInto(zos, "orphans/jobs/", orphanJobs, true, false, true, manifest);
         }
 
-        // 4. Top-level machine-readable dumps — flat lists of every entity (not state-filtered).
+        // 6) Top-level machine-readable dumps: flat lists of every entity, not filtered by state
         List<AdminJobExportDTO> jobDtos = allJobs.stream().map(jobsExportStrategy::toJobDto).toList();
         writeJsonEntry(zos, "_machine_readable/jobs.json", jobDtos);
 
@@ -193,14 +170,20 @@ public class FullAdminExportStrategy {
         writeJsonEntry(zos, "_machine_readable/research_groups.json", groups.stream().map(researchGroupsExportStrategy::toDto).toList());
     }
 
+    /**
+     * Writes one job-state bucket of a research group. Folder names stay free of UUIDs, which live only
+     * in the JSON files, and every machine-readable file is kept for re-import.
+     *
+     * @param zos              open ZIP output stream
+     * @param basePath         the bucket folder inside the ZIP, ending in {@code "/"}
+     * @param jobs             the jobs of the bucket
+     * @param includeAllStates whether to include every application state
+     * @param manifest         export-wide audit trail
+     */
     private void writeBucket(ZipOutputStream zos, String basePath, List<Job> jobs, boolean includeAllStates, ExportManifest manifest) {
         if (jobs.isEmpty()) {
             return;
         }
-        // includeUuids=false: folder names stay clean; UUIDs live only in the JSON files.
-        // includeJsonDumps=true: full admin keeps every machine-readable file for re-import.
-        // includeAllStates is passed through: full admin backup keeps every
-        // application state including SAVED/WITHDRAWN/etc.
         jobsExportStrategy.writeJobsInto(zos, basePath, jobs, includeAllStates, false, true, manifest);
     }
 

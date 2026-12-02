@@ -8,11 +8,11 @@ import java.util.UUID;
 /**
  * Wire shape returned by the admin export start / status / list endpoints.
  * Carries the task id, current lifecycle status, manifest progress counts and
- * any failure reason. The frontend uses this to drive the polling UI: while
+ * any failure reason. The client uses this to drive the polling UI: while
  * {@code status == IN_PROGRESS} it shows live counts; when {@code status}
  * flips to {@code READY} it triggers the download.
  *
- * <p>This record is intentionally a pure data shape: it has no references to
+ * This record is intentionally a pure data shape: it has no references to
  * service-layer types so it stays inside the {@code dto} layer (see the
  * layered-architecture rules in {@code TechnicalStructureTest}). The
  * conversion from {@code AdminExportTask} → {@code AdminExportTaskDTO} lives

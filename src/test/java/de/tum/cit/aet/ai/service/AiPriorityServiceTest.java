@@ -21,10 +21,13 @@ class AiPriorityServiceTest {
     }
 
     @Test
-    void shouldPassThroughBackgroundWhenNoForegroundArrives() {
+    void shouldPassThroughAndUnregisterBackgroundWhenNoForegroundArrives() {
         UUID jobId = UUID.randomUUID();
 
         StepVerifier.create(service.background(jobId, Flux.just("first", "second"))).expectNext("first", "second").verifyComplete();
+
+        Map<?, ?> backgroundCancellations = (Map<?, ?>) ReflectionTestUtils.getField(service, "backgroundCancellations");
+        assertThat(backgroundCancellations).isEmpty();
     }
 
     @Test
@@ -35,16 +38,6 @@ class AiPriorityServiceTest {
             .then(() -> service.foreground(jobId, Flux.just("foreground")).blockLast())
             .expectError(CancellationException.class)
             .verify();
-    }
-
-    @Test
-    void shouldUnregisterCancellationWhenBackgroundCompletes() {
-        UUID jobId = UUID.randomUUID();
-
-        StepVerifier.create(service.background(jobId, Flux.just("completed"))).expectNext("completed").verifyComplete();
-
-        Map<?, ?> backgroundCancellations = (Map<?, ?>) ReflectionTestUtils.getField(service, "backgroundCancellations");
-        assertThat(backgroundCancellations).isEmpty();
     }
 
     @Test

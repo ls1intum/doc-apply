@@ -25,7 +25,7 @@ public final class ApplicationTestData {
 
     private ApplicationTestData() {}
 
-    /** Creates an unsaved Application with sensible defaults. */
+    /** Creates an unsaved Application with sensible defaults, copying the snapshot fields from the applicant's profile. */
     public static Application newApplication(Job job, Applicant applicant, ApplicationState state) {
         Application app = new Application();
         app.setJob(job);
@@ -36,7 +36,6 @@ public final class ApplicationTestData {
         app.setSpecialSkills("Python, TensorFlow, ROS");
         app.setMotivation("Highly motivated to contribute to research.");
 
-        // Initialize snapshot fields from applicant's current profile data
         if (applicant != null) {
             User user = applicant.getUser();
             if (user != null) {
@@ -90,7 +89,6 @@ public final class ApplicationTestData {
         return app;
     }
 
-    // --- Convenience creators for common states (unsaved) ---------------------------------------
     public static Application sent(Job job, Applicant applicant) {
         return newApplication(job, applicant, ApplicationState.SENT);
     }
@@ -107,7 +105,6 @@ public final class ApplicationTestData {
         return newApplication(job, applicant, ApplicationState.REJECTED);
     }
 
-    // --- Saved variants -------------------------------------------------------------------------
     public static Application saved(ApplicationRepository repo, Job job, Applicant applicant, ApplicationState state) {
         return repo.save(newApplication(job, applicant, state));
     }

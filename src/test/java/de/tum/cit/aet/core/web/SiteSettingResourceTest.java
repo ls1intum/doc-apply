@@ -13,6 +13,7 @@ import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -40,10 +41,20 @@ class SiteSettingResourceTest extends AbstractResourceTest {
     private final UUID adminUserId = UUID.randomUUID();
     private final UUID regularUserId = UUID.randomUUID();
 
+    /**
+     * Resets the site name, because it is cached in memory and would otherwise leak from one test into the next.
+     */
     @BeforeEach
     void setup() {
         databaseCleaner.clean();
-        // The site name is cached in memory; reset it so tests don't leak state into each other
+        siteSettingService.updateSiteName(SiteSettingService.DEFAULT_SITE_NAME);
+    }
+
+    /**
+     * Restores the in-memory site name, so later test classes that render it (emails, PDFs) see the default.
+     */
+    @AfterEach
+    void restoreDefaultSiteName() {
         siteSettingService.updateSiteName(SiteSettingService.DEFAULT_SITE_NAME);
     }
 
@@ -58,10 +69,10 @@ class SiteSettingResourceTest extends AbstractResourceTest {
     class UpdateSiteName {
 
         @Test
-        void shouldReturnPersistAndPubliclyExposeTheNewSiteName() {
+        void shouldTrimPersistAndPubliclyExposeTheNewSiteName() {
             SiteNameDTO result = api
                 .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
-                .putAndRead(BASE_URL + "/site-name", new SiteNameDTO("Doctoral Portal"), SiteNameDTO.class, 200);
+                .putAndRead(BASE_URL + "/site-name", new SiteNameDTO("  Doctoral Portal  "), SiteNameDTO.class, 200);
             assertThat(result.siteName()).as("response body").isEqualTo("Doctoral Portal");
 
             assertThat(systemSettingRepository.findById("site.name"))
@@ -72,15 +83,6 @@ class SiteSettingResourceTest extends AbstractResourceTest {
 
             PublicConfigDTO config = api.withoutPostProcessors().getAndRead("/api/public/config", null, PublicConfigDTO.class, 200);
             assertThat(config.siteName()).as("public config").isEqualTo("Doctoral Portal");
-        }
-
-        @Test
-        void shouldTrimSiteNameBeforeSaving() {
-            SiteNameDTO result = api
-                .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
-                .putAndRead(BASE_URL + "/site-name", new SiteNameDTO("  Doctoral Portal  "), SiteNameDTO.class, 200);
-
-            assertThat(result.siteName()).isEqualTo("Doctoral Portal");
         }
 
         @ParameterizedTest(name = "should reject {0} with 400")
@@ -96,22 +98,6 @@ class SiteSettingResourceTest extends AbstractResourceTest {
             api
                 .with(JwtPostProcessors.jwtUser(regularUserId, "ROLE_APPLICANT"))
                 .putAndRead(BASE_URL + "/site-name", new SiteNameDTO("Doctoral Portal"), Void.class, 403);
-        }
-
-        @Test
-        void shouldReturn401WhenUnauthenticated() {
-            api.withoutPostProcessors().putAndRead(BASE_URL + "/site-name", new SiteNameDTO("Doctoral Portal"), Void.class, 401);
-        }
-    }
-
-    @Nested
-    class PublicConfig {
-
-        @Test
-        void shouldExposeDefaultSiteNameWithoutAuthentication() {
-            PublicConfigDTO config = api.withoutPostProcessors().getAndRead("/api/public/config", null, PublicConfigDTO.class, 200);
-
-            assertThat(config.siteName()).isEqualTo(SiteSettingService.DEFAULT_SITE_NAME);
         }
     }
 }

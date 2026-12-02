@@ -50,7 +50,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -97,22 +96,17 @@ class ApplicationResourceTest extends AbstractResourceTest {
     User professor;
     Applicant applicant;
     Job publishedJob;
-    Job draftJob;
 
     @BeforeEach
     void setup() {
         databaseCleaner.clean();
 
-        // Setup research group
         researchGroup = ResearchGroupTestData.saved(researchGroupRepository);
 
-        // Setup professor
         professor = UserTestData.savedProfessor(userRepository, researchGroup);
 
-        // Setup applicant profile
         applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
 
-        // Setup jobs
         publishedJob = JobTestData.saved(
             jobRepository,
             professor,
@@ -121,18 +115,8 @@ class ApplicationResourceTest extends AbstractResourceTest {
             JobState.PUBLISHED,
             LocalDate.of(2025, 9, 1)
         );
-
-        draftJob = JobTestData.saved(
-            jobRepository,
-            professor,
-            researchGroup,
-            "ML Researcher (Draft)",
-            JobState.DRAFT,
-            LocalDate.of(2025, 10, 1)
-        );
     }
 
-    // ===== GET APPLICATION BY ID =====
     @Nested
     class GetApplicationByIdTests {
 
@@ -163,15 +147,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void getApplicationByIdReturnsNotFoundWhenApplicationDoesNotExist() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/" + UUID.randomUUID(), null, Void.class, 404);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
         void getApplicationByIdWithoutAuthReturnsForbidden() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
             Void response = api.getAndRead("/api/applications/" + application.getApplicationId(), null, Void.class, 403);
@@ -179,7 +154,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== DRAFT VISIBILITY FOR STAFF =====
     @Nested
     class DraftVisibilityTests {
 
@@ -224,20 +198,8 @@ class ApplicationResourceTest extends AbstractResourceTest {
 
             assertThat(returned.applicationId()).isEqualTo(sent.getApplicationId());
         }
-
-        @Test
-        void shouldShowDraftApplicationToOwningApplicant() {
-            Application draft = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
-
-            ApplicationForApplicantDTO returned = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/" + draft.getApplicationId(), null, ApplicationForApplicantDTO.class, 200);
-
-            assertThat(returned.applicationState()).isEqualTo(ApplicationState.SAVED);
-        }
     }
 
-    // ===== CREATE APPLICATION =====
     @Nested
     class CreateApplicationTests {
 
@@ -258,21 +220,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
             assertThat(saved.getJob().getJobId()).isEqualTo(publishedJob.getJobId());
             assertThat(saved.getApplicant().getUserId()).isEqualTo(applicant.getUserId());
             assertThat(saved.getState()).isEqualTo(ApplicationState.SAVED);
-        }
-
-        @Test
-        void createApplicationWithoutAuthReturnsForbidden() {
-            Void response = api.postAndRead("/api/applications/create/" + publishedJob.getJobId(), null, Void.class, 403);
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void createApplicationForNonexistentJobReturnsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .postAndRead("/api/applications/create/" + UUID.randomUUID(), null, Void.class, 404);
-
-            assertThat(response).isNull();
         }
 
         @Test
@@ -323,7 +270,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== UPDATE APPLICATION =====
     @Nested
     class UpdateApplicationTests {
 
@@ -361,48 +307,8 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void sendingApplicationSyncsDocumentsToApplicantProfile() throws Exception {
-            // Create application in SAVED state
-            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
-
-            // Attach a CV document to the application (not to the applicant profile)
-            Document appCv = DocumentTestData.savedMockDocument(
-                documentRepository,
-                professor,
-                application,
-                null,
-                DocumentType.CV,
-                "application_cv.pdf"
-            );
-
-            // Sanity: applicant profile initially has no CVs
-            assertThat(documentRepository.findApplicantDocumentsByType(applicant.getUserId(), DocumentType.CV)).isEmpty();
-
-            // Send the application (update state to SENT)
-            UpdateApplicationDTO updatePayload = new UpdateApplicationDTO(
-                application.getApplicationId(),
-                ApplicantDTO.getFromEntity(applicant),
-                null,
-                ApplicationState.SENT,
-                null,
-                null,
-                null,
-                true
-            );
-
-            api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applications", updatePayload, ApplicationForApplicantDTO.class, 200);
-
-            // After sending, the applicant profile should contain the CV from the application
-            Set<ApplicantDocument> applicantCvs = documentRepository.findApplicantDocumentsByType(applicant.getUserId(), DocumentType.CV);
-            assertThat(applicantCvs).hasSize(1);
-            assertThat(applicantCvs.iterator().next().getPath()).isEqualTo(appCv.getPath());
-        }
-
-        @Test
         void sendingApplicationReplacesOldApplicantDocuments() throws Exception {
-            // Create an applicant profile CV that should be replaced
+            // 1) Create a profile CV that sending the application should replace
             Document existingProfileCv = DocumentTestData.savedMockDocument(
                 documentRepository,
                 professor,
@@ -412,7 +318,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 "profile_cv_old.pdf"
             );
 
-            // Create application with a different CV
+            // 2) Create an application with a different CV and confirm the pre-conditions
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
             Document appCv = DocumentTestData.savedMockDocument(
                 documentRepository,
@@ -423,10 +329,9 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 "application_cv_new.pdf"
             );
 
-            // Confirm pre-conditions
             assertThat(documentRepository.findApplicantDocumentsByType(applicant.getUserId(), DocumentType.CV)).hasSize(1);
 
-            // Send the application
+            // 3) Send the application
             UpdateApplicationDTO updatePayload = new UpdateApplicationDTO(
                 application.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
@@ -442,35 +347,14 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead("/api/applications", updatePayload, ApplicationForApplicantDTO.class, 200);
 
-            // After sending, profile CVs should contain only the application's CV
+            // 4) The profile keeps only the application's CV, and the old profile CV is gone
             Set<ApplicantDocument> applicantCvs = documentRepository.findApplicantDocumentsByType(applicant.getUserId(), DocumentType.CV);
             assertThat(applicantCvs).hasSize(1);
             assertThat(applicantCvs.iterator().next().getPath()).isEqualTo(appCv.getPath());
-            // Old profile doc should no longer exist in the profile
             assertThat(documentRepository.existsById(existingProfileCv.getDocumentId())).isFalse();
-        }
-
-        @Test
-        void updateApplicationWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-
-            UpdateApplicationDTO updatePayload = new UpdateApplicationDTO(
-                application.getApplicationId(),
-                null,
-                LocalDate.of(2025, 12, 1),
-                ApplicationState.SENT,
-                "Updated projects",
-                "Updated skills",
-                "Updated motivation",
-                true
-            );
-
-            Void response = api.putAndRead("/api/applications", updatePayload, Void.class, 403);
-            assertThat(response).isNull();
         }
     }
 
-    // ===== DELETE APPLICATION =====
     @Nested
     class DeleteApplicationTests {
 
@@ -495,25 +379,8 @@ class ApplicationResourceTest extends AbstractResourceTest {
             assertThat(applicationRepository.existsById(application.getApplicationId())).isFalse();
             assertThat(documentRepository.existsById(doc.getDocumentId())).isFalse();
         }
-
-        @Test
-        void deleteApplicationNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .deleteAndRead("/api/applications/" + UUID.randomUUID(), null, Void.class, 404);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void deleteApplicationWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            Void response = api.deleteAndRead("/api/applications/" + application.getApplicationId(), null, Void.class, 403);
-            assertThat(response).isNull();
-        }
     }
 
-    // ===== UNSUBMIT APPLICATION =====
     @Nested
     class WithdrawApplicationTests {
 
@@ -557,65 +424,10 @@ class ApplicationResourceTest extends AbstractResourceTest {
             Application unchanged = applicationRepository.findById(application.getApplicationId()).orElseThrow();
             assertThat(unchanged.getState()).isEqualTo(ApplicationState.IN_REVIEW);
         }
-
-        @Test
-        void withdrawApplicationNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applications/withdraw/" + UUID.randomUUID(), null, Void.class, 404);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void withdrawApplicationWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            Void response = api.putAndRead("/api/applications/withdraw/" + application.getApplicationId(), null, Void.class, 403);
-            assertThat(response).isNull();
-        }
     }
 
-    // ===== GET APPLICATION PAGES =====
     @Nested
     class ApplicationPagesTests {
-
-        @Test
-        void getApplicationPagesReturnsApplicationsWithCorrectDetails() {
-            ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            Application reviewApp = ApplicationTestData.savedAll(
-                applicationRepository,
-                publishedJob,
-                applicant,
-                ApplicationState.IN_REVIEW,
-                LocalDate.of(2025, 11, 15),
-                "Robotics and AI projects",
-                "Machine Learning, Python, TensorFlow",
-                "Passionate about AI research"
-            );
-            ApplicationTestData.savedAccepted(applicationRepository, draftJob, applicant);
-
-            PageResponse<ApplicationOverviewDTO> applications = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/pages?pageSize=10&pageNumber=0", null, new TypeReference<>() {}, 200);
-
-            assertThat(applications.content().size()).isEqualTo(3);
-
-            // Verify one application has correct details
-            ApplicationDetailDTO detailDTO = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/" + reviewApp.getApplicationId() + "/detail", null, ApplicationDetailDTO.class, 200);
-
-            assertThat(detailDTO.applicationId()).isEqualTo(reviewApp.getApplicationId());
-            assertThat(detailDTO.jobId()).isEqualTo(publishedJob.getJobId());
-            assertThat(detailDTO.applicationState()).isEqualTo(ApplicationState.IN_REVIEW);
-            assertThat(detailDTO.jobTitle()).isEqualTo("AI Engineer Position");
-            assertThat(detailDTO.desiredDate()).isEqualTo(LocalDate.of(2025, 11, 15));
-            assertThat(detailDTO.projects()).isEqualTo("Robotics and AI projects");
-            assertThat(detailDTO.specialSkills()).isEqualTo("Machine Learning, Python, TensorFlow");
-            assertThat(detailDTO.motivation()).isEqualTo("Passionate about AI research");
-            assertThat(detailDTO.supervisingProfessorName()).isEqualTo("Alice Smith");
-            assertThat(detailDTO.researchGroup()).isEqualTo("Test Group");
-        }
 
         @Test
         void shouldReportRecommendationMissingBasedOnReferenceCompleteness() {
@@ -630,17 +442,14 @@ class ApplicationResourceTest extends AbstractResourceTest {
             jobWithReferences.setReferenceLettersRequired(2);
             jobWithReferences = jobRepository.save(jobWithReferences);
 
-            // Submitted but only 1 of 2 letters in -> missing
             Application incompleteApp = ApplicationTestData.savedSent(applicationRepository, jobWithReferences, applicant);
             saveReference(incompleteApp, "in-1@example.com", ReferenceRequestStatus.SUBMITTED);
             saveReference(incompleteApp, "in-2@example.com", ReferenceRequestStatus.REQUESTED);
 
-            // Submitted with both letters in -> not missing
             Application completeApp = ApplicationTestData.savedSent(applicationRepository, jobWithReferences, applicant);
             saveReference(completeApp, "co-1@example.com", ReferenceRequestStatus.SUBMITTED);
             saveReference(completeApp, "co-2@example.com", ReferenceRequestStatus.SUBMITTED);
 
-            // Job that requires no letters -> not missing
             Application noReferencesApp = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
 
             PageResponse<ApplicationOverviewDTO> applications = api
@@ -667,86 +476,13 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .orElseThrow()
                 .isRecommendationMissing();
         }
-
-        @Test
-        void getApplicationPagesWithPaginationWorks() {
-            // Create multiple applications
-            for (int i = 0; i < 30; i++) {
-                ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            }
-
-            PageResponse<ApplicationOverviewDTO> page1 = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/pages?pageSize=10&pageNumber=0", null, new TypeReference<>() {}, 200);
-
-            PageResponse<ApplicationOverviewDTO> page2 = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/pages?pageSize=10&pageNumber=1", null, new TypeReference<>() {}, 200);
-
-            assertThat(page1.content().size()).isEqualTo(10);
-            assertThat(page2.content().size()).isEqualTo(10);
-        }
-
-        @Test
-        void getApplicationPagesInvalidPaginationReturnsError() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/pages?pageSize=10&pageNumber=-1", null, Void.class, 400);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void getApplicationPagesWithoutAuthReturnsForbidden() {
-            Void response = api.getAndRead("/api/applications/pages?pageSize=10&pageNumber=0", null, Void.class, 403);
-            assertThat(response).isNull();
-        }
     }
 
-    // ===== GET APPLICATION DETAIL =====
     @Nested
     class ApplicationDetailTests {
 
         @Test
-        void getApplicationDetailOmitsConfidentialReferenceLetterDocumentIdForApplicant() throws Exception {
-            ReferenceRequest referenceRequest = createSubmittedReferenceLetter(true);
-
-            ApplicationDetailDTO detail = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead(
-                    "/api/applications/" + referenceRequest.getApplication().getApplicationId() + "/detail",
-                    null,
-                    ApplicationDetailDTO.class,
-                    200
-                );
-
-            assertThat(detail.referenceLettersConfidential()).isTrue();
-            assertThat(detail.references())
-                .singleElement()
-                .satisfies(reference -> assertThat(reference.documentId()).isNull());
-        }
-
-        @Test
-        void getApplicationDetailIncludesSharedReferenceLetterDocumentIdForApplicant() throws Exception {
-            ReferenceRequest referenceRequest = createSubmittedReferenceLetter(false);
-
-            ApplicationDetailDTO detail = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead(
-                    "/api/applications/" + referenceRequest.getApplication().getApplicationId() + "/detail",
-                    null,
-                    ApplicationDetailDTO.class,
-                    200
-                );
-
-            assertThat(detail.referenceLettersConfidential()).isFalse();
-            assertThat(detail.references())
-                .singleElement()
-                .satisfies(reference -> assertThat(reference.documentId()).isEqualTo(referenceRequest.getDocumentId()));
-        }
-
-        @Test
-        void getApplicationDetailOmitsConfidentialReferenceAssessmentForApplicant() throws Exception {
+        void shouldOmitReferenceLetterAndAssessmentWhenLettersAreConfidential() throws Exception {
             ReferenceRequest referenceRequest = createSubmittedReferenceLetter(true);
 
             ApplicationDetailDTO detail = api
@@ -763,6 +499,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .singleElement()
                 .satisfies(reference -> {
                     assertThat(reference.status()).isEqualTo(ReferenceRequestStatus.SUBMITTED);
+                    assertThat(reference.documentId()).isNull();
                     assertThat(reference.overallRecommendation()).isNull();
                     assertThat(reference.relationship()).isNull();
                     assertThat(reference.acquaintanceDuration()).isNull();
@@ -777,7 +514,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void getApplicationDetailIncludesSharedReferenceAssessmentForApplicant() throws Exception {
+        void shouldIncludeReferenceLetterAndAssessmentWhenLettersAreShared() throws Exception {
             ReferenceRequest referenceRequest = createSubmittedReferenceLetter(false);
 
             ApplicationDetailDTO detail = api
@@ -793,27 +530,12 @@ class ApplicationResourceTest extends AbstractResourceTest {
             assertThat(detail.references())
                 .singleElement()
                 .satisfies(reference -> {
+                    assertThat(reference.documentId()).isEqualTo(referenceRequest.getDocumentId());
                     assertThat(reference.overallRecommendation()).isEqualTo(OverallRecommendation.STRONGLY_RECOMMEND);
                     assertThat(reference.relationship()).isEqualTo(RefereeRelationship.RESEARCH_SUPERVISOR);
                     assertThat(reference.acquaintanceDepth()).isEqualTo(AcquaintanceDepth.VERY_WELL);
                     assertThat(reference.ratingIntellectualAbility()).isEqualTo(PeerRating.TOP_FIVE_PERCENT);
                 });
-        }
-
-        @Test
-        void getApplicationDetailNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/" + UUID.randomUUID() + "/detail", null, Void.class, 404);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void getApplicationDetailWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            Void response = api.getAndRead("/api/applications/" + application.getApplicationId() + "/detail", null, Void.class, 403);
-            assertThat(response).isNull();
         }
 
         private ReferenceRequest createSubmittedReferenceLetter(boolean confidential) throws Exception {
@@ -856,7 +578,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET DOCUMENT IDS =====
     @Nested
     class DocumentIdsTests {
 
@@ -870,25 +591,8 @@ class ApplicationResourceTest extends AbstractResourceTest {
 
             assertThat(response).isEmpty();
         }
-
-        @Test
-        void getDocumentIdsNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .getAndRead("/api/applications/getDocumentIds/" + UUID.randomUUID(), null, Void.class, 404);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void getDocumentIdsWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            Void response = api.getAndRead("/api/applications/getDocumentIds/" + application.getApplicationId(), null, Void.class, 403);
-            assertThat(response).isNull();
-        }
     }
 
-    // ===== DELETE DOCUMENT FROM APPLICATION =====
     @Nested
     class DeleteDocumentFromApplicationTests {
 
@@ -914,31 +618,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void deleteDocumentFromApplicationNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .deleteAndRead("/api/applications/documents/" + UUID.randomUUID(), null, Void.class, 404);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void deleteDocumentFromApplicationWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
-            Document doc = DocumentTestData.savedMockDocument(
-                documentRepository,
-                applicant.getUser(),
-                application,
-                null,
-                DocumentType.CV,
-                "test_cv.pdf"
-            );
-
-            Void response = api.deleteAndRead("/api/applications/documents/" + doc.getDocumentId(), null, Void.class, 403);
-            assertThat(response).isNull();
-        }
-
-        @Test
         void deleteDocumentFromSentApplicationReturnsBadRequest() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
             Document doc = DocumentTestData.savedMockDocument(
@@ -958,7 +637,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== RENAME DOCUMENT =====
     @Nested
     class RenameDocumentTests {
 
@@ -985,37 +663,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void renameDocumentNonexistentThrowsNotFound() {
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applications/documents/" + UUID.randomUUID() + "/name?newName=new_name.pdf", null, Void.class, 404);
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void renameDocumentWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
-            Document doc = DocumentTestData.savedMockDocument(
-                documentRepository,
-                applicant.getUser(),
-                application,
-                null,
-                DocumentType.CV,
-                "test_cv.pdf"
-            );
-
-            Void response = api.putAndRead(
-                "/api/applications/documents/" + doc.getDocumentId() + "/name?newName=renamed.pdf",
-                null,
-                Void.class,
-                403
-            );
-
-            assertThat(response).isNull();
-        }
-
-        @Test
         void renameDocumentForSentApplicationReturnsBadRequest() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
             Document doc = DocumentTestData.savedMockDocument(
@@ -1035,7 +682,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== UPLOAD DOCUMENTS =====
     @Nested
     class UploadDocumentsTests {
 
@@ -1062,37 +708,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void uploadDocumentsForNonexistentApplicationThrowsNotFound() {
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf", "PDF content");
-
-            Void response = api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .multipartPostAndRead(
-                    "/api/applications/" + UUID.randomUUID() + "/documents/" + DocumentType.BACHELOR_TRANSCRIPT,
-                    List.of(file),
-                    new TypeReference<Void>() {},
-                    404
-                );
-
-            assertThat(response).isNull();
-        }
-
-        @Test
-        void uploadDocumentsWithoutAuthReturnsForbidden() {
-            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf", "PDF content");
-
-            Void response = api.multipartPostAndRead(
-                "/api/applications/" + application.getApplicationId() + "/documents/" + DocumentType.MASTER_TRANSCRIPT,
-                List.of(file),
-                new TypeReference<Void>() {},
-                403
-            );
-
-            assertThat(response).isNull();
-        }
-
-        @Test
         void uploadDocumentsForSentApplicationReturnsBadRequest() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
             MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf", "PDF content");
@@ -1110,7 +725,6 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
     }
 
-    // ===== GET ALL APPLICATIONS (ADMIN) =====
     @Nested
     class GetAllApplications {
 

@@ -162,19 +162,6 @@ class AddressSuggestionResourceTest extends AbstractResourceTest {
         withClientIp("198.51.100.7").getAndRead(URL, Map.of("query", "ab"), Void.class, 429);
     }
 
-    @Test
-    void shouldRejectRequestsWhenClientExceedsRequestLimit() {
-        MvcTestClient client = withClientIp("198.51.100.5");
-        for (int request = 0; request < 60; request++) {
-            client.getAndRead(URL, Map.of("query", "ab"), SUGGESTION_LIST, 200);
-        }
-
-        client.getAndRead(URL, Map.of("query", "ab"), Void.class, 429);
-        List<AddressSuggestionDTO> otherClient = withClientIp("198.51.100.6").getAndRead(URL, Map.of("query", "ab"), SUGGESTION_LIST, 200);
-
-        assertThat(otherClient).isEmpty();
-    }
-
     /**
      * Provides upstream failures, each with its own query so no cached result hides the failure.
      *

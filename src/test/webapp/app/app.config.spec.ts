@@ -35,7 +35,6 @@ describe('initializeApp', () => {
     translate = createTranslateServiceMock();
     toast = createToastServiceMock();
 
-    // SiteConfigService is dependency-free, so the real one is used rather than a mock.
     TestBed.configureTestingModule({
       providers: [
         providePublicConfigResourceApiMock(configApi),
@@ -47,16 +46,11 @@ describe('initializeApp', () => {
     });
   });
 
-  it('should apply the loaded config and initialise auth', async () => {
+  it('should apply the loaded config and activate a language before initialising auth', async () => {
     await TestBed.runInInjectionContext(() => initializeApp());
 
     expect(appConfigService.setAppConfig).toHaveBeenCalledOnce();
     expect(authFacade.initAuth).toHaveBeenCalledOnce();
-  });
-
-  it('should activate a language before anything can raise a toast', async () => {
-    await TestBed.runInInjectionContext(() => initializeApp());
-
     expect(translate.use).toHaveBeenCalledWith('en');
     expect(vi.mocked(translate.use).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(authFacade.initAuth).mock.invocationCallOrder[0]);
   });
@@ -69,19 +63,12 @@ describe('initializeApp', () => {
     expect(authFacade.initAuth).toHaveBeenCalledOnce();
   });
 
-  it('should still start the app when the config call fails', async () => {
+  it('should report a failed config load and still start the app', async () => {
     configApi.config.mockReturnValue(throwError(() => new Error('config unavailable')));
 
     await expect(TestBed.runInInjectionContext(() => initializeApp())).resolves.toBeUndefined();
 
+    expect(toast.showErrorKey).toHaveBeenCalledExactlyOnceWith('global.startup.configFailed');
     expect(authFacade.initAuth).toHaveBeenCalledOnce();
-  });
-
-  it('should report a failed config load rather than degrading silently', async () => {
-    configApi.config.mockReturnValue(throwError(() => new Error('config unavailable')));
-
-    await TestBed.runInInjectionContext(() => initializeApp());
-
-    expect(toast.showErrorKey).toHaveBeenCalledWith('global.startup.configFailed');
   });
 });
