@@ -21,6 +21,7 @@ export type Button = {
   disabledReason?: string;
   disabledReasonParams?: Record<string, unknown>;
   fullWidth?: boolean;
+  loading?: boolean;
   onClick: VoidFunction;
   shouldTranslate?: boolean;
 };

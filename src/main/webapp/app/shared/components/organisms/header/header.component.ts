@@ -116,6 +116,9 @@ export class HeaderComponent {
     return isPublicProfessorLandingPage || this.accountService.hasAnyAuthority(this.professorPortalAuthorities) || isProfessorOnlyRoute;
   });
 
+  /** On professor pages the login button sends the user to Keycloak, so it shows progress until the redirect. */
+  readonly loginLoading = computed(() => this.isProfessorPage() && this.authFacadeService.redirectingToKeycloakLogin());
+
   readonly headerButtonClass = 'h-8 justify-center px-0 sm:px-3 py-[0.4rem] text-[0.9rem] rounded-md';
 
   profileMenu = viewChild<MenuComponent>('profileMenu');

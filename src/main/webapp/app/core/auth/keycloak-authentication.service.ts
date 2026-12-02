@@ -10,8 +10,17 @@ import { AuthenticationResourceApi } from 'app/generated/api/authentication-reso
 
 import { AccountService } from './account.service';
 import { PasskeyCredentialSummary } from './models/auth.model';
-import { buildRedirectUri } from './keycloak-authentication.utils';
+import { buildRedirectUri, isKeycloakLoginCallback } from './keycloak-authentication.utils';
 import { KeycloakPasskeyManager } from './keycloak-passkey-manager';
+
+/** Marks this browser as signed in through Keycloak, so the next page load knows a session may be waiting. */
+const KEYCLOAK_SESSION_HINT_KEY = 'docApply.keycloakSession';
+
+/**
+ * How long keycloak-js waits for each of its hidden iframes to answer. Its default of ten seconds holds up
+ * the first render that long whenever Keycloak cannot be reached; a reachable Keycloak answers well within this.
+ */
+const KEYCLOAK_MESSAGE_TIMEOUT_MS = 5_000;
 
 export enum IdpProvider {
   Google = 'google',
@@ -55,7 +64,8 @@ export class KeycloakAuthenticationService {
   /**
    * Initializes the Keycloak client and determines login status.
    * Loads the user profile and starts the token refresh cycle if authenticated.
-   * Does nothing when Keycloak is not configured, since there is no realm to ask.
+   * Does nothing when Keycloak is not configured, since there is no realm to ask, or when this browser
+   * cannot have a Keycloak session, since the app's first render waits for this check.
    *
    * @returns A promise that resolves to true if the user is authenticated, false otherwise.
    */
@@ -64,6 +74,9 @@ export class KeycloakAuthenticationService {
     // own origin and never settles, holding up the bootstrap that awaits this.
     if (!this.isKeycloakConfigured()) {
       console.warn('Keycloak is not configured; continuing unauthenticated.');
+      return false;
+    }
+    if (!this.mayHaveKeycloakSession()) {
       return false;
     }
     try {
@@ -161,6 +174,7 @@ export class KeycloakAuthenticationService {
     const keycloak = this.keycloak;
     this.stopTokenRefreshScheduler();
     this.clearActiveRealm();
+    this.forgetKeycloakSession();
     if (keycloak?.authenticated === true) {
       await keycloak.logout({ redirectUri: buildRedirectUri(redirectUri) });
     }
@@ -386,8 +400,10 @@ export class KeycloakAuthenticationService {
     const authenticated = await keycloak.init(this.getCheckSsoOptions());
     if (!authenticated) {
       console.warn('Keycloak not authenticated.');
+      this.forgetKeycloakSession();
       return authenticated;
     }
+    this.rememberKeycloakSession();
     this.startTokenRefreshScheduler();
     return authenticated;
   }
@@ -406,6 +422,7 @@ export class KeycloakAuthenticationService {
       silentCheckSsoRedirectUri: window.location.origin + '/assets/silent-check-sso.html',
       silentCheckSsoFallback: false,
       checkLoginIframe: true,
+      messageReceiveTimeout: KEYCLOAK_MESSAGE_TIMEOUT_MS,
       pkceMethod: 'S256',
       enableLogging: environment.keycloak.enableLogging,
     };
@@ -444,6 +461,30 @@ export class KeycloakAuthenticationService {
     }
 
     window.location.replace(validRedicrectUri);
+  }
+
+  /**
+   * Whether asking Keycloak for a session can find one. It can only when this browser signed in through
+   * Keycloak before, or when Keycloak has just redirected back from a login. Everyone else skips the check,
+   * which otherwise delays the first render by a round trip to Keycloak, or by the full iframe timeout when
+   * Keycloak is unreachable from the visitor's network. A visitor signed in to Keycloak only through another
+   * app reaches their session with one click on sign in, without entering credentials again.
+   *
+   * @returns true when the silent session check is worth its wait
+   */
+  private mayHaveKeycloakSession(): boolean {
+    const hint = localStorage.getItem(KEYCLOAK_SESSION_HINT_KEY) ?? undefined;
+    return hint !== undefined || isKeycloakLoginCallback(window.location.href);
+  }
+
+  /** Records that this browser holds a Keycloak session, so the next page load checks for it. */
+  private rememberKeycloakSession(): void {
+    localStorage.setItem(KEYCLOAK_SESSION_HINT_KEY, 'true');
+  }
+
+  /** Records that this browser holds no Keycloak session, so the next page load skips the check. */
+  private forgetKeycloakSession(): void {
+    localStorage.removeItem(KEYCLOAK_SESSION_HINT_KEY);
   }
 
   /** Marks the given Keycloak client as the active session. */

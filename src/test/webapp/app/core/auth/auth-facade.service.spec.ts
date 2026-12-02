@@ -312,6 +312,43 @@ describe('AuthFacadeService', () => {
 
       expect(localStorage.getItem('pendingIdpRegistration')).toBe('true');
     });
+
+    it('should show the redirect as in progress while the browser leaves for Keycloak', async () => {
+      const { facade, keycloak } = setup();
+      keycloak.loginWithProvider.mockReturnValue(new Promise<void>(() => {}));
+
+      void facade.loginWithProvider('tum' as IdpProvider, '/my-positions');
+      await Promise.resolve();
+
+      expect(facade.redirectingToKeycloakLogin()).toBe(true);
+    });
+
+    it.each([
+      { description: 'the login could not start', outcome: 'rejected' },
+      { description: 'Keycloak is not configured', outcome: 'resolved' },
+    ])('should stop showing the redirect as in progress when $description', async ({ outcome }) => {
+      const { facade, keycloak } = setup();
+      if (outcome === 'rejected') {
+        keycloak.loginWithProvider.mockRejectedValue(new Error('redirect failed'));
+      } else {
+        keycloak.loginWithProvider.mockResolvedValue(undefined);
+      }
+
+      await facade.loginWithProvider('tum' as IdpProvider, '/my-positions').catch(() => {});
+
+      expect(facade.redirectingToKeycloakLogin()).toBe(false);
+    });
+
+    it('should stop showing the redirect as in progress when the browser restores the page from its cache', async () => {
+      const { facade, keycloak } = setup();
+      keycloak.loginWithProvider.mockReturnValue(new Promise<void>(() => {}));
+      void facade.loginWithProvider('tum' as IdpProvider, '/my-positions');
+      await Promise.resolve();
+
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+
+      expect(facade.redirectingToKeycloakLogin()).toBe(false);
+    });
   });
 
   describe('passkey sign-in falls back to the other store', () => {

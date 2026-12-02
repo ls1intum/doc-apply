@@ -31,6 +31,8 @@ type KeycloakAuthenticationServiceInternals = {
   redirectAfterPasskeyLogin: (redirectUri?: string) => void;
 };
 
+const KEYCLOAK_SESSION_HINT_KEY = 'docApply.keycloakSession';
+
 describe('KeycloakAuthenticationService', () => {
   let service: KeycloakAuthenticationService;
   let keycloakInstance: KeycloakMock;
@@ -40,6 +42,7 @@ describe('KeycloakAuthenticationService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.setItem(KEYCLOAK_SESSION_HINT_KEY, 'true');
     keycloakInstance = createKeycloakMock();
     applicationConfigService = createApplicationConfigServiceMock();
     toastService = createToastServiceMock();
@@ -60,6 +63,7 @@ describe('KeycloakAuthenticationService', () => {
 
   afterEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
@@ -83,6 +87,48 @@ describe('KeycloakAuthenticationService', () => {
       expect(keycloakInstance.login).not.toHaveBeenCalled();
       expect(toastService.showError).toHaveBeenCalledOnce();
       consoleWarnSpy.mockRestore();
+    });
+
+    it('should skip the session check when this browser never signed in through Keycloak', async () => {
+      localStorage.removeItem(KEYCLOAK_SESSION_HINT_KEY);
+
+      const result = await service.init();
+
+      expect(result).toBe(false);
+      expect(keycloakInstance.init).not.toHaveBeenCalled();
+    });
+
+    it('should check for a session when Keycloak redirects back after a login', async () => {
+      localStorage.removeItem(KEYCLOAK_SESSION_HINT_KEY);
+      const originalUrl = window.location.href;
+      window.history.replaceState(window.history.state, '', '/#state=abc&code=xyz');
+      keycloakInstance.authenticated = true;
+      keycloakInstance.init.mockResolvedValue(true);
+      vi.spyOn(service, 'ensureFreshToken').mockResolvedValue();
+
+      const result = await service.init();
+
+      window.history.replaceState(window.history.state, '', originalUrl);
+      expect(keycloakInstance.init).toHaveBeenCalledOnce();
+      expect(result).toBe(true);
+    });
+
+    it.each([
+      { description: 'remember the session when Keycloak authenticates', outcome: 'authenticated', expectedHint: 'true' },
+      { description: 'forget the session when Keycloak finds none', outcome: 'unauthenticated', expectedHint: undefined },
+      { description: 'keep the session hint when Keycloak cannot be reached', outcome: 'error', expectedHint: 'true' },
+    ])('should $description', async ({ outcome, expectedHint }) => {
+      keycloakInstance.authenticated = outcome === 'authenticated';
+      if (outcome === 'error') {
+        keycloakInstance.init.mockRejectedValue(new Error('Timeout when waiting for 3rd party check iframe message.'));
+      } else {
+        keycloakInstance.init.mockResolvedValue(outcome === 'authenticated');
+      }
+      vi.spyOn(service, 'ensureFreshToken').mockResolvedValue();
+
+      await runSilently(() => service.init());
+
+      expect(localStorage.getItem(KEYCLOAK_SESSION_HINT_KEY) ?? undefined).toBe(expectedHint);
     });
 
     it('should handle init error and return false', async () => {
@@ -156,6 +202,13 @@ describe('KeycloakAuthenticationService', () => {
   });
 
   describe('logout', () => {
+    it('should call keycloak logout and forget the session when authenticated', async () => {
+      keycloakInstance.authenticated = true;
+      await service.logout();
+      expect(keycloakInstance.logout).toHaveBeenCalledOnce();
+      expect(localStorage.getItem(KEYCLOAK_SESSION_HINT_KEY) ?? undefined).toBeUndefined();
+    });
+
     it('should not call keycloak logout when not authenticated', async () => {
       keycloakInstance.authenticated = false;
       await service.logout();

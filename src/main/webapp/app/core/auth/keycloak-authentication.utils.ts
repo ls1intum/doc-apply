@@ -32,6 +32,18 @@ export function buildRedirectUri(redirectUri?: string): string {
   return origin + (redirectUri?.startsWith('/') === true ? redirectUri : '/');
 }
 
+/**
+ * Whether the URL is Keycloak's redirect back after a login, which still has to be exchanged for tokens.
+ * keycloak-js uses the fragment response mode, so the result arrives in the hash.
+ *
+ * @param url the page URL to inspect
+ * @returns true when the fragment carries the login state together with a code or an error
+ */
+export function isKeycloakLoginCallback(url: string): boolean {
+  const params = new URLSearchParams(new URL(url).hash.slice(1));
+  return params.has('state') && (params.has('code') || params.has('error'));
+}
+
 export function getRealmEndpoint(baseUrl: string, realm: string, path: string): string {
   const authServerUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   const normalizedPath = path.replace(/^\/+/, '');
