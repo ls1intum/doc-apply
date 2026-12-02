@@ -77,8 +77,10 @@ If you encounter errors starting the server, ensure the PostgreSQL container is 
 To populate the database with example data, run the import script. This automatically imports all SQL files from the `src/main/resources/testdata/` folder, sorted alphabetically:
 
 ```bash
-bash ./src/main/resources/testdata/import-testdata.sh
+bash ./src/main/resources/testdata/import-testdata.sh --reset
 ```
+
+`--reset` empties all tables before the import, which you need whenever the database already holds data, for example after you logged in once. `--no-reset` imports into the existing data. Without a flag, the script asks in the terminal.
 
 The script runs `psql` inside the `postgres` container, so no database client is needed on your machine (on Windows, run it from **Git Bash**). To import a single file manually:
 

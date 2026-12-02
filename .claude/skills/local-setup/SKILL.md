@@ -28,7 +28,7 @@ Reuse running services. Do not stop containers or processes you did not start.
 docker compose -f docker/local-setup/services.yml up -d    # PostgreSQL :5432, Keycloak :9080 (or: pnpm run services:up)
 ./gradlew -x webapp                                         # server :8080, applies Liquibase on start
 pnpm install && pnpm start                                  # client :4200, runs prebuild first
-bash ./src/main/resources/testdata/import-testdata.sh       # optional example data
+bash ./src/main/resources/testdata/import-testdata.sh --reset   # optional example data; --reset empties the tables first
 ```
 
 The first Keycloak start can take up to a minute while it imports the realms from `docker/local-setup/realm-config/`.
