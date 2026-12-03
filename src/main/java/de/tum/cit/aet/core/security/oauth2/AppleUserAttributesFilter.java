@@ -23,7 +23,7 @@ public class AppleUserAttributesFilter extends OncePerRequestFilter {
     public static final String FIRST_NAME_ATTRIBUTE = "apple.user.firstName";
     public static final String LAST_NAME_ATTRIBUTE = "apple.user.lastName";
 
-    private static final String CALLBACK_SUFFIX = "/login/oauth2/code/apple";
+    public static final String CALLBACK_PATH = "/login/oauth2/code/apple";
 
     private final ObjectMapper objectMapper;
 
@@ -34,7 +34,7 @@ public class AppleUserAttributesFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
         throws ServletException, IOException {
-        if ("POST".equalsIgnoreCase(request.getMethod()) && request.getRequestURI().endsWith(CALLBACK_SUFFIX)) {
+        if ("POST".equalsIgnoreCase(request.getMethod()) && request.getRequestURI().endsWith(CALLBACK_PATH)) {
             captureName(request);
         }
         filterChain.doFilter(request, response);

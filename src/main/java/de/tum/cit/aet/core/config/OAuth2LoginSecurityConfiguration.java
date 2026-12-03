@@ -27,8 +27,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.oauth2.client.endpoint.NimbusJwtClientAuthenticationParametersConverter;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
 import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
@@ -37,6 +37,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -191,9 +192,13 @@ public class OAuth2LoginSecurityConfiguration {
     /**
      * Higher-priority filter chain that handles only the OAuth2 login endpoints via redirect-based
      * {@code oauth2Login}, leaving the stateless resource-server chain to serve {@code /api/**}.
-     * CSRF protection is disabled because OAuth2 login relies on the {@code state} parameter on these
-     * endpoints. Apple posts the name as a {@code user} form field on first consent, so it is captured
-     * before authentication.
+     * CSRF protection stays on for every endpoint except Apple's callback. Apple returns the authorization
+     * code with {@code response_mode=form_post}, a cross-site POST from appleid.apple.com that cannot carry
+     * a DocApply CSRF token, so the token check would reject every Apple sign-in. That single POST is still
+     * protected against forgery: the OAuth2 {@code state} parameter must match the authorization request
+     * stored in the HMAC-signed cookie, and the code is only redeemed with the Apple client assertion.
+     * Google uses a GET callback, which CSRF protection does not check. Apple posts the name as a
+     * {@code user} form field on first consent, so it is captured before authentication.
      *
      * @param http                          the HTTP security builder
      * @param oauth2LoginSuccessHandler     handler that issues the app session on success
@@ -220,7 +225,7 @@ public class OAuth2LoginSecurityConfiguration {
 
         http
             .securityMatcher("/oauth2/**", "/login/oauth2/**")
-            .csrf(CsrfConfigurer::disable)
+            .csrf(csrf -> csrf.ignoringRequestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, AppleUserAttributesFilter.CALLBACK_PATH)))
             .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
             .addFilterBefore(appleUserAttributesFilter, OAuth2LoginAuthenticationFilter.class)
             .oauth2Login(oauth ->
