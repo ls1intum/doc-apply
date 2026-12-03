@@ -225,7 +225,11 @@ public class OAuth2LoginSecurityConfiguration {
 
         http
             .securityMatcher("/oauth2/**", "/login/oauth2/**")
-            .csrf(csrf -> csrf.ignoringRequestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, AppleUserAttributesFilter.CALLBACK_PATH)))
+            .csrf(csrf ->
+                csrf.ignoringRequestMatchers(
+                    PathPatternRequestMatcher.pathPattern(HttpMethod.POST, AppleUserAttributesFilter.CALLBACK_PATH)
+                )
+            )
             .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
             .addFilterBefore(appleUserAttributesFilter, OAuth2LoginAuthenticationFilter.class)
             .oauth2Login(oauth ->
