@@ -21,6 +21,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.function.Function;
+import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.jce.ECNamedCurveTable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -50,6 +51,7 @@ import tools.jackson.databind.ObjectMapper;
  * Enable in deployments via {@code SPRING_PROFILES_ACTIVE=...,social-login} together with the Google and
  * Apple client credentials.
  */
+@Slf4j
 @Configuration
 @Profile("social-login")
 public class OAuth2LoginSecurityConfiguration {
@@ -220,8 +222,10 @@ public class OAuth2LoginSecurityConfiguration {
         AppleUserAttributesFilter appleUserAttributesFilter
     ) throws Exception {
         String redirectBase = clientUrl.endsWith("/") ? clientUrl.substring(0, clientUrl.length() - 1) : clientUrl;
-        AuthenticationFailureHandler failureHandler = (request, response, exception) ->
+        AuthenticationFailureHandler failureHandler = (request, response, exception) -> {
+            log.warn("OAuth2 login failed on {}: {}", request.getRequestURI(), exception.getMessage(), exception);
             response.sendRedirect(redirectBase + "/?login_error=oauth");
+        };
 
         http
             .securityMatcher("/oauth2/**", "/login/oauth2/**")
