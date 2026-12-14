@@ -1,9 +1,11 @@
 package de.tum.cit.aet.core.config;
 
+import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.jwk.Curve;
-import com.nimbusds.jose.jwk.ECKey;
-import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import de.tum.cit.aet.core.security.oauth2.AppleAuthorizationRequestResolver;
 import de.tum.cit.aet.core.security.oauth2.AppleUserAttributesFilter;
 import de.tum.cit.aet.core.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository;
@@ -12,16 +14,11 @@ import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import java.security.KeyFactory;
 import java.security.interfaces.ECPrivateKey;
-import java.security.interfaces.ECPublicKey;
-import java.security.spec.ECPoint;
-import java.security.spec.ECPublicKeySpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
-import java.util.List;
-import java.util.function.Function;
-import org.bouncycastle.jce.ECNamedCurveTable;
+import java.util.Date;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,15 +26,16 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.oauth2.client.endpoint.NimbusJwtClientAuthenticationParametersConverter;
+import org.springframework.security.oauth2.client.endpoint.DefaultOAuth2TokenRequestParametersConverter;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
 import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
+import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.util.MultiValueMap;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -126,64 +124,67 @@ public class OAuth2LoginSecurityConfiguration {
     }
 
     /**
-     * Token-response client that authenticates Apple's token request with an ES256 {@code client_assertion}
-     * (Apple requires {@code private_key_jwt} with {@code iss}=team id, {@code sub}=services id,
-     * {@code aud=https://appleid.apple.com}). The converter is a no-op for providers (e.g. Google) that do not
-     * use {@code private_key_jwt}.
+     * Token-response client that authenticates Apple's token request with a client secret. Apple accepts only
+     * {@code client_secret_post} whose secret is an ES256 JWT ({@code iss}=team id, {@code sub}=services id,
+     * {@code aud=https://appleid.apple.com}); it rejects the standard {@code client_assertion} of
+     * {@code private_key_jwt} with {@code invalid_client}. Other providers (e.g. Google) keep the default parameters.
      *
      * @return the access-token response client
      */
     @Bean
     public RestClientAuthorizationCodeTokenResponseClient accessTokenResponseClient() {
+        ECPrivateKey applePrivateKey = applePrivateKey();
+        DefaultOAuth2TokenRequestParametersConverter<OAuth2AuthorizationCodeGrantRequest> defaultConverter =
+            new DefaultOAuth2TokenRequestParametersConverter<>();
         RestClientAuthorizationCodeTokenResponseClient client = new RestClientAuthorizationCodeTokenResponseClient();
-        client.addParametersConverter(appleClientAssertionConverter());
+        client.setParametersConverter(grantRequest -> {
+            MultiValueMap<String, String> parameters = defaultConverter.convert(grantRequest);
+            if (APPLE_REGISTRATION_ID.equals(grantRequest.getClientRegistration().getRegistrationId())) {
+                parameters.set(OAuth2ParameterNames.CLIENT_SECRET, appleClientSecret(applePrivateKey));
+            }
+            return parameters;
+        });
         return client;
     }
 
-    private NimbusJwtClientAuthenticationParametersConverter<OAuth2AuthorizationCodeGrantRequest> appleClientAssertionConverter() {
-        JWK appleJwk = appleSigningJwk();
-        Function<ClientRegistration, JWK> jwkResolver = registration ->
-            APPLE_REGISTRATION_ID.equals(registration.getRegistrationId()) ? appleJwk : null;
-
-        NimbusJwtClientAuthenticationParametersConverter<OAuth2AuthorizationCodeGrantRequest> converter =
-            new NimbusJwtClientAuthenticationParametersConverter<>(jwkResolver);
-        converter.setJwtClientAssertionCustomizer(context -> {
-            Instant now = Instant.now();
-            context
-                .getClaims()
-                .issuer(appleTeamId)
-                .subject(appleClientId)
-                .audience(List.of(APPLE_AUDIENCE))
-                .issuedAt(now)
-                .expiresAt(now.plus(5, ChronoUnit.MINUTES));
-        });
-        return converter;
+    /**
+     * Signs the short-lived client secret JWT that Apple expects in the {@code client_secret} parameter.
+     *
+     * @param privateKey the Apple sign-in private key
+     * @return the serialized ES256 client secret
+     */
+    String appleClientSecret(ECPrivateKey privateKey) {
+        Instant now = Instant.now();
+        JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.ES256).keyID(appleKeyId).build();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .issuer(appleTeamId)
+            .subject(appleClientId)
+            .audience(APPLE_AUDIENCE)
+            .issueTime(Date.from(now))
+            .expirationTime(Date.from(now.plus(5, ChronoUnit.MINUTES)))
+            .build();
+        try {
+            SignedJWT jwt = new SignedJWT(header, claims);
+            jwt.sign(new ECDSASigner(privateKey));
+            return jwt.serialize();
+        } catch (JOSEException e) {
+            throw new IllegalStateException("Could not sign the Apple sign-in client secret", e);
+        }
     }
 
     /**
-     * Builds the ES256 signing key from Apple's PKCS#8 private key. Apple's key file holds only the private key, but a
-     * Nimbus EC key also needs the public point, so it is derived from the private scalar.
+     * Reads Apple's PKCS#8 private key, accepting line breaks that an environment variable escaped as {@code \n}.
      *
-     * @return the Apple signing key with key id and algorithm set
+     * @return the Apple sign-in private key
      */
-    JWK appleSigningJwk() {
+    ECPrivateKey applePrivateKey() {
         try {
             String base64 = applePrivateKeyPem
                 .replace("\\n", "\n")
                 .replace("-----BEGIN PRIVATE KEY-----", "")
                 .replace("-----END PRIVATE KEY-----", "")
                 .replaceAll("\\s", "");
-            KeyFactory keyFactory = KeyFactory.getInstance("EC");
-            ECPrivateKey privateKey = (ECPrivateKey) keyFactory.generatePrivate(
-                new PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64))
-            );
-            org.bouncycastle.math.ec.ECPoint point = ECNamedCurveTable.getParameterSpec("secp256r1")
-                .getG()
-                .multiply(privateKey.getS())
-                .normalize();
-            ECPoint publicPoint = new ECPoint(point.getAffineXCoord().toBigInteger(), point.getAffineYCoord().toBigInteger());
-            ECPublicKey publicKey = (ECPublicKey) keyFactory.generatePublic(new ECPublicKeySpec(publicPoint, privateKey.getParams()));
-            return new ECKey.Builder(Curve.P_256, publicKey).privateKey(privateKey).keyID(appleKeyId).algorithm(JWSAlgorithm.ES256).build();
+            return (ECPrivateKey) KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64)));
         } catch (Exception e) {
             throw new IllegalStateException("Invalid Apple sign-in private key (aet.apple.private-key)", e);
         }
@@ -196,7 +197,7 @@ public class OAuth2LoginSecurityConfiguration {
      * code with {@code response_mode=form_post}, a cross-site POST from appleid.apple.com that cannot carry
      * a DocApply CSRF token, so the token check would reject every Apple sign-in. That single POST is still
      * protected against forgery: the OAuth2 {@code state} parameter must match the authorization request
-     * stored in the HMAC-signed cookie, and the code is only redeemed with the Apple client assertion.
+     * stored in the HMAC-signed cookie, and the code is only redeemed with the signed Apple client secret.
      * Google uses a GET callback, which CSRF protection does not check. Apple posts the name as a
      * {@code user} form field on first consent, so it is captured before authentication.
      *
@@ -204,7 +205,7 @@ public class OAuth2LoginSecurityConfiguration {
      * @param oauth2LoginSuccessHandler     handler that issues the app session on success
      * @param authorizationRequestRepository cookie-based repository for the pending authorization request
      * @param appleAuthorizationRequestResolver resolver adding {@code form_post} for Apple
-     * @param accessTokenResponseClient     token client with the Apple {@code client_assertion} converter
+     * @param accessTokenResponseClient     token client that sends Apple's signed client secret
      * @param appleUserAttributesFilter     captures Apple's first-login name
      * @return the OAuth2 login security filter chain
      * @throws Exception if the chain cannot be built
