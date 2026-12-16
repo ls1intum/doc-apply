@@ -18,7 +18,6 @@ const sidebars: SidebarsConfig = {
           items: [
             'keycloak/overview',
             'keycloak/realm-and-clients',
-            'keycloak/impersonation',
             'keycloak/production-setup',
           ],
         },

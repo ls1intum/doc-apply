@@ -625,7 +625,7 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "authorizationServicesEnabled": true,
+      "authorizationServicesEnabled": false,
       "publicClient": false,
       "frontchannelLogout": false,
       "protocol": "openid-connect",
@@ -636,14 +636,7 @@
       "fullScopeAllowed": false,
       "nodeReRegistrationTimeout": 0,
       "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email"],
-      "optionalClientScopes": ["address", "phone", "offline_access", "organization", "microprofile-jwt"],
-      "authorizationSettings": {
-        "policyEnforcementMode": "ENFORCING",
-        "allowRemoteResourceManagement": false,
-        "resources": [],
-        "policies": [],
-        "decisionStrategy": "UNANIMOUS"
-      }
+      "optionalClientScopes": ["address", "phone", "offline_access", "organization", "microprofile-jwt"]
     }
   ]
 }
