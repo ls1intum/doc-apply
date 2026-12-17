@@ -11,15 +11,16 @@ applications or services that use Keycloak for authentication and authorization 
 
 ## Realms
 
-There are three realms in total:
+There are two realms in total:
 
 1. **`master`**
 2. **`tumidpldap`**
-3. **`external-login`**
 
-The `tumidpldap` realm is used for TUM login and passkey flows. The `external-login` realm is used for external/social login
-flows. The `master` realm exists in both development and production environments; however, it is only visible to and
-managed by AET Admins in production.
+The `tumidpldap` realm is used for TUM login and TUM passkeys. The `master` realm exists in both development and
+production environments; however, it is only visible to and managed by AET Admins in production.
+
+Applicants do not have a Keycloak account. DocApply manages their registration, email and password, one-time codes,
+Google and Apple sign-in and passkeys itself, so the former `external-login` realm is no longer used.
 
 :::info
 In production, configured login realms are persistent, and structural changes can only be performed by authorized AET
@@ -32,11 +33,16 @@ Admins.
 
 The following clients are used across environments with specific purposes:
 
-- **`docapply-client`**: Used by the client for direct authentication with Keycloak, supporting login methods such as
-  Google and TUM login.
-- **`docapply-server-client`**: Used by the server when users log in via email and password. The server exchanges user
-  credentials for a token with Keycloak using this client.
-- **`docapply-admin-api`**: Admin/API service account used by the server for Keycloak Admin API operations.
+- **`docapply-client`**: Public client the browser uses to sign TUM staff in through the `tumidpldap` realm and to
+  manage their TUM passkeys.
+- **`docapply-admin-api`**: Service account the server uses for Keycloak Admin API operations in the `tumidpldap` realm,
+  such as searching users and listing or removing their passkeys.
 - **System clients**: These include `account`, `account-console`, `admin-cli`, `broker`, `realm-management`,
   `security-admin-console`, and others. They serve infrastructure and internal Keycloak functions necessary for managing
   accounts, administration, and security.
+
+:::note
+Older deployments may still contain a `docapply-server-client`. The server used it to exchange an applicant's email and
+password for a Keycloak token. Applicant sign-in no longer goes through Keycloak, so this client is unused and can be
+deleted.
+:::
