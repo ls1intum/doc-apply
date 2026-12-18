@@ -235,7 +235,7 @@ export default class ApplicationCreationFormComponent {
         buttonGroupPrev: [
           {
             variant: 'outlined',
-            severity: 'info',
+            severity: 'primary',
             icon: 'arrow-left',
             onClick(): void {
               void (async () => {
