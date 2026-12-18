@@ -2380,7 +2380,7 @@ export class JobCreationFormComponent {
         buttonGroupPrev: [
           {
             variant: 'outlined',
-            severity: 'info',
+            severity: 'primary',
             icon: 'arrow-left',
             onClick: () => this.onBack(),
             disabled: false,
