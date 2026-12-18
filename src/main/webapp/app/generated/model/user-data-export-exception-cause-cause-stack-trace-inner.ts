@@ -9,7 +9,7 @@
  */
 
 
-export interface UserDataExportExceptionCauseStackTraceInner {
+export interface UserDataExportExceptionCauseCauseStackTraceInner {
     readonly classLoaderName?: string;
     readonly moduleName?: string;
     readonly moduleVersion?: string;

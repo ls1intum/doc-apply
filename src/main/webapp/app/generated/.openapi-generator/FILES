@@ -198,8 +198,9 @@ model/update-slot-location-dto.ts
 model/update-user-dto.ts
 model/update-user-name-dto.ts
 model/user-booking-info-dto.ts
-model/user-data-export-exception-cause-stack-trace-inner.ts
-model/user-data-export-exception-cause-suppressed-inner.ts
+model/user-data-export-exception-cause-cause-stack-trace-inner.ts
+model/user-data-export-exception-cause-cause-suppressed-inner.ts
+model/user-data-export-exception-cause-cause.ts
 model/user-data-export-exception-cause.ts
 model/user-data-export-exception.ts
 model/user-dto.ts
