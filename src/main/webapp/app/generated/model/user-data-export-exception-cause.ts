@@ -8,12 +8,14 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
-import type { UserDataExportExceptionCauseSuppressedInner } from './user-data-export-exception-cause-suppressed-inner';
-import type { UserDataExportExceptionCauseStackTraceInner } from './user-data-export-exception-cause-stack-trace-inner';
+import type { UserDataExportExceptionCauseCauseStackTraceInner } from './user-data-export-exception-cause-cause-stack-trace-inner';
+import type { UserDataExportExceptionCauseCause } from './user-data-export-exception-cause-cause';
+import type { UserDataExportExceptionCauseCauseSuppressedInner } from './user-data-export-exception-cause-cause-suppressed-inner';
 
 export interface UserDataExportExceptionCause {
-    readonly stackTrace?: Array<UserDataExportExceptionCauseStackTraceInner>;
+    readonly cause?: UserDataExportExceptionCauseCause;
+    readonly stackTrace?: Array<UserDataExportExceptionCauseCauseStackTraceInner>;
     readonly message?: string;
-    readonly suppressed?: Array<UserDataExportExceptionCauseSuppressedInner>;
+    readonly suppressed?: Array<UserDataExportExceptionCauseCauseSuppressedInner>;
     readonly localizedMessage?: string;
 }

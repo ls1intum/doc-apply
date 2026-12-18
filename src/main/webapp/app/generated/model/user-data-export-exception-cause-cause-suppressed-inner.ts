@@ -8,10 +8,10 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
-import type { UserDataExportExceptionCauseStackTraceInner } from './user-data-export-exception-cause-stack-trace-inner';
+import type { UserDataExportExceptionCauseCauseStackTraceInner } from './user-data-export-exception-cause-cause-stack-trace-inner';
 
-export interface UserDataExportExceptionCauseSuppressedInner {
-    readonly stackTrace?: Array<UserDataExportExceptionCauseStackTraceInner>;
+export interface UserDataExportExceptionCauseCauseSuppressedInner {
+    readonly stackTrace?: Array<UserDataExportExceptionCauseCauseStackTraceInner>;
     readonly message?: string;
     readonly localizedMessage?: string;
 }

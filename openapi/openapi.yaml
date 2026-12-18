@@ -4642,9 +4642,9 @@ components:
       type: object
       properties:
         date: {type: string, format: date}
-        endTime: {type: string}
+        endTime: {type: string, format: time-local}
         location: {type: string, maxLength: 255, minLength: 0}
-        startTime: {type: string}
+        startTime: {type: string, format: time-local}
         streamLink: {type: string, maxLength: 500, minLength: 0}
       required: [date, endTime, location, startTime]
     SortObject:
@@ -4759,6 +4759,44 @@ components:
         cause:
           type: object
           properties:
+            cause:
+              type: object
+              properties:
+                stackTrace:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      classLoaderName: {type: string}
+                      moduleName: {type: string}
+                      moduleVersion: {type: string}
+                      methodName: {type: string}
+                      fileName: {type: string}
+                      lineNumber: {type: integer, format: int32}
+                      className: {type: string}
+                      nativeMethod: {type: boolean}
+                message: {type: string}
+                suppressed:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      stackTrace:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            classLoaderName: {type: string}
+                            moduleName: {type: string}
+                            moduleVersion: {type: string}
+                            methodName: {type: string}
+                            fileName: {type: string}
+                            lineNumber: {type: integer, format: int32}
+                            className: {type: string}
+                            nativeMethod: {type: boolean}
+                      message: {type: string}
+                      localizedMessage: {type: string}
+                localizedMessage: {type: string}
             stackTrace:
               type: array
               items:
@@ -4814,6 +4852,44 @@ components:
           items:
             type: object
             properties:
+              cause:
+                type: object
+                properties:
+                  stackTrace:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        classLoaderName: {type: string}
+                        moduleName: {type: string}
+                        moduleVersion: {type: string}
+                        methodName: {type: string}
+                        fileName: {type: string}
+                        lineNumber: {type: integer, format: int32}
+                        className: {type: string}
+                        nativeMethod: {type: boolean}
+                  message: {type: string}
+                  suppressed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        stackTrace:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              classLoaderName: {type: string}
+                              moduleName: {type: string}
+                              moduleVersion: {type: string}
+                              methodName: {type: string}
+                              fileName: {type: string}
+                              lineNumber: {type: integer, format: int32}
+                              className: {type: string}
+                              nativeMethod: {type: boolean}
+                        message: {type: string}
+                        localizedMessage: {type: string}
+                  localizedMessage: {type: string}
               stackTrace:
                 type: array
                 items:
@@ -4828,6 +4904,26 @@ components:
                     className: {type: string}
                     nativeMethod: {type: boolean}
               message: {type: string}
+              suppressed:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    stackTrace:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          classLoaderName: {type: string}
+                          moduleName: {type: string}
+                          moduleVersion: {type: string}
+                          methodName: {type: string}
+                          fileName: {type: string}
+                          lineNumber: {type: integer, format: int32}
+                          className: {type: string}
+                          nativeMethod: {type: boolean}
+                    message: {type: string}
+                    localizedMessage: {type: string}
               localizedMessage: {type: string}
     UserForApplicationDetailDTO:
       type: object
