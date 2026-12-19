@@ -551,37 +551,6 @@
       ]
     },
     {
-      "clientId": "docapply-server-client",
-      "name": "DocApply Server Service",
-      "enabled": true,
-      "publicClient": false,
-      "protocol": "openid-connect",
-      "serviceAccountsEnabled": false,
-      "standardFlowEnabled": true,
-      "frontchannelLogout": true,
-      "directAccessGrantsEnabled": true,
-      "attributes": {
-        "access.token.lifespan": "300",
-        "refresh.token.lifespan": "1800"
-      },
-      "redirectUris": [],
-      "webOrigins": ["http://localhost:4200"],
-      "secret": "docapply-server-secret",
-      "protocolMappers": [
-        {
-          "name": "service-account-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.client.audience": "docapply-server-client",
-            "id.token.claim": "false",
-            "access.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
       "clientId": "docapply-admin-api",
       "name": "DocApply Admin API",
       "enabled": true,
@@ -625,7 +594,7 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "authorizationServicesEnabled": true,
+      "authorizationServicesEnabled": false,
       "publicClient": false,
       "frontchannelLogout": false,
       "protocol": "openid-connect",
@@ -636,14 +605,7 @@
       "fullScopeAllowed": false,
       "nodeReRegistrationTimeout": 0,
       "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email"],
-      "optionalClientScopes": ["address", "phone", "offline_access", "organization", "microprofile-jwt"],
-      "authorizationSettings": {
-        "policyEnforcementMode": "ENFORCING",
-        "allowRemoteResourceManagement": false,
-        "resources": [],
-        "policies": [],
-        "decisionStrategy": "UNANIMOUS"
-      }
+      "optionalClientScopes": ["address", "phone", "offline_access", "organization", "microprofile-jwt"]
     }
   ]
 }
