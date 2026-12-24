@@ -13,6 +13,7 @@ import de.tum.cit.aet.core.exception.InternalServerException;
 import de.tum.cit.aet.core.exception.NoProfilePictureException;
 import de.tum.cit.aet.core.exception.UploadException;
 import de.tum.cit.aet.core.repository.ImageRepository;
+import de.tum.cit.aet.core.util.ImageOrientationUtil;
 import de.tum.cit.aet.core.util.StringUtil;
 import de.tum.cit.aet.job.repository.JobRepository;
 import de.tum.cit.aet.usermanagement.domain.Department;
@@ -21,25 +22,31 @@ import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.SchoolRepository;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -49,6 +56,8 @@ public class ImageService {
 
     private static final Set<String> ALLOWED_FORMATS = Set.of("jpeg", "png");
     private static final List<String> ALLOWED_MIME_TYPES = List.of("image/jpeg", "image/png", "image/jpg");
+
+    private static final float JPEG_QUALITY = 0.9f;
 
     private final ImageRepository imageRepository;
     private final JobRepository jobRepository;
@@ -119,10 +128,10 @@ public class ImageService {
             .findById(departmentId)
             .orElseThrow(() -> EntityNotFoundException.forId("Department", departmentId));
 
-        String relativePath = storeImageFile(file, ImageType.DEFAULT_JOB_BANNER);
+        StoredImage storedImage = storeImageFile(file, ImageType.DEFAULT_JOB_BANNER);
 
         DepartmentImage image = new DepartmentImage();
-        setBaseImageProperties(image, file, relativePath, uploader);
+        setBaseImageProperties(image, storedImage, uploader);
         image.setDepartment(department);
 
         return imageRepository.save(image);
@@ -175,10 +184,10 @@ public class ImageService {
             throw new IllegalStateException("Research group is required to upload job banners");
         }
 
-        String relativePath = storeImageFile(file, ImageType.JOB_BANNER);
+        StoredImage storedImage = storeImageFile(file, ImageType.JOB_BANNER);
 
         ResearchGroupImage image = new ResearchGroupImage();
-        setBaseImageProperties(image, file, relativePath, uploader);
+        setBaseImageProperties(image, storedImage, uploader);
         image.setResearchGroup(researchGroup);
 
         return imageRepository.save(image);
@@ -200,10 +209,10 @@ public class ImageService {
     public ProfileImage uploadProfilePicture(MultipartFile file) {
         User uploader = currentUserService.getUser();
         deleteProfilePictureForUser(uploader);
-        String relativePath = storeImageFile(file, ImageType.PROFILE_PICTURE);
+        StoredImage storedImage = storeImageFile(file, ImageType.PROFILE_PICTURE);
 
         ProfileImage image = new ProfileImage();
-        setBaseImageProperties(image, file, relativePath, uploader);
+        setBaseImageProperties(image, storedImage, uploader);
         uploader.setAvatar(image.getUrl());
 
         return imageRepository.save(image);
@@ -267,15 +276,14 @@ public class ImageService {
      * Sets common properties for all image types.
      * Extracted to avoid code duplication across upload methods.
      *
-     * @param image        the image entity to populate
-     * @param file         the multipart file being uploaded
-     * @param relativePath the relative storage path
-     * @param uploader     the user uploading the image
+     * @param image       the image entity to populate
+     * @param storedImage the file as it was stored
+     * @param uploader    the user uploading the image
      */
-    private void setBaseImageProperties(Image image, MultipartFile file, String relativePath, User uploader) {
-        image.setUrl("/images/" + relativePath);
-        image.setMimeType(file.getContentType());
-        image.setSizeBytes(file.getSize());
+    private void setBaseImageProperties(Image image, StoredImage storedImage, User uploader) {
+        image.setUrl("/images/" + storedImage.relativePath());
+        image.setMimeType(storedImage.mimeType());
+        image.setSizeBytes(storedImage.sizeBytes());
         image.setUploadedBy(uploader);
     }
 
@@ -303,34 +311,32 @@ public class ImageService {
 
     /**
      * Core file storage logic shared by all upload methods.
-     * Validates the file, stores it to disk, and returns the relative path.
+     * Validates the file and writes its decoded pixels to disk, so metadata such as the place where a photo was taken
+     * and any other content of the uploaded file are not kept.
      *
      * @param file      the multipart file to be stored
      * @param imageType the type of image (determines subdirectory)
-     * @return the relative path to the stored file
+     * @return where and how the image was stored
      * @throws UploadException if the file is invalid or cannot be stored
      */
-    private String storeImageFile(MultipartFile file, ImageType imageType) {
+    private StoredImage storeImageFile(MultipartFile file, ImageType imageType) {
         // 1) Validate the file and decode it to make sure it is a real image
         validateImage(file);
 
         try {
-            validateImageContent(file);
+            DecodedImage decodedImage = decodeImage(file);
 
             // 2) Build a unique path inside the subdirectory of the image type
-            String extension = getExtension(file);
-            String filename = UUID.randomUUID() + extension;
+            String filename = UUID.randomUUID() + (decodedImage.isPng() ? ".png" : ".jpg");
             String subdirectory = getSubdirectory(imageType);
             String relativePath = subdirectory + "/" + filename;
 
             Path fullPath = imageRoot.resolve(relativePath);
 
-            // 3) Save the original image
-            try (InputStream inputStream = file.getInputStream()) {
-                Files.copy(inputStream, fullPath, StandardCopyOption.REPLACE_EXISTING);
-            }
+            // 3) Write the pixels as a new file
+            writeImage(decodedImage, fullPath);
 
-            return relativePath;
+            return new StoredImage(relativePath, decodedImage.isPng() ? "image/png" : "image/jpeg", Files.size(fullPath));
         } catch (IOException e) {
             throw new UploadException("Failed to store image", e);
         }
@@ -468,7 +474,7 @@ public class ImageService {
      * Deletes an image with ownership and permission checks.
      * Regular users can only delete images they uploaded themselves (excluding
      * default school images).
-     * For job banners (JOB_BANNER), users can delete any banner belonging to their
+     * For job banners (JOB_BANNER), professors can delete any banner belonging to their
      * research group.
      * Admins can delete any image, including default school images.
      *
@@ -489,6 +495,9 @@ public class ImageService {
 
         validateDeletePermission(image, currentUser, isAdmin);
 
+        if (image instanceof ProfileImage && image.getUploadedBy() != null) {
+            image.getUploadedBy().setAvatar(null);
+        }
         deleteImageFile(image);
         imageRepository.delete(image);
     }
@@ -532,7 +541,7 @@ public class ImageService {
         }
 
         UUID imageGroupId = image.getResearchGroup().getResearchGroupId();
-        if (!currentUserService.getCurrentUser().isMemberOf(imageGroupId)) {
+        if (!currentUserService.getCurrentUser().isProfessorOf(imageGroupId)) {
             throw new AccessDeniedException("You can only delete job banners from your research group");
         }
     }
@@ -545,7 +554,7 @@ public class ImageService {
      * @throws AccessDeniedException if the user is not the uploader
      */
     private void validateOwnershipDeletePermission(Image image, User currentUser) {
-        if (image.getUploadedBy() != null && !image.getUploadedBy().getUserId().equals(currentUser.getUserId())) {
+        if (image.getUploadedBy() == null || !image.getUploadedBy().getUserId().equals(currentUser.getUserId())) {
             throw new AccessDeniedException("You can only delete images you uploaded");
         }
     }
@@ -564,7 +573,28 @@ public class ImageService {
         }
     }
 
+    /**
+     * Deletes the file of an image once the surrounding transaction has committed, so a failed one does not leave a row
+     * without its file. Without a transaction the file is deleted right away.
+     *
+     * @param image the image whose file is deleted
+     */
     private void deleteImageFile(Image image) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            removeFile(image);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+            new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    removeFile(image);
+                }
+            }
+        );
+    }
+
+    private void removeFile(Image image) {
         try {
             String relativePath = image.getUrl().replace("/images/", "");
             Path imagePath = imageRoot.resolve(relativePath).normalize();
@@ -600,10 +630,11 @@ public class ImageService {
      * checked first, because decoding allocates memory for every pixel the header declares.
      *
      * @param file the uploaded file
+     * @return the upright image and its format
      * @throws IOException     if the file cannot be read or decoded
      * @throws UploadException if the file is no supported image or too large
      */
-    private void validateImageContent(MultipartFile file) throws IOException {
+    private DecodedImage decodeImage(MultipartFile file) throws IOException {
         try (InputStream inputStream = file.getInputStream(); ImageInputStream imageStream = ImageIO.createImageInputStream(inputStream)) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(imageStream);
             if (!readers.hasNext()) {
@@ -611,12 +642,17 @@ public class ImageService {
             }
             ImageReader reader = readers.next();
             try {
-                if (!ALLOWED_FORMATS.contains(reader.getFormatName().toLowerCase(Locale.ROOT))) {
+                String format = reader.getFormatName().toLowerCase(Locale.ROOT);
+                if (!ALLOWED_FORMATS.contains(format)) {
                     throw new UploadException("Invalid image file");
                 }
                 reader.setInput(imageStream, true, true);
                 validateImageDimensions(reader.getWidth(0), reader.getHeight(0));
-                reader.read(0);
+                BufferedImage image = ImageOrientationUtil.turnUpright(
+                    reader.read(0),
+                    ImageOrientationUtil.readOrientation(file.getBytes())
+                );
+                return new DecodedImage(image, "png".equals(format));
             } finally {
                 reader.dispose();
             }
@@ -631,10 +667,24 @@ public class ImageService {
         }
     }
 
-    private String getExtension(MultipartFile file) {
-        String mimeType = file.getContentType();
-        return mimeType != null && mimeType.equalsIgnoreCase("image/png") ? ".png" : ".jpg";
+    private void writeImage(DecodedImage decodedImage, Path target) throws IOException {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName(decodedImage.isPng() ? "png" : "jpeg").next();
+        try (ImageOutputStream output = ImageIO.createImageOutputStream(target.toFile())) {
+            ImageWriteParam parameters = writer.getDefaultWriteParam();
+            if (!decodedImage.isPng()) {
+                parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                parameters.setCompressionQuality(JPEG_QUALITY);
+            }
+            writer.setOutput(output);
+            writer.write(null, new IIOImage(decodedImage.image(), null, null), parameters);
+        } finally {
+            writer.dispose();
+        }
     }
+
+    private record DecodedImage(BufferedImage image, boolean isPng) {}
+
+    private record StoredImage(String relativePath, String mimeType, long sizeBytes) {}
 
     private String getSubdirectory(ImageType imageType) {
         return switch (imageType) {

@@ -38,6 +38,7 @@ import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.*;
 import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -189,6 +190,44 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
             api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
                 .getAndRead("/api/evaluation/applications", Map.of("offset", "0", "limit", "100000"), Void.class, 400);
+        }
+
+        @Test
+        void shouldReturnNotFoundWhenWindowIsRequestedForApplicationOfOtherGroup() {
+            api
+                .with(JwtPostProcessors.jwtUser(professorUnauthorized.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(
+                    "/api/evaluation/application-details/window",
+                    Map.of("applicationId", inReviewApp.getApplicationId().toString(), "windowSize", "3"),
+                    Void.class,
+                    404
+                );
+        }
+
+        @Test
+        void shouldCentreWindowOnRequestedApplicationWhenListIsFilteredByJob() {
+            Job otherJob = JobTestData.saved(jobRepository, professor, researchGroup, "Other Role", JobState.PUBLISHED, LocalDate.now());
+            for (LocalDateTime appliedAt : List.of(LocalDateTime.now().minusYears(1), LocalDateTime.now().plusYears(1))) {
+                Applicant otherApplicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
+                Application other = ApplicationTestData.savedSent(applicationRepository, otherJob, otherApplicant);
+                other.setAppliedAt(appliedAt);
+                applicationRepository.save(other);
+            }
+
+            ApplicationEvaluationDetailListDTO win = api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(
+                    "/api/evaluation/application-details/window",
+                    Map.of("applicationId", inReviewApp.getApplicationId().toString(), "windowSize", "1", "job", "Published Role"),
+                    ApplicationEvaluationDetailListDTO.class,
+                    200
+                );
+
+            assertThat(win.applications())
+                .singleElement()
+                .satisfies(application ->
+                    assertThat(application.applicationDetailDTO().applicationId()).isEqualTo(inReviewApp.getApplicationId())
+                );
         }
 
         @Test

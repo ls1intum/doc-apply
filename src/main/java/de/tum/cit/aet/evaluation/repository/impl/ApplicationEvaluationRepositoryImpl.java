@@ -3,6 +3,7 @@ package de.tum.cit.aet.evaluation.repository.impl;
 import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.domain.Application_;
+import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.util.CriteriaUtils;
 import de.tum.cit.aet.core.util.SqlQueryUtil;
 import de.tum.cit.aet.evaluation.repository.custom.ApplicationEvaluationRepositoryCustom;
@@ -32,7 +33,8 @@ public class ApplicationEvaluationRepositoryImpl implements ApplicationEvaluatio
      */
     private static final Map<String, String> FILTER_COLUMNS = Map.ofEntries(
         Map.entry("state", "a.application_state"),
-        Map.entry("job.jobId", "CAST(j.job_id AS text)")
+        Map.entry("job.jobId", "CAST(j.job_id AS text)"),
+        Map.entry("job.title", "j.title")
     );
 
     /**
@@ -267,8 +269,8 @@ public class ApplicationEvaluationRepositoryImpl implements ApplicationEvaluatio
         SqlQueryUtil.bindParameters(q, params);
         try {
             return ((Number) q.getSingleResult()).longValue() - 1;
-        } catch (Exception e) {
-            throw new EntityNotFoundException("Application not found");
+        } catch (NoResultException e) {
+            throw EntityNotFoundException.forId("Application", applicationId);
         }
     }
 

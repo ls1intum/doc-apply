@@ -10,6 +10,8 @@ import de.tum.cit.aet.core.domain.ProfileImage;
 import de.tum.cit.aet.core.domain.ResearchGroupImage;
 import de.tum.cit.aet.core.dto.ImageDTO;
 import de.tum.cit.aet.core.repository.ImageRepository;
+import de.tum.cit.aet.core.service.ImageService;
+import de.tum.cit.aet.usermanagement.constants.UserRole;
 import de.tum.cit.aet.usermanagement.domain.Department;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.School;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.SchoolRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.repository.UserResearchGroupRoleRepository;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
@@ -28,7 +31,10 @@ import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.SchoolTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -82,6 +88,13 @@ public class ImageResourceTest extends AbstractResourceTest {
     User professorUser;
     User secondProfessorUser;
     User adminUser;
+
+    @Autowired
+    UserResearchGroupRoleRepository userResearchGroupRoleRepository;
+
+    @Autowired
+    ImageService imageService;
+
     Image testImage;
     Image secondTestImage;
 
@@ -316,6 +329,50 @@ public class ImageResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldStoreUprightImageWithoutMetadataWhenPhotoCarriesExif() throws Exception {
+            ByteArrayOutputStream photo = new ByteArrayOutputStream();
+            ImageIO.write(new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB), "jpg", photo);
+            MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "photo.jpg",
+                "image/jpeg",
+                withExif(photo.toByteArray(), 6, "48.2625 N")
+            );
+
+            ImageDTO result = api
+                .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
+                .multipartPostAndRead(API_BASE_PATH + "/upload/job-banner", List.of(file), new TypeReference<ImageDTO>() {}, 201);
+
+            byte[] stored = imageService.getImageBytes(result.imageId());
+            assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain("Exif", "48.2625 N");
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(stored));
+            assertThat(image.getWidth()).isEqualTo(20);
+            assertThat(image.getHeight()).isEqualTo(40);
+        }
+
+        /**
+         * Adds an EXIF segment with one orientation entry and a trailing text to a JPEG file.
+         *
+         * @param jpeg        the file without EXIF data
+         * @param orientation the EXIF orientation
+         * @param text        the text to append to the segment
+         * @return the file with the segment right after its start marker
+         */
+        private byte[] withExif(byte[] jpeg, int orientation, String text) {
+            byte[] appended = text.getBytes(StandardCharsets.US_ASCII);
+            ByteBuffer segment = ByteBuffer.allocate(36 + appended.length);
+            segment.putShort((short) 0xFFE1).putShort((short) (34 + appended.length));
+            segment.put("Exif\0\0MM".getBytes(StandardCharsets.US_ASCII)).putShort((short) 42).putInt(8);
+            segment.putShort((short) 1).putShort((short) 0x0112).putShort((short) 3).putInt(1);
+            segment.putShort((short) orientation).putShort((short) 0).putInt(0).put(appended);
+            return ByteBuffer.allocate(jpeg.length + segment.capacity())
+                .put(jpeg, 0, 2)
+                .put(segment.flip())
+                .put(jpeg, 2, jpeg.length - 2)
+                .array();
+        }
+
+        @Test
         void uploadJobBannerRejectsImageWithExcessiveDimensions() throws Exception {
             BufferedImage largeImage = new BufferedImage(5000, 5000, BufferedImage.TYPE_INT_RGB);
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -477,6 +534,34 @@ public class ImageResourceTest extends AbstractResourceTest {
                 .deleteAndRead(API_BASE_PATH + "/" + jobBannerFromOther.getImageId(), null, Void.class, 204);
 
             assertThat(imageRepository.findById(jobBannerFromOther.getImageId())).isEmpty();
+        }
+
+        @Test
+        void shouldKeepJobBannerWhenProfessorIsOnlyEmployeeOfItsGroup() {
+            UserResearchGroupRole membership = new UserResearchGroupRole();
+            membership.setUser(professorUser);
+            membership.setResearchGroup(secondResearchGroup);
+            membership.setRole(UserRole.EMPLOYEE);
+            userResearchGroupRoleRepository.save(membership);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
+                .deleteAndRead(API_BASE_PATH + "/" + secondTestImage.getImageId(), null, Void.class, 403);
+
+            assertThat(imageRepository.findById(secondTestImage.getImageId())).isPresent();
+        }
+
+        @Test
+        void shouldClearAvatarWhenProfilePictureIsDeleted() {
+            Image profilePicture = imageRepository.save(ImageTestData.newProfilePicture(professorUser));
+            professorUser.setAvatar(profilePicture.getUrl());
+            userRepository.save(professorUser);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
+                .deleteAndRead(API_BASE_PATH + "/" + profilePicture.getImageId(), null, Void.class, 204);
+
+            assertThat(userRepository.findById(professorUser.getUserId()).orElseThrow().getAvatar()).isNull();
         }
 
         @Test
