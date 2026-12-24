@@ -436,6 +436,20 @@ class PDFExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldRejectExportWhenLabelsAreTooLong() {
+            api
+                .withoutPostProcessors()
+                .postAndRead(
+                    BASE_URL + "/job/" + job.getJobId() + "/pdf",
+                    Map.of("overview", "a".repeat(1001)),
+                    Void.class,
+                    400,
+                    MediaType.APPLICATION_JSON,
+                    MediaType.APPLICATION_PDF
+                );
+        }
+
+        @Test
         void shouldHandleJobWithNullFields() {
             ResearchGroup groupWithNoContact = ResearchGroupTestData.newRgOptional();
             groupWithNoContact = researchGroupRepository.save(groupWithNoContact);

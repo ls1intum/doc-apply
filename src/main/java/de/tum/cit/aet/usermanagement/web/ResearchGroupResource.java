@@ -191,7 +191,7 @@ public class ResearchGroupResource {
     @Authenticated
     @PostMapping("/professor-request")
     public ResponseEntity<ResearchGroupDTO> createProfessorResearchGroupRequest(@Valid @RequestBody ResearchGroupRequestDTO request) {
-        log.info("POST /api/research-groups/professor-request name={} uniId={}", request.researchGroupName(), request.universityId());
+        log.info("POST /api/research-groups/professor-request");
         ResearchGroup created = researchGroupService.createProfessorResearchGroupRequest(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ResearchGroupDTO.getFromEntity(created));
     }
@@ -206,7 +206,7 @@ public class ResearchGroupResource {
     @Admin
     @PostMapping("/admin-create")
     public ResponseEntity<ResearchGroupDTO> createResearchGroupAsAdmin(@Valid @RequestBody ResearchGroupRequestDTO request) {
-        log.info("POST /api/research-groups/admin-create name={}", request.researchGroupName());
+        log.info("POST /api/research-groups/admin-create");
         ResearchGroup created = researchGroupService.createResearchGroupAsAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ResearchGroupDTO.getFromEntity(created));
     }
@@ -221,7 +221,7 @@ public class ResearchGroupResource {
     @Authenticated
     @PostMapping("/employee-request")
     public ResponseEntity<Void> createEmployeeResearchGroupRequest(@Valid @RequestBody EmployeeResearchGroupRequestDTO request) {
-        log.info("POST /api/research-groups/employee-request professorName={}", request.professorName());
+        log.info("POST /api/research-groups/employee-request");
         researchGroupService.createEmployeeResearchGroupRequest(request);
         return ResponseEntity.noContent().build();
     }

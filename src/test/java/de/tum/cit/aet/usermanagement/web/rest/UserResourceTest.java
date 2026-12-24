@@ -45,10 +45,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
@@ -219,6 +221,10 @@ public class UserResourceTest extends AbstractResourceTest {
         }
     }
 
+    static Stream<String> namesTheDatabaseCannotStore() {
+        return Stream.of("a".repeat(256), "Ada\u0000");
+    }
+
     @Nested
     class UpdateUserName {
 
@@ -231,6 +237,14 @@ public class UserResourceTest extends AbstractResourceTest {
                 .putAndRead(API_BASE_PATH + "/name", dto, Void.class, 204);
 
             verify(userService).updateNames(currentUser.getUserId().toString(), "NewFirst", "NewLast");
+        }
+
+        @ParameterizedTest
+        @MethodSource("de.tum.cit.aet.usermanagement.web.rest.UserResourceTest#namesTheDatabaseCannotStore")
+        void shouldRejectNameWhenDatabaseCannotStoreIt(String firstName) {
+            api
+                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
+                .putAndRead(API_BASE_PATH + "/name", new UpdateUserNameDTO(firstName, "Last"), Void.class, 400);
         }
     }
 

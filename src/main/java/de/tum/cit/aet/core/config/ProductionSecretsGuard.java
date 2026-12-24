@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
  * OTP HMAC secret (which also signs the OAuth2 authorization-request cookie, so a shared default would let an
  * attacker forge it), a {@code localhost} WebAuthn relying-party id (which silently breaks passkeys), and the
  * built-in Keycloak admin client secret (which would leave the staff-lookup admin API on a well-known default).
+ * In production, emails must also be sent and never be written to the log, because they hold sign-in codes.
  * The checks run in the production profile; the HMAC secret is also checked wherever social login is active.
  */
 @Component
@@ -32,7 +33,9 @@ public class ProductionSecretsGuard {
         Environment environment,
         @Value("${security.otp.hmac-secret:}") String otpHmacSecret,
         @Value("${app.webauthn.rp-id:localhost}") String webAuthnRpId,
-        @Value("${keycloak.admin.tum.client-secret:}") String keycloakAdminClientSecret
+        @Value("${keycloak.admin.tum.client-secret:}") String keycloakAdminClientSecret,
+        @Value("${aet.email.enabled:false}") boolean emailEnabled,
+        @Value("${aet.email.log-body:false}") boolean emailBodyLogged
     ) {
         boolean production = environment.acceptsProfiles(Profiles.of("prod"));
         boolean socialLogin = environment.acceptsProfiles(Profiles.of("social-login"));
@@ -45,6 +48,9 @@ public class ProductionSecretsGuard {
         }
         if (production && (keycloakAdminClientSecret.isBlank() || DEFAULT_KEYCLOAK_ADMIN_CLIENT_SECRET.equals(keycloakAdminClientSecret))) {
             problems.add("KEYCLOAK_ADMIN_TUM_CLIENT_SECRET must be set to a unique value (not the built-in default)");
+        }
+        if (production && (!emailEnabled || emailBodyLogged)) {
+            problems.add("aet.email.enabled must be true and aet.email.log-body false");
         }
         if (!problems.isEmpty()) {
             throw new IllegalStateException("Invalid production security configuration: " + String.join("; ", problems));

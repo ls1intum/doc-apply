@@ -1,5 +1,6 @@
 package de.tum.cit.aet.core.web.rest.errors;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,7 +44,7 @@ class GlobalExceptionHandlerTest {
         @CsvSource(
             {
                 "/test/not-found,        404, ENTITY_NOT_FOUND,         User with Ids '[42]' does not exist",
-                "/test/bad-request,      500, INTERNAL_ERROR,           Something went wrong",
+                "/test/bad-request,      500, INTERNAL_ERROR,           An unexpected error occurred. Reference: ",
                 "/test/invalid-param,    400, INVALID_PARAMETER,        Invalid parameter provided",
                 "/test/already-exists,   409, RESOURCE_ALREADY_EXISTS,  Resource already exists",
                 "/test/unauthorized,     401, UNAUTHORIZED,             Unauthorized access",
@@ -61,7 +62,8 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().is(expectedStatus))
                 .andExpect(jsonPath("$.errorCode").value(expectedErrorCode))
                 .andExpect(jsonPath("$.status").value(expectedStatus))
-                .andExpect(jsonPath("$.message").value(expectedMessage));
+                .andExpect(jsonPath("$.message").value(startsWith(expectedMessage)))
+                .andExpect(jsonPath("$.path").value(path));
         }
     }
 

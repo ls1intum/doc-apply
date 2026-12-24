@@ -3,6 +3,7 @@ package de.tum.cit.aet.usermanagement.dto;
 import de.tum.cit.aet.usermanagement.constants.UserRole;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.User;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -11,17 +12,17 @@ import java.util.UUID;
  */
 public record UserDTO(
     UUID userId,
-    String email,
-    String avatar,
-    String firstName,
-    String lastName,
-    String gender,
-    String nationality,
+    @Size(max = 320) String email,
+    @Size(max = 512) String avatar,
+    @Size(max = 255) String firstName,
+    @Size(max = 255) String lastName,
+    @Size(max = 255) String gender,
+    @Size(max = 255) String nationality,
     LocalDate birthday,
-    String phoneNumber,
-    String website,
-    String linkedinUrl,
-    String selectedLanguage,
+    @Size(max = 255) String phoneNumber,
+    @Size(max = 255) String website,
+    @Size(max = 255) String linkedinUrl,
+    @Size(max = 10) String selectedLanguage,
     ResearchGroupShortDTO researchGroupShortDTO
 ) {
     /**

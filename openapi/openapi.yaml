@@ -3377,23 +3377,23 @@ components:
     ApplicantDTO:
       type: object
       properties:
-        bachelorDegreeName: {type: string}
+        bachelorDegreeName: {type: string, maxLength: 255, minLength: 0}
         bachelorGrade: {type: string, pattern: '[\p{L}\p{N} .,%+*/-]{0,10}'}
         bachelorGradeLowerLimit: {type: string, pattern: '[\p{L}\p{N} .,%+*/-]{0,10}'}
         bachelorGradeUpperLimit: {type: string, pattern: '[\p{L}\p{N} .,%+*/-]{0,10}'}
-        bachelorUniversity: {type: string}
-        city: {type: string}
-        country: {type: string}
-        degreeStatusExplanation: {type: string}
-        masterDegreeName: {type: string}
+        bachelorUniversity: {type: string, maxLength: 255, minLength: 0}
+        city: {type: string, maxLength: 255, minLength: 0}
+        country: {type: string, maxLength: 255, minLength: 0}
+        degreeStatusExplanation: {type: string, maxLength: 1000, minLength: 0}
+        masterDegreeName: {type: string, maxLength: 255, minLength: 0}
         masterGrade: {type: string, pattern: '[\p{L}\p{N} .,%+*/-]{0,10}'}
         masterGradeLowerLimit: {type: string, pattern: '[\p{L}\p{N} .,%+*/-]{0,10}'}
         masterGradeUpperLimit: {type: string, pattern: '[\p{L}\p{N} .,%+*/-]{0,10}'}
-        masterUniversity: {type: string}
+        masterUniversity: {type: string, maxLength: 255, minLength: 0}
         noBachelorDegree: {type: boolean}
         noMasterDegree: {type: boolean}
-        postalCode: {type: string}
-        street: {type: string}
+        postalCode: {type: string, maxLength: 10, minLength: 0}
+        street: {type: string, maxLength: 255, minLength: 0}
         user: {$ref: '#/components/schemas/UserDTO'}
       required: [user]
     ApplicantForApplicationDetailDTO:
@@ -3540,6 +3540,7 @@ components:
         labels:
           type: object
           additionalProperties: {type: string}
+      required: [application, labels]
     AssignSlotRequestDTO:
       type: object
       properties:
@@ -3649,20 +3650,20 @@ components:
       type: object
       properties:
         birthday: {type: string, format: date}
-        email: {type: string, format: email, minLength: 1}
-        firstName: {type: string, minLength: 1}
-        gender: {type: string}
-        lastName: {type: string, minLength: 1}
-        linkedinUrl: {type: string}
-        nationality: {type: string}
-        password: {type: string, maxLength: 2147483647, minLength: 8}
-        phoneNumber: {type: string}
+        email: {type: string, format: email, maxLength: 320, minLength: 0}
+        firstName: {type: string, maxLength: 255, minLength: 0}
+        gender: {type: string, maxLength: 255, minLength: 0}
+        lastName: {type: string, maxLength: 255, minLength: 0}
+        linkedinUrl: {type: string, maxLength: 255, minLength: 0}
+        nationality: {type: string, maxLength: 255, minLength: 0}
+        password: {type: string, maxLength: 128, minLength: 8}
+        phoneNumber: {type: string, maxLength: 255, minLength: 0}
         primaryRole:
           type: string
           enum: [APPLICANT, PROFESSOR, ADMIN, EMPLOYEE]
         researchGroupId: {type: string, format: uuid}
-        selectedLanguage: {type: string}
-        website: {type: string}
+        selectedLanguage: {type: string, maxLength: 10, minLength: 0}
+        website: {type: string, maxLength: 255, minLength: 0}
       required: [email, firstName, lastName, password]
     CreatedJobDTO:
       type: object
@@ -4178,6 +4179,7 @@ components:
         labels:
           type: object
           additionalProperties: {type: string}
+      required: [job, labels]
     KeycloakConfig:
       type: object
       properties:
@@ -4197,8 +4199,8 @@ components:
     LoginRequestDTO:
       type: object
       properties:
-        email: {type: string, format: email, minLength: 1}
-        password: {type: string, minLength: 1}
+        email: {type: string, format: email, maxLength: 320, minLength: 0}
+        password: {type: string, maxLength: 1000, minLength: 0}
       required: [email, password]
     MapComplianceIssuesRequestDTO:
       type: object
@@ -4220,8 +4222,8 @@ components:
     OtpCompleteDTO:
       type: object
       properties:
-        code: {type: string, minLength: 1}
-        email: {type: string, format: email, minLength: 1}
+        code: {type: string, maxLength: 32, minLength: 0}
+        email: {type: string, format: email, maxLength: 320, minLength: 0}
         profile: {$ref: '#/components/schemas/UserProfileDTO'}
         purpose:
           type: string
@@ -4686,10 +4688,10 @@ components:
         applicant: {$ref: '#/components/schemas/ApplicantDTO'}
         applicationId: {type: string, format: uuid}
         desiredDate: {type: string, format: date}
-        motivation: {type: string}
-        projects: {type: string}
+        motivation: {type: string, maxLength: 50000, minLength: 0}
+        projects: {type: string, maxLength: 50000, minLength: 0}
         referenceLettersConfidential: {type: boolean}
-        specialSkills: {type: string}
+        specialSkills: {type: string, maxLength: 50000, minLength: 0}
         submit: {type: boolean}
       required: [applicant, applicationId, submit]
     UpdateAssessmentDTO:
@@ -4701,7 +4703,7 @@ components:
     UpdateAvatarDTO:
       type: object
       properties:
-        avatarUrl: {type: string}
+        avatarUrl: {type: string, maxLength: 512, minLength: 0}
     UpdatePasswordDTO:
       type: object
       properties:
@@ -4716,25 +4718,25 @@ components:
       type: object
       properties:
         aiFeaturesEnabled: {type: boolean}
-        avatar: {type: string}
+        avatar: {type: string, maxLength: 512, minLength: 0}
         birthday: {type: string, format: date}
-        firstName: {type: string}
-        gender: {type: string}
-        lastName: {type: string}
-        linkedinUrl: {type: string}
-        nationality: {type: string}
-        phoneNumber: {type: string}
+        firstName: {type: string, maxLength: 255, minLength: 0}
+        gender: {type: string, maxLength: 255, minLength: 0}
+        lastName: {type: string, maxLength: 255, minLength: 0}
+        linkedinUrl: {type: string, maxLength: 255, minLength: 0}
+        nationality: {type: string, maxLength: 255, minLength: 0}
+        phoneNumber: {type: string, maxLength: 255, minLength: 0}
         primaryRole:
           type: string
           enum: [APPLICANT, PROFESSOR, ADMIN, EMPLOYEE]
         researchGroupId: {type: string, format: uuid}
-        selectedLanguage: {type: string}
-        website: {type: string}
+        selectedLanguage: {type: string, maxLength: 10, minLength: 0}
+        website: {type: string, maxLength: 255, minLength: 0}
     UpdateUserNameDTO:
       type: object
       properties:
-        firstName: {type: string}
-        lastName: {type: string}
+        firstName: {type: string, maxLength: 255, minLength: 0}
+        lastName: {type: string, maxLength: 255, minLength: 0}
       required: [firstName, lastName]
     UserBookingInfoDTO:
       type: object
@@ -4744,19 +4746,19 @@ components:
     UserDTO:
       type: object
       properties:
-        avatar: {type: string}
+        avatar: {type: string, maxLength: 512, minLength: 0}
         birthday: {type: string, format: date}
-        email: {type: string}
-        firstName: {type: string}
-        gender: {type: string}
-        lastName: {type: string}
-        linkedinUrl: {type: string}
-        nationality: {type: string}
-        phoneNumber: {type: string}
+        email: {type: string, maxLength: 320, minLength: 0}
+        firstName: {type: string, maxLength: 255, minLength: 0}
+        gender: {type: string, maxLength: 255, minLength: 0}
+        lastName: {type: string, maxLength: 255, minLength: 0}
+        linkedinUrl: {type: string, maxLength: 255, minLength: 0}
+        nationality: {type: string, maxLength: 255, minLength: 0}
+        phoneNumber: {type: string, maxLength: 255, minLength: 0}
         researchGroupShortDTO: {$ref: '#/components/schemas/ResearchGroupShortDTO'}
-        selectedLanguage: {type: string}
+        selectedLanguage: {type: string, maxLength: 10, minLength: 0}
         userId: {type: string, format: uuid}
-        website: {type: string}
+        website: {type: string, maxLength: 255, minLength: 0}
     UserDataExportException:
       type: object
       properties:
@@ -4946,8 +4948,8 @@ components:
     UserProfileDTO:
       type: object
       properties:
-        firstName: {type: string}
-        lastName: {type: string}
+        firstName: {type: string, maxLength: 255, minLength: 0}
+        lastName: {type: string, maxLength: 255, minLength: 0}
     UserShortDTO:
       type: object
       properties:

@@ -9,9 +9,11 @@ import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * Global exception handler for all unhandled runtime and validation exceptions
@@ -89,105 +92,111 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({ Exception.class })
     public ResponseEntity<Object> handleRuntime(Exception ex, HttpServletRequest request) {
+        String path = routeOf(request);
         if (ex instanceof HandlerMethodValidationException hmve) {
-            log.warn("Handled handler-method validation: {} - Path: {}", hmve.getMessage(), request.getRequestURI());
-            return buildErrorResponse(
-                HttpStatus.BAD_REQUEST,
-                ErrorCode.VALIDATION_ERROR,
-                ex,
-                request.getRequestURI(),
-                extractFieldErrors(hmve)
-            );
+            log.warn("Handled handler-method validation: {} - Path: {}", hmve.getMessage(), path);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, ex, path, extractFieldErrors(hmve));
         }
         if (ex instanceof MethodArgumentNotValidException manve) {
-            log.warn("Handled validation exception: {} - Path: {}", ex.getClass().getSimpleName(), request.getRequestURI(), ex);
-            return buildErrorResponse(
-                HttpStatus.BAD_REQUEST,
-                ErrorCode.VALIDATION_ERROR,
-                ex,
-                request.getRequestURI(),
-                extractFieldErrors(manve)
-            );
+            log.warn("Handled validation exception: {} - Path: {}", ex.getClass().getSimpleName(), path, ex);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, ex, path, extractFieldErrors(manve));
         }
         if (ex instanceof ConstraintViolationException cve) {
-            log.warn("Handled constraint validation exception: {} - Path: {}", ex.getClass().getSimpleName(), request.getRequestURI(), ex);
-            return buildErrorResponse(
-                HttpStatus.BAD_REQUEST,
-                ErrorCode.VALIDATION_ERROR,
-                ex,
-                request.getRequestURI(),
-                extractFieldErrors(cve)
-            );
+            log.warn("Handled constraint validation exception: {} - Path: {}", ex.getClass().getSimpleName(), path, ex);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, ex, path, extractFieldErrors(cve));
         }
         if (ex instanceof MissingServletRequestParameterException msrpe) {
-            log.warn("Handled missing servlet request parameter: {} - Path: {}", msrpe.getParameterName(), request.getRequestURI(), ex);
+            log.warn("Handled missing servlet request parameter: {} - Path: {}", msrpe.getParameterName(), path, ex);
 
-            return buildErrorResponse(
-                HttpStatus.BAD_REQUEST,
-                ErrorCode.VALIDATION_ERROR,
-                ex,
-                request.getRequestURI(),
-                extractFieldErrors(msrpe)
-            );
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, ex, path, extractFieldErrors(msrpe));
         }
         if (ex instanceof MethodArgumentTypeMismatchException mismatch) {
-            log.warn("Argument type mismatch: {} - Path: {}", mismatch.getName(), request.getRequestURI(), ex);
+            log.warn("Argument type mismatch: {} - Path: {}", mismatch.getName(), path, ex);
             return buildErrorResponse(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.INVALID_PARAMETER,
                 ex,
-                request.getRequestURI(),
-                List.of(new ValidationFieldError("request", mismatch.getName(), "Invalid value: " + mismatch.getValue()))
+                path,
+                List.of(new ValidationFieldError("request", mismatch.getName(), "Invalid value"))
             );
         }
         if (ex instanceof TypeMismatchException mismatch) {
-            log.warn("Type mismatch: {} - Path: {}", mismatch.getPropertyName(), request.getRequestURI(), ex);
+            log.warn("Type mismatch: {} - Path: {}", mismatch.getPropertyName(), path, ex);
             return buildErrorResponse(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.INVALID_PARAMETER,
                 ex,
-                request.getRequestURI(),
+                path,
                 List.of(new ValidationFieldError("request", mismatch.getPropertyName(), "Invalid value"))
             );
         }
         if (ex instanceof TemplateProcessingException tpe) {
-            log.warn("Handled template processing exception: {} - Path: {}", tpe.getClass().getSimpleName(), request.getRequestURI(), ex);
-            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.TEMPLATE_ERROR, ex, request.getRequestURI(), null);
+            log.warn("Handled template processing exception: {} - Path: {}", tpe.getClass().getSimpleName(), path, ex);
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.TEMPLATE_ERROR, ex, path, null);
         }
         if (ex instanceof MailingException me) {
-            log.warn("Handled mailing exception: {} - Path: {}", me.getClass().getSimpleName(), request.getRequestURI(), ex);
-            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.MAILING_ERROR, ex, request.getRequestURI(), null);
+            log.warn("Handled mailing exception: {} - Path: {}", me.getClass().getSimpleName(), path, ex);
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.MAILING_ERROR, ex, path, null);
         }
         if (ex instanceof EmailSettingException ese) {
-            log.warn("Handled mailing exception: {} - Path: {}", ese.getClass().getSimpleName(), request.getRequestURI(), ex);
-            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.EMAIL_SETTING_ERROR, ex, request.getRequestURI(), null);
+            log.warn("Handled mailing exception: {} - Path: {}", ese.getClass().getSimpleName(), path, ex);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.EMAIL_SETTING_ERROR, ex, path, null);
         }
         if (ex instanceof EmailTemplateException ete) {
-            log.warn("Handled email template exception: {} - Path: {}", ete.getClass().getSimpleName(), request.getRequestURI(), ex);
-            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.EMAIL_TEMPLATE_ERROR, ex, request.getRequestURI(), null);
+            log.warn("Handled email template exception: {} - Path: {}", ete.getClass().getSimpleName(), path, ex);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.EMAIL_TEMPLATE_ERROR, ex, path, null);
         }
         if (ex instanceof EmailVerificationFailedException evfe) {
-            log.info("Handled OTP verification failure - Path: {}", request.getRequestURI());
-            return buildErrorResponse(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, evfe, request.getRequestURI(), null);
+            log.info("Handled OTP verification failure - Path: {}", path);
+            return buildErrorResponse(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, evfe, path, null);
         }
         if (ex instanceof InterviewProcessClosedException ipce) {
-            log.info("Handled interview process closed exception - Path: {}", request.getRequestURI());
-            return buildErrorResponse(HttpStatus.FORBIDDEN, ErrorCode.INTERVIEW_PROCESS_CLOSED, ipce, request.getRequestURI(), null);
+            log.info("Handled interview process closed exception - Path: {}", path);
+            return buildErrorResponse(HttpStatus.FORBIDDEN, ErrorCode.INTERVIEW_PROCESS_CLOSED, ipce, path, null);
         }
         if (ex instanceof BadRequestException bre) {
-            log.info("Handled bad request exception - Path: {}", request.getRequestURI());
-            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, bre, request.getRequestURI(), null);
+            log.info("Handled bad request exception - Path: {}", path);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, bre, path, null);
+        }
+        if (ex instanceof DataIntegrityViolationException) {
+            log.warn("Handled data integrity violation - Path: {}", path, ex);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PARAMETER, ex, path, null);
         }
         ExceptionMetadata metadata = EXCEPTION_METADATA.getOrDefault(
             ex.getClass(),
             new ExceptionMetadata(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR)
         );
         if (metadata.status().is5xxServerError()) {
-            log.error("Handled exception: {} - Path: {}", ex.getClass().getSimpleName(), request.getRequestURI(), ex);
+            String reference = UUID.randomUUID().toString();
+            log.error("Handled exception: {} - Path: {} - Reference: {}", ex.getClass().getSimpleName(), path, reference, ex);
+            if (!isProjectException(ex)) {
+                return buildErrorResponse(
+                    metadata.status(),
+                    metadata.code(),
+                    "An unexpected error occurred. Reference: " + reference,
+                    path,
+                    null
+                );
+            }
         } else {
-            log.warn("Handled exception: {} - Path: {}", ex.getClass().getSimpleName(), request.getRequestURI(), ex);
+            log.warn("Handled exception: {} - Path: {}", ex.getClass().getSimpleName(), path, ex);
         }
-        return buildErrorResponse(metadata.status(), metadata.code(), ex, request.getRequestURI(), null);
+        return buildErrorResponse(metadata.status(), metadata.code(), ex, path, null);
+    }
+
+    /**
+     * Returns the pattern of the route a request matched. The path itself can hold a token that must not reach the log.
+     *
+     * @param request the current HTTP request
+     * @return the route pattern, or a fixed text when no route matched
+     */
+    private static String routeOf(HttpServletRequest request) {
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        return pattern == null ? "unmatched route" : pattern.toString();
+    }
+
+    private static boolean isProjectException(Exception ex) {
+        return ex.getClass().getName().startsWith("de.tum.cit.aet.");
     }
 
     private List<ValidationFieldError> extractFieldErrors(HandlerMethodValidationException ex) {
@@ -231,15 +240,14 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Builds a standardized API error response object from the given exception and
-     * metadata.
+     * Builds the error response for an exception. Only the messages of the project's own exceptions are written for
+     * users; the message of any other exception can hold internal details and is replaced by a fixed text.
      *
      * @param status      the HTTP status to return
      * @param code        the application-specific error code
      * @param ex          the thrown exception
-     * @param path        the request URI that caused the error
-     * @param fieldErrors optional list of field-level validation errors (null if
-     *                    not applicable)
+     * @param path        the route that caused the error
+     * @param fieldErrors optional list of field-level validation errors (null if not applicable)
      * @return a ResponseEntity containing the ApiError
      */
     private ResponseEntity<Object> buildErrorResponse(
@@ -249,7 +257,18 @@ public class GlobalExceptionHandler {
         String path,
         List<ValidationFieldError> fieldErrors
     ) {
-        ApiError error = new ApiError(Instant.now(), status.value(), status.getReasonPhrase(), ex.getMessage(), path, code, fieldErrors);
+        String message = isProjectException(ex) ? ex.getMessage() : "The request could not be processed";
+        return buildErrorResponse(status, code, message, path, fieldErrors);
+    }
+
+    private ResponseEntity<Object> buildErrorResponse(
+        HttpStatus status,
+        ErrorCode code,
+        String message,
+        String path,
+        List<ValidationFieldError> fieldErrors
+    ) {
+        ApiError error = new ApiError(Instant.now(), status.value(), status.getReasonPhrase(), message, path, code, fieldErrors);
         return new ResponseEntity<>(error, status);
     }
 

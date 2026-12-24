@@ -55,11 +55,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import tools.jackson.core.type.TypeReference;
 
@@ -163,6 +166,16 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
         params.put("ratingCollaboration", "CANNOT_JUDGE");
         params.put("overallRecommendation", "STRONGLY_RECOMMEND");
         return params;
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldKeepTokenOutOfTheLogWhenRequestFails(CapturedOutput output) {
+        savedRequestedEntry("personal-token");
+
+        api.multipartPostAndRead(String.format(CONTEXT_URL, "personal-token"), List.of(), new TypeReference<Void>() {}, 400);
+
+        assertThat(output).contains("/api/reference-letters/{token}").doesNotContain("personal-token");
     }
 
     @Nested

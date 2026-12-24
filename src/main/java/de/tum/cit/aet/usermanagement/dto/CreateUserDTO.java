@@ -15,17 +15,17 @@ import java.util.UUID;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CreateUserDTO(
-    @NotBlank String firstName,
-    @NotBlank String lastName,
-    @NotBlank @Email String email,
-    @NotBlank @Size(min = 8) String password,
-    String phoneNumber,
-    String gender,
-    String nationality,
+    @NotBlank @Size(max = 255) String firstName,
+    @NotBlank @Size(max = 255) String lastName,
+    @NotBlank @Email @Size(max = 320) String email,
+    @NotBlank @Size(min = 8, max = 128) String password,
+    @Size(max = 255) String phoneNumber,
+    @Size(max = 255) String gender,
+    @Size(max = 255) String nationality,
     LocalDate birthday,
-    String website,
-    String linkedinUrl,
-    String selectedLanguage,
+    @Size(max = 255) String website,
+    @Size(max = 255) String linkedinUrl,
+    @Size(max = 10) String selectedLanguage,
     UserRole primaryRole,
     UUID researchGroupId
 ) {}

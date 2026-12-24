@@ -1,5 +1,6 @@
 package de.tum.cit.aet.notification.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,11 +26,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({ MockitoExtension.class, OutputCaptureExtension.class })
 class EmailServiceTest {
 
     @Mock
@@ -80,6 +83,17 @@ class EmailServiceTest {
 
         verify(templateProcessingService).renderSubject(eq("Hello"), any());
         verify(templateProcessingService).renderTemplate(eq(Language.ENGLISH), eq("<p>body</p>"), any(), any(), eq(userConfigurable));
+    }
+
+    @Test
+    void shouldKeepBodyOutOfTheLogWhenSendingIsDisabled(CapturedOutput output) {
+        ReflectionTestUtils.setField(emailService, "emailEnabled", false);
+        when(templateProcessingService.prefixSubject("Your code")).thenReturn("Your code");
+        when(templateProcessingService.renderRawTemplate(any(), anyString(), any(), eq(true))).thenReturn("<p>code 482913</p>");
+
+        ReflectionTestUtils.invokeMethod(emailService, "send", baseEmail.customSubject("Your code").customBody("<p>x</p>").build());
+
+        assertThat(output).contains("Email sending is disabled").doesNotContain("482913").doesNotContain("to@test.local");
     }
 
     @Test

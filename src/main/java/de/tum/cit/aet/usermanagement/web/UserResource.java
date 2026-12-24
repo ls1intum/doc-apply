@@ -120,7 +120,7 @@ public class UserResource {
      */
     @Authenticated
     @PutMapping("/avatar")
-    public ResponseEntity<Void> updateAvatar(@AuthenticationPrincipal Jwt jwt, @RequestBody UpdateAvatarDTO dto) {
+    public ResponseEntity<Void> updateAvatar(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UpdateAvatarDTO dto) {
         String normalizedAvatarUrl = StringUtil.normalize(dto.avatarUrl(), false);
         log.info(
             "PUT /api/users/avatar - {} avatar for subject={}",

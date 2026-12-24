@@ -30,7 +30,7 @@ class ProductionSecretsGuardTest {
     }
 
     private static ProductionSecretsGuard guard(Environment environment, String otp, String rpId, String kcSecret) {
-        return new ProductionSecretsGuard(environment, otp, rpId, kcSecret);
+        return new ProductionSecretsGuard(environment, otp, rpId, kcSecret, true, false);
     }
 
     @Nested
@@ -67,6 +67,23 @@ class ProductionSecretsGuardTest {
             assertThatCode(() ->
                 guard(environment(true), GOOD_OTP_SECRET, GOOD_RP_ID, GOOD_KEYCLOAK_CLIENT_SECRET)
             ).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "false, false", "true, true" })
+        void shouldThrowWhenEmailsAreNotSentOrAreLogged(boolean emailEnabled, boolean emailBodyLogged) {
+            assertThatThrownBy(() ->
+                new ProductionSecretsGuard(
+                    environment(true),
+                    GOOD_OTP_SECRET,
+                    GOOD_RP_ID,
+                    GOOD_KEYCLOAK_CLIENT_SECRET,
+                    emailEnabled,
+                    emailBodyLogged
+                )
+            )
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("aet.email");
         }
 
         @ParameterizedTest(name = "should name {3}")

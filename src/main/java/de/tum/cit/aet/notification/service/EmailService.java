@@ -43,6 +43,9 @@ public class EmailService {
     @Value("${aet.email.enabled:false}")
     private boolean emailEnabled;
 
+    @Value("${aet.email.log-body:false}")
+    private boolean logBody;
+
     @Value("${aet.email.from:test}")
     private String from;
 
@@ -145,32 +148,34 @@ public class EmailService {
     }
 
     /**
-     * Logs the email instead of sending it. Used for local testing or when sending
-     * is disabled.
+     * Logs the email instead of sending it. The recipients, the body and its links can hold sign-in codes and personal
+     * tokens, so they are only logged where a developer has switched this on.
      *
      * @param email   the email
      * @param subject the rendered subject
      * @param body    the rendered HTML body
      */
     private void simulateEmail(Email email, String subject, String body) {
-        org.jsoup.nodes.Document parsedBody = Jsoup.parse(body);
-        log.info(
-            """
-            >>>> Sending Simulated Email <<<<
-              To: {}
-              CC: {}
-              BCC: {}
-              Subject: {}
-              Anchor Hrefs: {}
-              Body HTML: {}
-            """,
-            getRecipientsToNotify(email.getTo(), email),
-            getRecipientsToNotify(email.getCc(), email),
-            getRecipientsToNotify(email.getBcc(), email),
-            subject,
-            parsedBody.select("a[href]").eachAttr("href"),
-            body
-        );
+        log.info("Email sending is disabled. Type: {}, recipients: {}", email.getEmailType(), email.getTo().size());
+        if (logBody) {
+            log.info(
+                """
+                >>>> Sending Simulated Email <<<<
+                  To: {}
+                  CC: {}
+                  BCC: {}
+                  Subject: {}
+                  Anchor Hrefs: {}
+                  Body HTML: {}
+                """,
+                getRecipientsToNotify(email.getTo(), email),
+                getRecipientsToNotify(email.getCc(), email),
+                getRecipientsToNotify(email.getBcc(), email),
+                subject,
+                Jsoup.parse(body).select("a[href]").eachAttr("href"),
+                body
+            );
+        }
     }
 
     /**

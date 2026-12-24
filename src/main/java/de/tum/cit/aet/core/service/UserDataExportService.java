@@ -127,28 +127,7 @@ public class UserDataExportService {
      */
     public Path getExportPathForToken(@NonNull UUID userId, @NonNull String token) {
         DataExportRequest request = findRequestByToken(token);
-        validateRequestBelongsToUser(request, userId, token);
-        validateRequestNotExpired(request);
-        validateRequestDownloadable(request);
-        Path path = validateAndGetFilePath(request);
-        updateStatusIfNeeded(request);
-        return path;
-    }
-
-    /**
-     * Retrieves the file path for a data export based on the provided download token.
-     * This method is for public downloads and validates the token without requiring user authentication.
-     * It checks expiration and downloadability, and updates the export status to DOWNLOADED
-     * if it was previously EMAIL_SENT.
-     *
-     * @param token the download token associated with the export request
-     * @return the {@link Path} to the export file
-     * @throws EntityNotFoundException if the token is invalid
-     * @throws TimeConflictException if the export link has expired or is not ready for download
-     * @throws UserDataExportException if the export file is missing or not found
-     */
-    public Path getExportPathForToken(@NonNull String token) {
-        DataExportRequest request = findRequestByToken(token);
+        validateRequestBelongsToUser(request, userId);
         validateRequestNotExpired(request);
         validateRequestDownloadable(request);
         Path path = validateAndGetFilePath(request);
@@ -159,12 +138,12 @@ public class UserDataExportService {
     private DataExportRequest findRequestByToken(String token) {
         return dataExportRequestRepository
             .findByDownloadToken(token)
-            .orElseThrow(() -> EntityNotFoundException.forId("DataExportRequest", token));
+            .orElseThrow(() -> new EntityNotFoundException("The data export does not exist"));
     }
 
-    private void validateRequestBelongsToUser(DataExportRequest request, UUID userId, String token) {
+    private void validateRequestBelongsToUser(DataExportRequest request, UUID userId) {
         if (request.getUser() == null || !request.getUser().getUserId().equals(userId)) {
-            throw EntityNotFoundException.forId("DataExportRequest", token);
+            throw new EntityNotFoundException("The data export does not exist");
         }
     }
 

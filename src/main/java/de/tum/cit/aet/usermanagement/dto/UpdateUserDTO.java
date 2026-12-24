@@ -2,6 +2,7 @@ package de.tum.cit.aet.usermanagement.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.usermanagement.constants.UserRole;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -12,17 +13,17 @@ import java.util.UUID;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UpdateUserDTO(
-    String firstName,
-    String lastName,
-    String phoneNumber,
-    String gender,
-    String nationality,
+    @Size(max = 255) String firstName,
+    @Size(max = 255) String lastName,
+    @Size(max = 255) String phoneNumber,
+    @Size(max = 255) String gender,
+    @Size(max = 255) String nationality,
     LocalDate birthday,
-    String website,
-    String linkedinUrl,
-    String selectedLanguage,
+    @Size(max = 255) String website,
+    @Size(max = 255) String linkedinUrl,
+    @Size(max = 10) String selectedLanguage,
     Boolean aiFeaturesEnabled,
-    String avatar,
+    @Size(max = 512) String avatar,
     UserRole primaryRole,
     UUID researchGroupId
 ) {}
