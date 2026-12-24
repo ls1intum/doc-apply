@@ -5,21 +5,14 @@ import de.tum.cit.aet.application.service.ApplicantService;
 import de.tum.cit.aet.application.service.ApplicationService;
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.core.dto.exportdata.ApplicantDataExportDTO;
-import de.tum.cit.aet.core.dto.exportdata.ApplicantInternalCommentExportDTO;
-import de.tum.cit.aet.core.dto.exportdata.ApplicantRatingExportDTO;
 import de.tum.cit.aet.core.dto.exportdata.ApplicantReferenceRequestExportDTO;
-import de.tum.cit.aet.core.dto.exportdata.ApplicantReviewExportDTO;
 import de.tum.cit.aet.core.dto.exportdata.ApplicationExportDTO;
 import de.tum.cit.aet.core.dto.exportdata.DocumentExportDTO;
 import de.tum.cit.aet.core.dto.exportdata.IntervieweeExportDTO;
-import de.tum.cit.aet.evaluation.service.ApplicationEvaluationService;
-import de.tum.cit.aet.evaluation.service.InternalCommentService;
-import de.tum.cit.aet.evaluation.service.RatingService;
 import de.tum.cit.aet.interview.service.InterviewService;
 import de.tum.cit.aet.reference.domain.ReferenceRequest;
 import de.tum.cit.aet.reference.service.ReferenceRequestService;
 import de.tum.cit.aet.usermanagement.domain.Applicant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +20,10 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/**
+ * Adds what an applicant provided, and the state of their applications, to their data export. Comments, ratings,
+ * review reasons and interview assessments of the research group stay internal and are not part of it.
+ */
 @Component
 @RequiredArgsConstructor
 public class ApplicantDataExportProvider implements UserDataSectionProvider {
@@ -35,9 +32,6 @@ public class ApplicantDataExportProvider implements UserDataSectionProvider {
     private final ApplicationService applicationService;
     private final DocumentService documentService;
     private final InterviewService interviewService;
-    private final ApplicationEvaluationService applicationEvaluationService;
-    private final RatingService ratingService;
-    private final InternalCommentService internalCommentService;
     private final ReferenceRequestService referenceRequestService;
 
     @Override
@@ -69,10 +63,7 @@ public class ApplicantDataExportProvider implements UserDataSectionProvider {
                     application.getDesiredStartDate(),
                     application.getMotivation(),
                     application.getSpecialSkills(),
-                    application.getProjects(),
-                    getReview(application.getApplicationId()),
-                    getRatings(application.getApplicationId()),
-                    getInternalComments(application.getApplicationId())
+                    application.getProjects()
                 )
             )
             .toList();
@@ -131,50 +122,12 @@ public class ApplicantDataExportProvider implements UserDataSectionProvider {
         );
     }
 
-    private ApplicantReviewExportDTO getReview(UUID applicationId) {
-        return applicationEvaluationService
-            .findReviewByApplicationId(applicationId)
-            .map(review -> new ApplicantReviewExportDTO(review.getReason(), review.getReviewedAt()))
-            .orElse(null);
-    }
-
-    private List<ApplicantRatingExportDTO> getRatings(UUID applicationId) {
-        return ratingService
-            .findAllByApplicationId(applicationId)
-            .stream()
-            .map(rating ->
-                new ApplicantRatingExportDTO(
-                    rating.getRating(),
-                    rating.getCreatedAt() != null ? rating.getCreatedAt().toInstant(ZoneOffset.UTC) : null
-                )
-            )
-            .toList();
-    }
-
-    private List<ApplicantInternalCommentExportDTO> getInternalComments(UUID applicationId) {
-        return internalCommentService
-            .findAllByApplicationIdOrdered(applicationId)
-            .stream()
-            .map(comment ->
-                new ApplicantInternalCommentExportDTO(
-                    comment.getMessage(),
-                    comment.getCreatedAt() != null ? comment.getCreatedAt().toInstant(ZoneOffset.UTC) : null
-                )
-            )
-            .toList();
-    }
-
     private List<IntervieweeExportDTO> getInterviewees(UUID userId) {
         return interviewService
             .findIntervieweesByApplicantUserId(userId)
             .stream()
             .map(interviewee ->
-                new IntervieweeExportDTO(
-                    interviewee.getInterviewProcess().getJob().getTitle(),
-                    interviewee.getLastInvited(),
-                    interviewee.getRating() != null ? interviewee.getRating().name() : null,
-                    interviewee.getAssessmentNotes()
-                )
+                new IntervieweeExportDTO(interviewee.getInterviewProcess().getJob().getTitle(), interviewee.getLastInvited())
             )
             .toList();
     }

@@ -114,15 +114,20 @@ public class UserRetentionJob {
         return new RetentionRunConfig(inactiveDays, batchSize, maxRuntimeMinutes, cutoff, dryRun);
     }
 
+    /**
+     * Works through the candidates page by page. Deleted users make the following ones move up, so the page is read
+     * again until nobody on it can be deleted; only then the next page follows.
+     *
+     * @param config   the settings of this run
+     * @param deadline when the run has to stop
+     * @return how many candidates were looked at
+     */
     private RetentionRunResult processCandidates(RetentionRunConfig config, Instant deadline) {
         long totalCandidatesSeen = 0;
         int pageNumber = 0;
 
         while (Instant.now().isBefore(deadline)) {
-            PageRequest pageRequest = config.dryRun()
-                ? PageRequest.of(pageNumber, config.batchSize())
-                : PageRequest.of(0, config.batchSize());
-
+            PageRequest pageRequest = PageRequest.of(pageNumber, config.batchSize());
             Page<UUID> userIds = userRepository.findInactiveNonAdminUserIdsForRetention(config.cutoff(), pageRequest);
             List<UUID> ids = userIds.getContent();
 
@@ -132,12 +137,8 @@ public class UserRetentionJob {
 
             totalCandidatesSeen += ids.size();
 
-            userRetentionService.processUserIdsList(ids, config.cutoff(), config.dryRun());
-
-            if (config.dryRun()) {
-                if (!userIds.hasNext()) {
-                    break;
-                }
+            int deleted = userRetentionService.processUserIdsList(ids, config.cutoff(), config.dryRun());
+            if (deleted == 0) {
                 pageNumber++;
             }
         }

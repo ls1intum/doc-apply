@@ -1,7 +1,7 @@
 package de.tum.cit.aet.core.service.export.admin;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -17,7 +17,7 @@ import java.util.UUID;
 final class FolderNameAllocator {
 
     private final boolean includeUuid;
-    private final Map<String, Integer> seen = new HashMap<>();
+    private final Set<String> issued = new HashSet<>();
 
     FolderNameAllocator(boolean includeUuid) {
         this.includeUuid = includeUuid;
@@ -37,7 +37,10 @@ final class FolderNameAllocator {
         if (includeUuid) {
             return base + "_" + AdminExportNaming.shortId(id);
         }
-        int count = seen.merge(base, 1, Integer::sum);
-        return count == 1 ? base : base + "_" + count;
+        String candidate = base;
+        for (int suffix = 2; !issued.add(candidate); suffix++) {
+            candidate = base + "_" + suffix;
+        }
+        return candidate;
     }
 }

@@ -6,6 +6,7 @@
 
   <include file="changelog/00000000000000_postgresql_baseline.xml" relativeToChangelogFile="true"/>
   <include file="changelog/00000000000001_one_interview_slot_per_interviewee.xml" relativeToChangelogFile="true"/>
+  <include file="changelog/00000000000002_unique_export_requests_and_tokens.xml" relativeToChangelogFile="true"/>
 
   <!-- jhipster-needle-liquibase-add-changelog - JHipster will add liquibase changelogs here -->
   <!-- jhipster-needle-liquibase-add-constraints-changelog - JHipster will add liquibase constraints

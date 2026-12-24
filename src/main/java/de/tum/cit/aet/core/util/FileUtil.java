@@ -1,5 +1,11 @@
 package de.tum.cit.aet.core.util;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
+
 public final class FileUtil {
 
     private FileUtil() {}
@@ -22,5 +28,20 @@ public final class FileUtil {
         }
 
         return cleaned;
+    }
+
+    /**
+     * Creates a directory, with its parents, that only the server's own user can open. File systems
+     * without POSIX permissions keep their defaults.
+     *
+     * @param directory the directory to create
+     * @throws IOException if the directory cannot be created or restricted
+     */
+    public static void createPrivateDirectory(Path directory) throws IOException {
+        Files.createDirectories(directory);
+        PosixFileAttributeView attributes = Files.getFileAttributeView(directory, PosixFileAttributeView.class);
+        if (attributes != null) {
+            attributes.setPermissions(PosixFilePermissions.fromString("rwx------"));
+        }
     }
 }

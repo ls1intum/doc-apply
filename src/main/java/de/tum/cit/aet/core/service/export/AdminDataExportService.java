@@ -5,9 +5,11 @@ import de.tum.cit.aet.core.exception.UserDataExportException;
 import de.tum.cit.aet.core.service.export.admin.AdminExportTask;
 import de.tum.cit.aet.core.service.export.admin.AdminExportZipWriter;
 import de.tum.cit.aet.core.service.export.admin.ExportManifest;
+import de.tum.cit.aet.core.util.FileUtil;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -66,7 +68,7 @@ public class AdminDataExportService {
         AdminExportZipWriter adminExportZipWriter,
         PlatformTransactionManager transactionManager,
         TaskExecutor taskExecutor,
-        @Value("${aet.admin-export.storage-dir:${java.io.tmpdir}/doc-apply-admin-exports}") String storageDir,
+        @Value("${aet.admin-export.storage-dir:${aet.storage.root:/data/docs}/admin-exports}") String storageDir,
         @Value("${aet.admin-export.ttl-hours:24}") int ttlHours
     ) {
         this.adminExportZipWriter = adminExportZipWriter;
@@ -76,9 +78,20 @@ public class AdminDataExportService {
         this.ttlHours = ttlHours;
     }
 
+    /**
+     * Prepares the storage directory and removes archives of an earlier run. The tasks live in memory only, so nobody
+     * can download those archives any more.
+     *
+     * @throws IOException if the directory cannot be prepared
+     */
     @PostConstruct
     void init() throws IOException {
-        Files.createDirectories(storageDir);
+        FileUtil.createPrivateDirectory(storageDir);
+        try (DirectoryStream<Path> leftovers = Files.newDirectoryStream(storageDir, "*.zip")) {
+            for (Path leftover : leftovers) {
+                Files.deleteIfExists(leftover);
+            }
+        }
         log.info("Admin export storage directory: {} (TTL: {}h)", storageDir.toAbsolutePath(), ttlHours);
     }
 
@@ -248,13 +261,15 @@ public class AdminDataExportService {
 
     /**
      * Returns the task with the given id, or {@code null} if no such task is
-     * tracked. Used by the polling endpoint and the download endpoint.
+     * tracked for the given admin. Used by the polling endpoint and the download endpoint.
      *
-     * @param taskId the task id returned from {@link #startExport}
-     * @return the task, or {@code null} if not found / expired
+     * @param taskId      the task id returned from {@link #startExport}
+     * @param requestedBy id of the admin who asks for the task
+     * @return the task, or {@code null} if not found, expired or started by another admin
      */
-    public AdminExportTask getTask(@NonNull UUID taskId) {
-        return tasks.get(taskId);
+    public AdminExportTask getTask(@NonNull UUID taskId, @NonNull UUID requestedBy) {
+        AdminExportTask task = tasks.get(taskId);
+        return task != null && requestedBy.equals(task.requestedBy()) ? task : null;
     }
 
     /**

@@ -99,7 +99,7 @@ public class AdminExportResource {
      */
     @GetMapping("/status/{taskId}")
     public ResponseEntity<AdminExportTaskDTO> getStatus(@PathVariable UUID taskId) {
-        AdminExportTask task = adminDataExportService.getTask(taskId);
+        AdminExportTask task = adminDataExportService.getTask(taskId, currentUserService.getUserId());
         if (task == null) {
             return ResponseEntity.notFound().build();
         }
@@ -145,7 +145,7 @@ public class AdminExportResource {
         @Parameter(hidden = true) @RequestHeader(value = "Range", required = false) String rangeHeader,
         HttpServletResponse response
     ) throws IOException {
-        AdminExportTask task = adminDataExportService.getTask(taskId);
+        AdminExportTask task = adminDataExportService.getTask(taskId, currentUserService.getUserId());
         if (task == null) {
             response.setStatus(HttpStatus.NOT_FOUND.value());
             return;

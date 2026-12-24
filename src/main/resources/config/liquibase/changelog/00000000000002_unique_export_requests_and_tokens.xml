@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- Keeps only the earliest open export request of a user who has several -->
+  <changeSet id="002a_close_surplus_data_export_requests" author="aniruddh">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="data_export_requests" indexName="uc_data_export_requests_open"/>
+      </not>
+    </preConditions>
+    <sql>
+      UPDATE data_export_requests request
+      SET status = 'FAILED'
+      WHERE status IN ('REQUESTED', 'IN_CREATION')
+        AND EXISTS (
+          SELECT 1 FROM data_export_requests earlier
+          WHERE earlier.user_id = request.user_id
+            AND earlier.status IN ('REQUESTED', 'IN_CREATION')
+            AND (earlier.created_at, earlier.export_request_id) &lt; (request.created_at, request.export_request_id)
+        );
+    </sql>
+  </changeSet>
+
+  <changeSet id="002b_allow_one_open_data_export_request_per_user" author="aniruddh">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="data_export_requests" indexName="uc_data_export_requests_open"/>
+      </not>
+    </preConditions>
+    <sql>
+      CREATE UNIQUE INDEX uc_data_export_requests_open ON data_export_requests (user_id)
+      WHERE status IN ('REQUESTED', 'IN_CREATION');
+    </sql>
+    <rollback>
+      <dropIndex tableName="data_export_requests" indexName="uc_data_export_requests_open"/>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="002c_add_unique_index_to_data_export_tokens" author="aniruddh">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="data_export_requests" indexName="uc_data_export_requests_download_token"/>
+      </not>
+    </preConditions>
+    <createIndex tableName="data_export_requests" indexName="uc_data_export_requests_download_token" unique="true">
+      <column name="download_token"/>
+    </createIndex>
+  </changeSet>
+
+  <changeSet id="002d_add_unique_index_to_reference_tokens" author="aniruddh">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="reference_requests" indexName="uc_reference_requests_token_hash"/>
+      </not>
+    </preConditions>
+    <createIndex tableName="reference_requests" indexName="uc_reference_requests_token_hash" unique="true">
+      <column name="token_hash"/>
+    </createIndex>
+  </changeSet>
+</databaseChangeLog>

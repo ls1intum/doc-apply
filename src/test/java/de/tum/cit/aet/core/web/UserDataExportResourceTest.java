@@ -2,6 +2,7 @@ package de.tum.cit.aet.core.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.application.constants.ApplicationState;
@@ -18,6 +19,10 @@ import de.tum.cit.aet.core.domain.export.UserDataExportProviderType;
 import de.tum.cit.aet.core.dto.DataExportStatusDTO;
 import de.tum.cit.aet.core.repository.DataExportRequestRepository;
 import de.tum.cit.aet.core.service.UserDataExportService;
+import de.tum.cit.aet.evaluation.domain.InternalComment;
+import de.tum.cit.aet.evaluation.domain.enumeration.RecommendationDecision;
+import de.tum.cit.aet.evaluation.repository.InternalCommentRepository;
+import de.tum.cit.aet.evaluation.repository.RatingRepository;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.job.repository.JobRepository;
@@ -34,7 +39,9 @@ import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.ApplicantTestData;
 import de.tum.cit.aet.utility.testdata.ApplicationTestData;
 import de.tum.cit.aet.utility.testdata.DocumentTestData;
+import de.tum.cit.aet.utility.testdata.InternalCommentTestData;
 import de.tum.cit.aet.utility.testdata.JobTestData;
+import de.tum.cit.aet.utility.testdata.RatingTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
 import java.io.ByteArrayInputStream;
@@ -45,6 +52,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -54,6 +62,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -67,8 +80,10 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -103,7 +118,19 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
     JobRepository jobRepository;
 
     @Autowired
+    InternalCommentRepository internalCommentRepository;
+
+    @Autowired
+    RatingRepository ratingRepository;
+
+    @Autowired
     UserDataExportService userDataExportService;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    MockMvc mockMvc;
 
     @Autowired
     DatabaseCleaner databaseCleaner;
@@ -182,6 +209,32 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
             api
                 .with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_PROFESSOR"))
                 .postAndRead(REQUEST_URL, Map.of(), Void.class, 409, MediaType.APPLICATION_JSON);
+        }
+
+        @Test
+        void shouldAcceptOnlyOneRequestWhenTwoRunAtTheSameTime() throws Exception {
+            User user = savedUser("parallel-request@tum.de");
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Integer> request = () -> {
+                start.await();
+                return mockMvc
+                    .perform(post(REQUEST_URL).with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_PROFESSOR")))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+            };
+
+            List<Integer> statuses = new ArrayList<>();
+            try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+                List<Future<Integer>> results = List.of(executor.submit(request), executor.submit(request));
+                start.countDown();
+                for (Future<Integer> result : results) {
+                    statuses.add(result.get());
+                }
+            }
+
+            assertThat(statuses).containsOnlyOnce(202).containsAnyOf(409, 429);
+            assertThat(dataExportRequestRepository.findAllByUserUserId(user.getUserId())).hasSize(1);
         }
 
         @Test
@@ -306,6 +359,65 @@ public class UserDataExportResourceTest extends AbstractResourceTest {
             assertThat(profileCsv).contains("email").contains("applicant-export@tum.de");
             assertThat(applicantProfileCsv).contains("city").contains("Munich").contains("no_master_degree", "Master thesis pending");
             assertThat(entries).doesNotContain("data/staff_supervised_jobs.csv");
+        }
+
+        @Test
+        void shouldLeaveOutInternalEvaluationWhenApplicantExportsData() throws Exception {
+            User user = savedUser("evaluated-applicant@tum.de");
+            ApplicantTestData.attachApplicantRole(user);
+            user = userRepository.saveAndFlush(user);
+            Applicant applicant = ApplicantTestData.savedWithExistingUser(applicantRepository, user);
+            ResearchGroup researchGroup = ResearchGroupTestData.saved(researchGroupRepository);
+            User professor = UserTestData.savedProfessor(userRepository, researchGroup);
+            Job job = JobTestData.saved(jobRepository, professor, researchGroup, "Evaluated Job", JobState.PUBLISHED, LocalDate.now());
+            Application application = ApplicationTestData.saved(applicationRepository, job, applicant, ApplicationState.IN_REVIEW);
+            application.setMotivation("=1+1");
+            application = applicationRepository.saveAndFlush(application);
+            InternalComment comment = InternalCommentTestData.saved(internalCommentRepository, application, professor);
+            RatingTestData.saved(ratingRepository, application, professor, RecommendationDecision.SOFT_PASS);
+
+            String applications = readZipEntryAsString(processExportAndGetZipPath(user), "data/applicant_applications.csv");
+
+            assertThat(applications)
+                .contains("Evaluated Job", ",'=1+1")
+                .doesNotContain(comment.getMessage())
+                .doesNotContain(RecommendationDecision.SOFT_PASS.name());
+        }
+
+        @Test
+        void shouldDeleteFileWhenExportHasExpired() {
+            User user = savedUser("expired-export@tum.de");
+            Path zipPath = processExportAndGetZipPath(user);
+            DataExportRequest request = dataExportRequestRepository.findAllByUserUserId(user.getUserId()).getFirst();
+            request.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+            dataExportRequestRepository.saveAndFlush(request);
+
+            userDataExportService.deleteExpiredDataExports();
+
+            assertThat(zipPath).doesNotExist();
+            assertThat(dataExportRequestRepository.findById(request.getExportRequestId()).orElseThrow().getStatus()).isEqualTo(
+                DataExportState.DELETED
+            );
+        }
+
+        @Test
+        void shouldFinishExportWhenServerStoppedDuringCreation() {
+            User user = savedUser("interrupted-export@tum.de");
+            DataExportRequest request = new DataExportRequest();
+            request.setUser(user);
+            request.setStatus(DataExportState.IN_CREATION);
+            request.setLastRequestedAt(LocalDateTime.now(ZoneOffset.UTC).minusDays(8));
+            request = dataExportRequestRepository.saveAndFlush(request);
+            jdbcTemplate.update(
+                "UPDATE data_export_requests SET last_modified_at = last_modified_at - INTERVAL '2 hours' WHERE export_request_id = ?",
+                request.getExportRequestId()
+            );
+
+            userDataExportService.processPendingDataExports();
+
+            assertThat(dataExportRequestRepository.findById(request.getExportRequestId()).orElseThrow().getStatus()).isEqualTo(
+                DataExportState.EMAIL_SENT
+            );
         }
 
         @Test

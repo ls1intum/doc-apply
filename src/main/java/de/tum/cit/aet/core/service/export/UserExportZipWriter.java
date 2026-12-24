@@ -4,8 +4,6 @@ import de.tum.cit.aet.core.documents.domain.Document;
 import de.tum.cit.aet.core.documents.repository.DocumentRepository;
 import de.tum.cit.aet.core.domain.Image;
 import de.tum.cit.aet.core.dto.exportdata.ApplicantDataExportDTO;
-import de.tum.cit.aet.core.dto.exportdata.ApplicantInternalCommentExportDTO;
-import de.tum.cit.aet.core.dto.exportdata.ApplicantRatingExportDTO;
 import de.tum.cit.aet.core.dto.exportdata.ApplicantReferenceRequestExportDTO;
 import de.tum.cit.aet.core.dto.exportdata.StaffDataDTO;
 import de.tum.cit.aet.core.dto.exportdata.UserDataExportDTO;
@@ -39,6 +37,8 @@ public class UserExportZipWriter {
     private static final String ZIP_README_ENTRY_DE = "README_DATA_EXPORT_DE.txt";
     private static final String ZIP_README_ENTRY_EN = "README_DATA_EXPORT_EN.txt";
 
+    private static final String FORMULA_STARTS = "=+-@\t\r";
+
     private final ZipExportService zipExportService;
     private final SiteSettingService siteSettingService;
     private final DocumentRepository documentRepository;
@@ -64,7 +64,7 @@ public class UserExportZipWriter {
      */
     public Path writeExport(@NonNull UUID userId, @NonNull UUID exportRequestId, @NonNull UserDataExportDTO userData) throws IOException {
         Path root = Paths.get(dataExportRoot).toAbsolutePath().normalize();
-        Files.createDirectories(root);
+        FileUtil.createPrivateDirectory(root);
 
         String fileName = "data-export-" + userId + "-" + exportRequestId + ".zip";
         Path zipPath = root.resolve(fileName);
@@ -88,6 +88,9 @@ public class UserExportZipWriter {
             }
 
             zipOut.finish();
+        } catch (Exception e) {
+            Files.deleteIfExists(zipPath);
+            throw e;
         }
 
         return zipPath;
@@ -347,11 +350,7 @@ public class UserExportZipWriter {
                     toCsvValue(application.desiredStartDate()),
                     toCsvValue(application.motivation()),
                     toCsvValue(application.specialSkills()),
-                    toCsvValue(application.projects()),
-                    toCsvValue(application.review() != null ? application.review().reason() : null),
-                    toCsvValue(application.review() != null ? application.review().reviewedAt() : null),
-                    formatApplicantRatings(application.ratings()),
-                    formatApplicantComments(application.internalComments())
+                    toCsvValue(application.projects())
                 )
             )
             .toList();
@@ -359,18 +358,7 @@ public class UserExportZipWriter {
         addCsvFileToZip(
             zipOut,
             "data/applicant_applications.csv",
-            List.of(
-                "job_title",
-                "state",
-                "desired_start_date",
-                "motivation",
-                "special_skills",
-                "projects",
-                "review_reason",
-                "reviewed_at",
-                "ratings",
-                "internal_comments"
-            ),
+            List.of("job_title", "state", "desired_start_date", "motivation", "special_skills", "projects"),
             applicationRows
         );
     }
@@ -379,22 +367,10 @@ public class UserExportZipWriter {
         List<List<String>> intervieweeRows = applicantData
             .interviewees()
             .stream()
-            .map(interviewee ->
-                List.of(
-                    toCsvValue(interviewee.jobTitle()),
-                    toCsvValue(interviewee.lastInvited()),
-                    toCsvValue(interviewee.rating()),
-                    toCsvValue(interviewee.assessmentNotes())
-                )
-            )
+            .map(interviewee -> List.of(toCsvValue(interviewee.jobTitle()), toCsvValue(interviewee.lastInvited())))
             .toList();
 
-        addCsvFileToZip(
-            zipOut,
-            "data/applicant_interviewees.csv",
-            List.of("job_title", "last_invited", "interview_rating", "interview_notes"),
-            intervieweeRows
-        );
+        addCsvFileToZip(zipOut, "data/applicant_interviewees.csv", List.of("job_title", "last_invited"), intervieweeRows);
     }
 
     private void writeApplicantSubjectAreaSubscriptionsCsv(ZipOutputStream zipOut, ApplicantDataExportDTO applicantData) {
@@ -526,30 +502,6 @@ public class UserExportZipWriter {
         );
     }
 
-    private String formatApplicantRatings(List<ApplicantRatingExportDTO> ratings) {
-        if (ratings == null || ratings.isEmpty()) {
-            return "";
-        }
-
-        List<String> formatted = new ArrayList<>();
-        for (ApplicantRatingExportDTO rating : ratings) {
-            formatted.add(toCsvValue(rating.rating()) + "@" + toCsvValue(rating.createdAt()));
-        }
-        return String.join("; ", formatted);
-    }
-
-    private String formatApplicantComments(List<ApplicantInternalCommentExportDTO> comments) {
-        if (comments == null || comments.isEmpty()) {
-            return "";
-        }
-
-        List<String> formatted = new ArrayList<>();
-        for (ApplicantInternalCommentExportDTO comment : comments) {
-            formatted.add(toCsvValue(comment.message()) + "@" + toCsvValue(comment.createdAt()));
-        }
-        return String.join("; ", formatted);
-    }
-
     private void addCsvFileToZip(ZipOutputStream zipOut, String entryName, List<String> header, List<List<String>> rows) {
         StringBuilder csvBuilder = new StringBuilder();
         csvBuilder.append(toCsvLine(header)).append("\n");
@@ -568,8 +520,18 @@ public class UserExportZipWriter {
         return columns.stream().map(this::escapeCsv).collect(java.util.stream.Collectors.joining(","));
     }
 
+    /**
+     * Quotes a value for CSV. A leading apostrophe makes spreadsheet programs show a value as text when it starts
+     * like a formula.
+     *
+     * @param value the value to write
+     * @return the escaped value
+     */
     private String escapeCsv(String value) {
         String safeValue = value == null ? "" : value;
+        if (!safeValue.isEmpty() && FORMULA_STARTS.indexOf(safeValue.charAt(0)) >= 0) {
+            safeValue = "'" + safeValue;
+        }
         boolean requiresQuotes =
             safeValue.contains(",") || safeValue.contains("\"") || safeValue.contains("\n") || safeValue.contains("\r");
         if (!requiresQuotes) {

@@ -5,6 +5,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
@@ -110,7 +111,12 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
             return null;
         }
         try {
-            return JSON.readValue(Base64.getUrlDecoder().decode(payload), StoredRequest.class).toRequest();
+            StoredRequest stored = JSON.readValue(Base64.getUrlDecoder().decode(payload), StoredRequest.class);
+            if (Instant.ofEpochSecond(stored.issuedAt()).plus(COOKIE_TTL).isBefore(Instant.now())) {
+                log.debug("Rejecting expired OAuth2 authorization-request cookie");
+                return null;
+            }
+            return stored.toRequest();
         } catch (JacksonException | IllegalArgumentException e) {
             log.debug("Discarding unreadable OAuth2 authorization-request cookie: {}", e.getMessage());
             return null;
@@ -121,6 +127,7 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
      * The fields of an authorization request that the callback needs.
      */
     private record StoredRequest(
+        long issuedAt,
         String authorizationUri,
         String authorizationRequestUri,
         String clientId,
@@ -132,6 +139,7 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
     ) {
         private static StoredRequest of(OAuth2AuthorizationRequest request) {
             return new StoredRequest(
+                Instant.now().getEpochSecond(),
                 request.getAuthorizationUri(),
                 request.getAuthorizationRequestUri(),
                 request.getClientId(),

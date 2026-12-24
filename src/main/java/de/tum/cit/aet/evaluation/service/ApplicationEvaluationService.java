@@ -53,7 +53,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
@@ -423,16 +422,6 @@ public class ApplicationEvaluationService {
         return applicationEvaluationRepository
             .findById(applicationId)
             .orElseThrow(() -> EntityNotFoundException.forId("Application", applicationId));
-    }
-
-    /**
-     * Looks up the {@link ApplicationReview} attached to the given application, if any.
-     *
-     * @param applicationId the id of the application
-     * @return the review if present, otherwise empty
-     */
-    public Optional<ApplicationReview> findReviewByApplicationId(UUID applicationId) {
-        return applicationReviewRepository.findByApplicationApplicationId(applicationId);
     }
 
     /**

@@ -16,9 +16,11 @@ DocApply allows users to request a GDPR-compliant export of their personal data.
 4. The link expires after the configured number of days
 
 The export ZIP file contains:
-- `data_export_summary.json` — structured summary of personal, application, and staff data
+- `data/` — CSV files with personal, application and staff data
 - `documents/` — uploaded documents
 - `images/` — uploaded images
+
+An applicant's export holds what they provided and the state of their applications. Internal comments, ratings, review reasons and interview assessments of the research group are left out, like confidential reference letters. They are part of the export of the staff member who wrote them.
 
 ---
 
@@ -26,7 +28,7 @@ The export ZIP file contains:
 
 - Users can request an export **once every 7 days**
 - The download link is valid for the number of days configured in `AET_DATA_EXPORT_EXPIRES_DAYS`
-- After expiry, the export file is no longer accessible
+- After expiry, an hourly job deletes the export file. Deleting the account deletes it as well
 
 ---
 
@@ -36,12 +38,14 @@ These properties control the data export behavior. On the testserver and product
 
 | **Variable** | **Description** | **Default** |
 |---|---|---|
-| `AET_DATA_EXPORT_ROOT` | Filesystem path where export ZIP files are stored | `/tmp/doc-apply-exports` |
+| `AET_DATA_EXPORT_ROOT` | Filesystem path where export ZIP files are stored | `exports` below `AET_STORAGE_ROOT` |
 | `AET_DATA_EXPORT_EXPIRES_DAYS` | Number of days the download link remains valid | `1` |
 | `AET_DATA_EXPORT_CRON` | Cron schedule for processing pending exports | `*/15 * * * * *` (every 15 seconds) |
+| `AET_DATA_EXPORT_CLEANUP_CRON` | Cron schedule for deleting expired export files | `0 0 * * * *` (every hour) |
+| `AET_ADMIN_EXPORT_STORAGE_DIR` | Filesystem path for the archives of the admin bulk export, emptied when the server starts | `admin-exports` below `AET_STORAGE_ROOT` |
 | `AET_CLIENT_URL` | Base URL used to build download links in notification emails | — |
 | `AET_STORAGE_IMAGE_ROOT` | Root path for image resolution during export packaging | — |
 
 :::warning
-Make sure `AET_DATA_EXPORT_ROOT` points to a persistent volume on production, not `/tmp`. The default is only suitable for local development.
+If you set `AET_DATA_EXPORT_ROOT` on production, point it to a persistent volume, not to `/tmp`. The server restricts the directory to its own user.
 :::
