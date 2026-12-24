@@ -9,6 +9,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
@@ -30,17 +31,20 @@ public class SecurityConfiguration {
     private final CorsFilter corsFilter;
     private final Set<String> allowedOrigins;
     private final String contentSecurityPolicy;
+    private final boolean apiDocsEnabled;
 
     public SecurityConfiguration(
         CustomJwtAuthenticationConverter customJwtAuthenticationConverter,
         CorsFilter corsFilter,
         @Value("${app.webauthn.allowed-origins:http://localhost:4200,http://localhost:8080}") Set<String> allowedOrigins,
-        @Value("${keycloak.url}") String keycloakUrl
+        @Value("${keycloak.url}") String keycloakUrl,
+        @Value("${springdoc.api-docs.enabled:false}") boolean apiDocsEnabled
     ) {
         this.customJwtAuthenticationConverter = customJwtAuthenticationConverter;
         this.corsFilter = corsFilter;
         this.allowedOrigins = allowedOrigins;
         this.contentSecurityPolicy = contentSecurityPolicy(keycloakUrl);
+        this.apiDocsEnabled = apiDocsEnabled;
     }
 
     /**
@@ -174,14 +178,10 @@ public class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers("/.well-known/assetlinks.json")
                     .permitAll()
-                    .requestMatchers("/management/prometheus/**")
-                    .permitAll()
-                    .requestMatchers(("/api-docs"))
-                    .permitAll()
-                    .requestMatchers(("/api-docs.yaml"))
-                    .permitAll()
-                    .requestMatchers("/swagger-ui/**")
-                    .permitAll()
+                    .requestMatchers("/management/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers("/api-docs/**", "/api-docs.yaml", "/swagger-ui/**")
+                    .access((authentication, context) -> new AuthorizationDecision(apiDocsEnabled))
                     .anyRequest()
                     .denyAll()
             )

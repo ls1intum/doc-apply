@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { ComplianceIssueDTO as ComplianceIssue } from 'app/generated/model/compliance-issue-dto';
+import { ComplianceIssueDTO } from 'app/generated/model/compliance-issue-dto';
 import { Component, ElementRef, computed, effect, inject, input, output } from '@angular/core';
-import { ComplianceIssueActionEnum } from 'app/generated/model/compliance-issue';
+import { ComplianceIssueDTOActionEnum } from 'app/generated/model/compliance-issue-dto';
 import { SuggestionSystemComponent } from 'app/shared/components/molecules/suggestion-system/suggestion-system.component';
 
 @Component({
@@ -19,7 +19,7 @@ import { SuggestionSystemComponent } from 'app/shared/components/molecules/sugge
  */
 export class CompliancePopoverComponent {
   /** Issue to display. While undefined the popover stays hidden. */
-  issue = input<ComplianceIssue | undefined>(undefined);
+  issue = input<ComplianceIssueDTO | undefined>(undefined);
 
   /** Viewport X coordinate. Positions the popover horizontally near the hovered word. */
   x = input<number>(0);
@@ -28,10 +28,10 @@ export class CompliancePopoverComponent {
   y = input<number>(0);
 
   /** Emits the displayed issue when the user applies its suggestion. */
-  readonly accept = output<ComplianceIssue>();
+  readonly accept = output<ComplianceIssueDTO>();
 
   /** Emits the displayed issue when the user dismisses it without applying the suggestion. */
-  readonly dismiss = output<ComplianceIssue>();
+  readonly dismiss = output<ComplianceIssueDTO>();
 
   /** Emits when the pointer leaves the popover, a click lands outside it or Escape is pressed, so the parent can hide it. */
   readonly closed = output();
@@ -39,11 +39,11 @@ export class CompliancePopoverComponent {
   /** Translation key for the action button, chosen from the issue's action so the label matches what applying it does. */
   readonly actionButtonLabel = computed(() => {
     switch (this.issue()?.action) {
-      case ComplianceIssueActionEnum.Replace:
+      case ComplianceIssueDTOActionEnum.Replace:
         return 'jobCreationForm.positionDetailsSection.jobDescription.popover.replaceButton';
-      case ComplianceIssueActionEnum.Add:
+      case ComplianceIssueDTOActionEnum.Add:
         return 'jobCreationForm.positionDetailsSection.jobDescription.popover.addButton';
-      case ComplianceIssueActionEnum.Remove:
+      case ComplianceIssueDTOActionEnum.Remove:
         return 'jobCreationForm.positionDetailsSection.jobDescription.popover.removeButton';
       default:
         return 'jobCreationForm.positionDetailsSection.jobDescription.popover.applyButton';

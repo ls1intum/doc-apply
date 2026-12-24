@@ -16,4 +16,6 @@ public enum AiUsageFeature {
     DOCUMENT_EXTRACTION,
     /** The automatic translation of a research group email template into its missing language. */
     EMAIL_TEMPLATE_TRANSLATION,
+    /** The check of a job description for legal and gender-biased wording, including its transfer to the other language. */
+    JOB_DESCRIPTION_ANALYSIS,
 }

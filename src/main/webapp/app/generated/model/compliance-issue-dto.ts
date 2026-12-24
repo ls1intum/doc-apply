@@ -17,7 +17,7 @@ export interface ComplianceIssueDTO {
     readonly id?: string;
     readonly language?: string;
     readonly suggestion?: string;
-    readonly text?: string;
+    readonly text: string;
 }
 
 export type ComplianceIssueDTOActionEnum = 'REPLACE' | 'ADD' | 'REMOVE';

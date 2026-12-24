@@ -1,4 +1,4 @@
-import { ComplianceIssue, ComplianceIssueActionEnum } from 'app/generated/model/compliance-issue';
+import { ComplianceIssueDTO, ComplianceIssueDTOActionEnum } from 'app/generated/model/compliance-issue-dto';
 
 /** Returns the end of the sentence containing a compliance snippet. */
 function findSentenceEnd(text: string, snippetEnd: number): number {
@@ -10,9 +10,9 @@ function findSentenceEnd(text: string, snippetEnd: number): number {
 /** Converts a compliance suggestion into a text edit. */
 export function getComplianceSuggestionTextEdit(
   text: string,
-  issue: ComplianceIssue,
+  issue: ComplianceIssueDTO,
 ): { index: number; deleteLength: number; insert: string } | undefined {
-  const target = issue.text?.trim() ?? '';
+  const target = issue.text.trim();
   const suggestion = issue.suggestion?.trim() ?? '';
   if (!target) return undefined;
 
@@ -20,11 +20,11 @@ export function getComplianceSuggestionTextEdit(
   if (index === -1) return undefined;
 
   switch (issue.action) {
-    case ComplianceIssueActionEnum.Replace:
+    case ComplianceIssueDTOActionEnum.Replace:
       return { index, deleteLength: target.length, insert: suggestion };
-    case ComplianceIssueActionEnum.Remove:
+    case ComplianceIssueDTOActionEnum.Remove:
       return { index, deleteLength: target.length, insert: '' };
-    case ComplianceIssueActionEnum.Add:
+    case ComplianceIssueDTOActionEnum.Add:
       return { index: findSentenceEnd(text, index + target.length), deleteLength: 0, insert: ` ${suggestion}` };
     default:
       return undefined;
@@ -32,7 +32,7 @@ export function getComplianceSuggestionTextEdit(
 }
 
 /** Applies an issue to stored editor HTML without switching language tabs. */
-export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceIssue): string | undefined {
+export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceIssueDTO): string | undefined {
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   const container = parsed.body;
   const walker = parsed.createTreeWalker(container, NodeFilter.SHOW_TEXT);

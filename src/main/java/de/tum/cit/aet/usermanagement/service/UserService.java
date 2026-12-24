@@ -386,6 +386,9 @@ public class UserService {
     public void updateAiConsent(String userId, boolean aiFeaturesEnabled) {
         User user = findById(userId);
         user.setAiFeaturesEnabled(aiFeaturesEnabled);
+        if (aiFeaturesEnabled && user.getAiConsentedAt() == null) {
+            user.setAiConsentedAt(LocalDateTime.now());
+        }
         userRepository.save(user);
     }
 
@@ -398,19 +401,6 @@ public class UserService {
      */
     public Optional<User> findWithRolesByUserId(UUID userId) {
         return userRepository.findWithResearchGroupRolesByUserId(userId);
-    }
-
-    /**
-     * Sets {@code aiConsentedAt} to now on first AI usage. No-op when already recorded.
-     *
-     * @param user the managed user entity
-     */
-    public void markAiConsentIfMissing(User user) {
-        if (user.getAiConsentedAt() != null) {
-            return;
-        }
-        user.setAiConsentedAt(LocalDateTime.now());
-        userRepository.save(user);
     }
 
     /**

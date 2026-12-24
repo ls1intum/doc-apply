@@ -22,6 +22,13 @@ logging:
     liquibase: INFO
 
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  info:
+    git:
+      mode: simple
   prometheus:
     metrics:
       export:

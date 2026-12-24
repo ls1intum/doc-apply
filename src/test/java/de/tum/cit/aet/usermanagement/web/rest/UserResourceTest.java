@@ -225,6 +225,23 @@ public class UserResourceTest extends AbstractResourceTest {
         return Stream.of("a".repeat(256), "Ada\u0000");
     }
 
+    @Test
+    void shouldRecordConsentOnlyWhenUserSwitchesAiOn() {
+        assertThat(consentTimeAfterSettingAiTo(false)).isNull();
+
+        LocalDateTime consentedAt = consentTimeAfterSettingAiTo(true);
+
+        assertThat(consentedAt).isNotNull();
+        assertThat(consentTimeAfterSettingAiTo(true)).isEqualTo(consentedAt);
+    }
+
+    private LocalDateTime consentTimeAfterSettingAiTo(boolean enabled) {
+        api
+            .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_APPLICANT"))
+            .putAndRead(API_BASE_PATH + "/ai-consent", enabled, Void.class, 204);
+        return userRepository.findById(currentUser.getUserId()).orElseThrow().getAiConsentedAt();
+    }
+
     @Nested
     class UpdateUserName {
 

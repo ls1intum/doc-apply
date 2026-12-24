@@ -1,6 +1,6 @@
 package de.tum.cit.aet.ai.web;
 
-import de.tum.cit.aet.ai.domain.ComplianceIssue;
+import de.tum.cit.aet.ai.dto.ComplianceIssueDTO;
 import de.tum.cit.aet.ai.dto.ExtractedApplicationDataDTO;
 import de.tum.cit.aet.ai.dto.JobAnalysisDTO;
 import de.tum.cit.aet.ai.dto.MapComplianceIssuesRequestDTO;
@@ -8,7 +8,7 @@ import de.tum.cit.aet.ai.dto.TranslateComplianceDTO;
 import de.tum.cit.aet.ai.service.AiFeatureToggleService;
 import de.tum.cit.aet.ai.service.AiService;
 import de.tum.cit.aet.core.dto.AnalyzeJobDescriptionRequestDTO;
-import de.tum.cit.aet.core.security.annotations.ApplicantOrAdmin;
+import de.tum.cit.aet.core.security.annotations.Applicant;
 import de.tum.cit.aet.core.security.annotations.ProfessorOrEmployee;
 import de.tum.cit.aet.core.security.annotations.ProfessorOrEmployeeOrAdmin;
 import de.tum.cit.aet.job.dto.JobFormDTO;
@@ -118,7 +118,7 @@ public class AiResource {
      */
     @ProfessorOrEmployeeOrAdmin
     @PostMapping(value = "map-compliance-issues", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<List<ComplianceIssue>> mapComplianceIssues(@Valid @RequestBody MapComplianceIssuesRequestDTO request) {
+    public ResponseEntity<List<ComplianceIssueDTO>> mapComplianceIssues(@Valid @RequestBody MapComplianceIssuesRequestDTO request) {
         if (!aiFeatureToggleService.isAiAvailable()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
@@ -137,7 +137,7 @@ public class AiResource {
      * @param saveData      whether to persist the extracted data into the application
      * @return a ResponseEntity containing the extracted data
      */
-    @ApplicantOrAdmin
+    @Applicant
     @PutMapping(value = "extractPdfData", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ExtractedApplicationDataDTO> extractPdfData(
         @RequestParam(value = "applicationId", required = false) String applicationId,

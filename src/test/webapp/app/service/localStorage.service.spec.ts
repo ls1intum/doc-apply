@@ -6,6 +6,7 @@ describe('LocalStorageService', () => {
   beforeEach(() => {
     service = new LocalStorageService();
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -34,8 +35,16 @@ describe('LocalStorageService', () => {
   it('should save a draft under its application id and load it back', () => {
     service.saveApplicationDraft(makeDraft(new Date()));
 
-    expect(localStorage.getItem('application_draft_A123')).not.toBeNull();
+    expect(sessionStorage.getItem('application_draft_A123')).not.toBeNull();
     expect(service.loadApplicationDraft('A123', undefined)?.applicationId).toBe('A123');
+  });
+
+  it('should keep drafts out of the storage that outlives the browser tab', () => {
+    localStorage.setItem('application_draft_job_old', '{}');
+
+    new LocalStorageService().saveApplicationDraft(makeDraft(new Date()));
+
+    expect(Object.keys(localStorage).filter(key => key.startsWith('application_draft_'))).toEqual([]);
   });
 
   it('should save a draft under its job id when it has no application id', () => {
@@ -48,14 +57,14 @@ describe('LocalStorageService', () => {
 
     service.saveApplicationDraft(draftOnlyJob);
 
-    expect(JSON.parse(localStorage.getItem('application_draft_job_J123') ?? '{}').jobId).toBe('J123');
+    expect(JSON.parse(sessionStorage.getItem('application_draft_job_J123') ?? '{}').jobId).toBe('J123');
   });
 
   it('should drop a draft older than 30 days instead of loading it', () => {
     service.saveApplicationDraft(makeDraft(new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)));
 
     expect(service.loadApplicationDraft('A123', undefined)).toBeNull();
-    expect(localStorage.getItem('application_draft_A123')).toBeNull();
+    expect(sessionStorage.getItem('application_draft_A123')).toBeNull();
   });
 
   it.each([

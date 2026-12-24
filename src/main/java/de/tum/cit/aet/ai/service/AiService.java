@@ -2,6 +2,7 @@ package de.tum.cit.aet.ai.service;
 
 import de.tum.cit.aet.ai.constants.AiUsageFeature;
 import de.tum.cit.aet.ai.domain.ComplianceIssue;
+import de.tum.cit.aet.ai.dto.ComplianceIssueDTO;
 import de.tum.cit.aet.ai.dto.ExtractedApplicationDataDTO;
 import de.tum.cit.aet.ai.dto.ExtractedCertificateDataDTO;
 import de.tum.cit.aet.ai.dto.JobAnalysisDTO;
@@ -39,6 +40,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -233,23 +236,30 @@ public class AiService {
                 if (error instanceof CancellationException) {
                     return;
                 }
-                aiFeatureToggleService.recordFailure();
+                aiFeatureToggleService.recordFailure(error);
                 recordAiUsageSafely(feature, false, userId, AiUsageMetrics.from(usageResponse.get()));
             });
     }
 
     /**
-     * Counts an AI request of the current user and checks that they may edit the job it is made for. Runs before the
-     * model is called and before running AI work of the job is cancelled.
+     * Checks that the current user has AI features switched on, counts their request and checks that they may edit the
+     * job it is made for. Runs before the model is called and before running AI work of the job is cancelled.
      *
      * @param jobId the job the request belongs to, or null when there is none yet
      * @throws TooManyRequestsException if the user has used up their requests
-     * @throws AccessDeniedException    if the user has no access to the job
+     * @throws AccessDeniedException    if the user has switched AI features off or has no access to the job
      */
     private void assertMayUseAiFor(UUID jobId) {
+        assertAiConsent();
         rateLimiter.acquire(RateLimit.AI_REQUEST_PER_USER, currentUserService.getUserId());
         if (jobId != null) {
             jobService.assertCanManageJob(jobId);
+        }
+    }
+
+    private void assertAiConsent() {
+        if (!currentUserService.getUser().isAiFeaturesEnabled()) {
+            throw new AccessDeniedException("AI features are switched off for this user");
         }
     }
 
@@ -379,7 +389,7 @@ public class AiService {
             aiFeatureToggleService.recordSuccess();
             recordAiUsageSafely(AiUsageFeature.EMAIL_TEMPLATE_TRANSLATION, true, triggeredBy, AiUsageMetrics.from(response.response()));
         } catch (Exception e) {
-            aiFeatureToggleService.recordFailure();
+            aiFeatureToggleService.recordFailure(e);
             recordAiUsageSafely(AiUsageFeature.EMAIL_TEMPLATE_TRANSLATION, false, triggeredBy, AiUsageMetrics.EMPTY);
             throw new InternalServerException("The email template translation failed", e);
         }
@@ -467,7 +477,7 @@ public class AiService {
                 aiFeatureToggleService.recordSuccess();
                 recordAiUsageSafely(AiUsageFeature.DOCUMENT_EXTRACTION, true, triggeredBy, AiUsageMetrics.from(responseEntity.response()));
             } catch (Exception e) {
-                aiFeatureToggleService.recordFailure();
+                aiFeatureToggleService.recordFailure(e);
                 recordAiUsageSafely(AiUsageFeature.DOCUMENT_EXTRACTION, false, triggeredBy, AiUsageMetrics.EMPTY);
                 throw e;
             }
@@ -527,8 +537,8 @@ public class AiService {
         boolean isCv,
         boolean saveData
     ) {
+        assertAiConsent();
         rateLimiter.acquire(RateLimit.AI_EXTRACTION_PER_USER, currentUserService.getUserId());
-        currentUserService.markAiConsentForCurrentUser();
 
         List<Resource> docs = new ArrayList<>();
 
@@ -576,9 +586,6 @@ public class AiService {
      * @return the persisted combined analysis, or the rule-based result when AI is unavailable
      */
     public JobAnalysisDTO analyzeCurrentJobDescription(AnalyzeJobDescriptionRequestDTO jobFormDTO, String lang, String userLang) {
-        if (!Boolean.TRUE.equals(currentUserService.getUser().isAiFeaturesEnabled())) {
-            throw new AccessDeniedException("AI consent is required for compliance analysis");
-        }
         assertMayUseAiFor(jobFormDTO.jobId());
         String rawText = "de".equals(lang) ? jobFormDTO.jobDescriptionDE() : jobFormDTO.jobDescriptionEN();
         String text = rawText == null ? "" : Jsoup.parse(rawText).text();
@@ -611,9 +618,10 @@ public class AiService {
      * @return the verified AI findings, or an empty set when the request fails
      */
     private Set<BiasedIssue> requestGenderFindings(String text, String lang) {
+        UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
         List<BiasedIssue> findings;
         try {
-            findings = chatClient
+            ResponseEntity<ChatResponse, List<BiasedIssue>> answer = chatClient
                 .prompt()
                 .user(u ->
                     u
@@ -624,10 +632,13 @@ public class AiService {
                         .param("jobDescription", text)
                 )
                 .call()
-                .entity(genderBiasOutputConverter);
+                .responseEntity(genderBiasOutputConverter);
+            findings = answer.entity();
             aiFeatureToggleService.recordSuccess();
+            recordAiUsageSafely(AiUsageFeature.JOB_DESCRIPTION_ANALYSIS, true, triggeredBy, AiUsageMetrics.from(answer.response()));
         } catch (Exception e) {
-            aiFeatureToggleService.recordFailure();
+            aiFeatureToggleService.recordFailure(e);
+            recordAiUsageSafely(AiUsageFeature.JOB_DESCRIPTION_ANALYSIS, false, triggeredBy, AiUsageMetrics.EMPTY);
             log.warn("AI gender-bias analysis failed; using curated findings only", e);
             return Set.of();
         }
@@ -668,25 +679,23 @@ public class AiService {
         Set<BiasedIssue> analysis,
         Integer genderScore
     ) {
+        UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
         List<ComplianceIssue> complianceIssues;
         try {
-            String response = aiPriorityService
-                .background(
-                    jobId,
-                    chatClient
-                        .prompt()
-                        .user(u ->
-                            u
-                                .text(complianceResource)
-                                .param("descriptionLanguage", lang)
-                                .param("userLang", userLang)
-                                .param("jobDescription", text)
-                                .param("format", complianceOutputConverter.getFormat())
-                        )
-                        .stream()
-                        .chatResponse()
+            Flux<ChatResponse> responses = chatClient
+                .prompt()
+                .user(u ->
+                    u
+                        .text(complianceResource)
+                        .param("descriptionLanguage", lang)
+                        .param("userLang", userLang)
+                        .param("jobDescription", text)
+                        .param("format", complianceOutputConverter.getFormat())
                 )
-                .mapNotNull(chatResponse -> chatResponse.getResult() != null ? chatResponse.getResult().getOutput().getText() : null)
+                .stream()
+                .chatResponse();
+            String response = aiPriorityService
+                .background(jobId, recordAndStream(responses, AiUsageFeature.JOB_DESCRIPTION_ANALYSIS, triggeredBy))
                 .collect(StringBuilder::new, StringBuilder::append)
                 .map(StringBuilder::toString)
                 .block();
@@ -695,11 +704,9 @@ public class AiService {
             }
             complianceIssues = ComplianceSuggestionNormalizer.normalize(text, complianceOutputConverter.convert(response));
             complianceIssues.forEach(issue -> issue.setLanguage(lang));
-            aiFeatureToggleService.recordSuccess();
         } catch (CancellationException e) {
             throw e;
         } catch (Exception e) {
-            aiFeatureToggleService.recordFailure();
             throw new InternalServerException("Compliance analysis parsing failed", e);
         }
 
@@ -718,11 +725,13 @@ public class AiService {
      * and proper names. An issue is discarded only when neither snippet occurs verbatim in
      * the target text, because it could not be highlighted or replaced reliably.
      * Empty source issues mean no issues were found, so stale target-language issues are cleared.
+     * Only issues that are stored for the source language are stored for the target language, with their stored details.
+     * An issue the user accepted in the meantime is no longer stored, so it is mapped for the answer only.
      *
      * @param request DTO containing the source compliance issues, translated text, target language, and job ID
-     * @return the persisted list of mapped issues, in the same order as sourceIssues
+     * @return the mapped issues, in the same order as in the request
      */
-    public List<ComplianceIssue> mapComplianceIssues(MapComplianceIssuesRequestDTO request) {
+    public List<ComplianceIssueDTO> mapComplianceIssues(MapComplianceIssuesRequestDTO request) {
         assertMayUseAiFor(request.jobId());
         if (request.complianceIssues().isEmpty()) {
             jobService.updateComplianceIssues(request.jobId(), List.of(), request.toLang());
@@ -732,14 +741,13 @@ public class AiService {
         String issues = request
             .complianceIssues()
             .stream()
-            .map(
-                issue -> "Text: " + issue.getText().trim() + "\nSuggestion: " + (issue.getSuggestion() == null ? "" : issue.getSuggestion())
-            )
+            .map(issue -> "Text: " + issue.text().trim() + "\nSuggestion: " + (issue.suggestion() == null ? "" : issue.suggestion()))
             .collect(Collectors.joining("\n---\n"));
 
+        UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
         List<String> mappedTexts;
         try {
-            mappedTexts = chatClient
+            ResponseEntity<ChatResponse, List<String>> answer = chatClient
                 .prompt()
                 .user(u ->
                     u
@@ -750,25 +758,29 @@ public class AiService {
                         .param("targetLanguage", request.toLang())
                 )
                 .call()
-                .entity(snippetOutputConverter);
+                .responseEntity(snippetOutputConverter);
+            mappedTexts = answer.entity();
             aiFeatureToggleService.recordSuccess();
+            recordAiUsageSafely(AiUsageFeature.JOB_DESCRIPTION_ANALYSIS, true, triggeredBy, AiUsageMetrics.from(answer.response()));
         } catch (Exception e) {
-            aiFeatureToggleService.recordFailure();
+            aiFeatureToggleService.recordFailure(e);
+            recordAiUsageSafely(AiUsageFeature.JOB_DESCRIPTION_ANALYSIS, false, triggeredBy, AiUsageMetrics.EMPTY);
             throw new InternalServerException("Compliance issue mapping failed", e);
         }
 
         if (mappedTexts == null || mappedTexts.size() != request.complianceIssues().size() * 2) {
-            aiFeatureToggleService.recordFailure();
             throw new InternalServerException("Mapping returned an invalid number of snippets");
         }
 
+        List<ComplianceIssue> storedSourceIssues = jobService.getComplianceIssuesInOtherLanguage(request.jobId(), request.toLang());
+        Set<ComplianceIssue> issuesToStore = new HashSet<>();
         List<ComplianceIssue> mappedIssues = new ArrayList<>();
         for (int i = 0; i < request.complianceIssues().size(); i++) {
-            ComplianceIssue sourceIssue = request.complianceIssues().get(i);
+            ComplianceIssueDTO sourceIssue = request.complianceIssues().get(i);
             String mappedText = mappedTexts.get(i * 2);
             String mapped = mappedText == null ? null : mappedText.trim();
             if (!SnippetMatcher.isVerbatim(request.translatedText(), mapped)) {
-                String sourceText = sourceIssue.getText() == null ? null : sourceIssue.getText().trim();
+                String sourceText = sourceIssue.text().trim();
                 if (SnippetMatcher.isVerbatim(request.translatedText(), sourceText)) {
                     mapped = sourceText;
                 } else {
@@ -776,25 +788,37 @@ public class AiService {
                     continue;
                 }
             }
-            mappedIssues.add(
-                new ComplianceIssue(
-                    sourceIssue.getId(),
-                    sourceIssue.getCategory(),
-                    mapped,
-                    sourceIssue.getArticle(),
-                    sourceIssue.getExplanation(),
-                    sourceIssue.getAction(),
-                    mappedTexts.get(i * 2 + 1).trim(),
-                    request.toLang()
-                )
+            Optional<ComplianceIssueDTO> storedIssue = storedSourceIssues
+                .stream()
+                .filter(issue -> Objects.equals(issue.getId(), sourceIssue.id()) && Objects.equals(issue.getText(), sourceIssue.text()))
+                .findFirst()
+                .map(ComplianceIssueDTO::from);
+            ComplianceIssueDTO details = storedIssue.orElse(sourceIssue);
+            ComplianceIssue mappedIssue = new ComplianceIssue(
+                details.id(),
+                details.category(),
+                mapped,
+                details.article(),
+                details.explanation(),
+                details.action(),
+                mappedTexts.get(i * 2 + 1).trim(),
+                request.toLang()
             );
+            mappedIssues.add(mappedIssue);
+            if (storedIssue.isPresent()) {
+                issuesToStore.add(mappedIssue);
+            }
         }
 
         List<ComplianceIssue> cleanedIssues = ComplianceSuggestionNormalizer.normalize(
             Jsoup.parse(request.translatedText()).text(),
             mappedIssues
         );
-        jobService.updateComplianceIssues(request.jobId(), cleanedIssues, request.toLang());
-        return cleanedIssues;
+        jobService.updateComplianceIssues(
+            request.jobId(),
+            cleanedIssues.stream().filter(issuesToStore::contains).toList(),
+            request.toLang()
+        );
+        return cleanedIssues.stream().map(ComplianceIssueDTO::from).toList();
     }
 }

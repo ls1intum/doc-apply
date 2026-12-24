@@ -349,7 +349,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: {$ref: '#/components/schemas/ComplianceIssue'}
+                items: {$ref: '#/components/schemas/ComplianceIssueDTO'}
   /api/ai/translate-email-template:
     post:
       tags: [ai-resource]
@@ -3347,7 +3347,8 @@ components:
         totalTokens: {type: integer, format: int64}
     AiUsageFeature:
       type: string
-      enum: [JOB_DESCRIPTION_GENERATION, TRANSLATION, DOCUMENT_EXTRACTION, EMAIL_TEMPLATE_TRANSLATION]
+      enum: [JOB_DESCRIPTION_GENERATION, TRANSLATION, DOCUMENT_EXTRACTION, EMAIL_TEMPLATE_TRANSLATION,
+        JOB_DESCRIPTION_ANALYSIS]
     AiUsageGranularity:
       type: string
       enum: [HOUR, DAY, WEEK, MONTH]
@@ -3594,21 +3595,6 @@ components:
         deleteSlot: {type: boolean}
         sendReinvite: {type: boolean}
       required: [deleteSlot, sendReinvite]
-    ComplianceIssue:
-      type: object
-      properties:
-        action:
-          type: string
-          enum: [REPLACE, ADD, REMOVE]
-        article: {type: string}
-        category:
-          type: string
-          enum: [CRITICAL_AGG, TRANSPARENCY, DSGVO_MINIMIZATION, PUBLIC_SECTOR]
-        explanation: {type: string}
-        id: {type: string}
-        language: {type: string}
-        suggestion: {type: string}
-        text: {type: string}
     ComplianceIssueDTO:
       type: object
       properties:
@@ -3622,8 +3608,9 @@ components:
         explanation: {type: string}
         id: {type: string}
         language: {type: string}
-        suggestion: {type: string}
-        text: {type: string}
+        suggestion: {type: string, maxLength: 50000, minLength: 0}
+        text: {type: string, maxLength: 50000, minLength: 0}
+      required: [text]
     ConflictDataDTO:
       type: object
       properties:
@@ -4207,7 +4194,7 @@ components:
       properties:
         complianceIssues:
           type: array
-          items: {$ref: '#/components/schemas/ComplianceIssue'}
+          items: {$ref: '#/components/schemas/ComplianceIssueDTO'}
           maxItems: 100
           minItems: 0
         jobId: {type: string, format: uuid}

@@ -9,6 +9,8 @@ export interface ApplicationDraftData {
   timestamp: string;
 }
 
+const DRAFT_KEY_PREFIX = 'application_draft_';
+
 @Injectable({
   providedIn: 'root',
 })
@@ -17,23 +19,35 @@ export class LocalStorageService {
   readonly SIDEBAR_STATE_KEY = 'sidebarCollapsed';
   readonly sidebarCollapsed = signal(localStorage.getItem(this.SIDEBAR_STATE_KEY) === 'true');
 
+  /** Removes drafts that earlier versions kept in the storage every later user of the browser can read. */
+  constructor() {
+    Object.keys(localStorage)
+      .filter(key => key.startsWith(DRAFT_KEY_PREFIX))
+      .forEach(key => localStorage.removeItem(key));
+  }
+
   // =======================================================
   // STORING APPLICATION DRAFT DATA
   // =======================================================
 
+  /**
+   * Keeps a draft until the browser tab is closed, because it holds personal data and the computer may be shared.
+   *
+   * @param data the draft to keep
+   */
   saveApplicationDraft(data: ApplicationDraftData): void {
     const key = this.getApplicationKey(data.applicationId, data.jobId);
     try {
-      localStorage.setItem(key, JSON.stringify(data));
+      sessionStorage.setItem(key, JSON.stringify(data));
     } catch (error) {
-      console.error('Failed to save to local storage:', error);
+      console.error('Failed to save to session storage:', error);
       throw new Error('Failed to save application data locally.');
     }
   }
 
   loadApplicationDraft(applicationId?: string, jobId?: string): ApplicationDraftData | null {
     const key = this.getApplicationKey(applicationId, jobId);
-    const savedData = localStorage.getItem(key);
+    const savedData = sessionStorage.getItem(key);
     if (savedData === null || savedData === '') return null;
 
     const parsed = JSON.parse(savedData) as ApplicationDraftData;
@@ -54,9 +68,9 @@ export class LocalStorageService {
   clearApplicationDraft(applicationId?: string, jobId?: string): void {
     const key = this.getApplicationKey(applicationId, jobId);
     try {
-      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
     } catch (error) {
-      console.error('Failed to clear local storage:', error);
+      console.error('Failed to clear session storage:', error);
     }
   }
   // =======================================================
@@ -100,8 +114,8 @@ export class LocalStorageService {
   }
 
   private getApplicationKey(applicationId?: string, jobId?: string): string {
-    if (hasText(applicationId)) return `application_draft_${applicationId}`;
-    if (hasText(jobId)) return `application_draft_job_${jobId}`;
+    if (hasText(applicationId)) return `${DRAFT_KEY_PREFIX}${applicationId}`;
+    if (hasText(jobId)) return `${DRAFT_KEY_PREFIX}job_${jobId}`;
     throw new Error('Either applicationId or jobId is required.');
   }
 }

@@ -14,7 +14,7 @@ import { InfoIconComponent } from 'app/shared/components/atoms/info-icon/info-ic
 import { ChangeDetectorRef } from '@angular/core';
 import { viewChild } from '@angular/core';
 import { TranslateDirective } from 'app/shared/language';
-import { ComplianceIssueCategoryEnum, ComplianceIssueCategoryEnumValues } from 'app/generated/model/compliance-issue';
+import { ComplianceIssueDTOCategoryEnum, ComplianceIssueDTOCategoryEnumValues } from 'app/generated/model/compliance-issue-dto';
 
 import { BaseInputDirective } from '../base-input/base-input.component';
 
@@ -46,7 +46,7 @@ class HighlightBlot extends Inline {
   ];
 
   // Fixed color classes for each compliance issue category.
-  private static readonly categoryStyles: Record<ComplianceIssueCategoryEnum, string[]> = {
+  private static readonly categoryStyles: Record<ComplianceIssueDTOCategoryEnum, string[]> = {
     CRITICAL_AGG: [
       '[border-bottom-color:var(--color-compliance-critical-border)]',
       'hover:[background-color:var(--color-compliance-critical-bg)]',
@@ -74,7 +74,7 @@ class HighlightBlot extends Inline {
    * @param value The highlight's color scheme and the key of its issue
    * @returns the span that renders the highlight
    */
-  static create(value: { category: ComplianceIssueCategoryEnum; key: string }): HTMLElement {
+  static create(value: { category: ComplianceIssueDTOCategoryEnum; key: string }): HTMLElement {
     const node = super.create() as HTMLElement;
     const classes = HighlightBlot.baseClasses.concat(HighlightBlot.categoryStyles[value.category]);
     classes.forEach((cls: string) => node.classList.add(cls));
@@ -83,9 +83,9 @@ class HighlightBlot extends Inline {
     return node;
   }
 
-  static formats(node: HTMLElement): { category: ComplianceIssueCategoryEnum; key: string } | undefined {
+  static formats(node: HTMLElement): { category: ComplianceIssueDTOCategoryEnum; key: string } | undefined {
     const data = node.dataset['category'];
-    const category = ComplianceIssueCategoryEnumValues.find(value => value === data);
+    const category = ComplianceIssueDTOCategoryEnumValues.find(value => value === data);
     if (category === undefined) return undefined;
     return { category, key: node.dataset['issueKey'] ?? '' };
   }
@@ -134,7 +134,7 @@ HIGHLIGHT_BLOTS.forEach(blot => Quill.register(blot));
  * word the Gender Decoder flagged. The caller decides which texts get which style.
  */
 export type EditorHighlight =
-  | { kind: 'compliance'; text: string; category: ComplianceIssueCategoryEnum; key: string }
+  | { kind: 'compliance'; text: string; category: ComplianceIssueDTOCategoryEnum; key: string }
   | { kind: 'genderBias'; text: string };
 
 const STANDARD_CHARACTER_LIMIT = 500;

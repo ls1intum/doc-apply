@@ -8,10 +8,10 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
-import type { ComplianceIssue } from './compliance-issue';
+import type { ComplianceIssueDTO } from './compliance-issue-dto';
 
 export interface MapComplianceIssuesRequestDTO {
-    readonly complianceIssues: Array<ComplianceIssue>;
+    readonly complianceIssues: Array<ComplianceIssueDTO>;
     readonly jobId: string;
     readonly text: string;
     readonly toLang: string;

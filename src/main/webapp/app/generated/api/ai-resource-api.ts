@@ -20,7 +20,7 @@ import { AnalyzeJobDescriptionRequestDTO } from '../model/analyze-job-descriptio
 import { ExtractedApplicationDataDTO } from '../model/extracted-application-data-dto';
 import { JobFormDTO } from '../model/job-form-dto';
 import { MapComplianceIssuesRequestDTO } from '../model/map-compliance-issues-request-dto';
-import { ComplianceIssue } from '../model/compliance-issue';
+import { ComplianceIssueDTO } from '../model/compliance-issue-dto';
 import { EmailTemplateTranslationDTO } from '../model/email-template-translation-dto';
 import { TranslateComplianceDTO } from '../model/translate-compliance-dto';
 
@@ -102,9 +102,9 @@ export class AiResourceApi {
      * 
      * @param mapComplianceIssuesRequestDTO 
      */
-    mapComplianceIssues(mapComplianceIssuesRequestDTO: MapComplianceIssuesRequestDTO): Observable<Array<ComplianceIssue>> {
+    mapComplianceIssues(mapComplianceIssuesRequestDTO: MapComplianceIssuesRequestDTO): Observable<Array<ComplianceIssueDTO>> {
         const url = `${this.basePath}/api/ai/map-compliance-issues`;
-        return this.http.post<Array<ComplianceIssue>>(url, mapComplianceIssuesRequestDTO);
+        return this.http.post<Array<ComplianceIssueDTO>>(url, mapComplianceIssuesRequestDTO);
     }
 
     /**

@@ -4,11 +4,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
 import { JobCreationFormComponent } from 'app/job/job-creation-form/job-creation-form.component';
-import {
-  ComplianceIssueDTO as ComplianceIssue,
-  ComplianceIssueDTOCategoryEnum as ComplianceIssueCategoryEnum,
-} from 'app/generated/model/compliance-issue-dto';
-import { ComplianceIssueActionEnum } from 'app/generated/model/compliance-issue';
+import { ComplianceIssueDTO, ComplianceIssueDTOCategoryEnum } from 'app/generated/model/compliance-issue-dto';
+import { ComplianceIssueDTOActionEnum } from 'app/generated/model/compliance-issue-dto';
 import { createToastServiceMock } from '../../../util/toast-service.mock';
 import { createJobResourceApiMock } from '../../../util/job-resource-api.service.mock';
 import { createAiStreamingServiceMock } from '../../../util/ai-streaming.service.mock';
@@ -39,11 +36,11 @@ describe('JobCreationFormComponent AI and compliance', () => {
 
   describe('Utility / AI helpers', () => {
     it('should keep an issue dismissed when mapping replaces its object', () => {
-      const issue: ComplianceIssue = {
+      const issue: ComplianceIssueDTO = {
         id: 'issue-1',
         language: 'de',
         text: 'dynamisch',
-        category: ComplianceIssueCategoryEnum.CriticalAgg,
+        category: ComplianceIssueDTOCategoryEnum.CriticalAgg,
       };
       const mockEditor = { highlightTexts: vi.fn() };
       Object.defineProperty(component, 'jobDescriptionEditor', { value: () => mockEditor, configurable: true });
@@ -67,13 +64,18 @@ describe('JobCreationFormComponent AI and compliance', () => {
     });
 
     it('should leave out flagged gender words from the highlights while a category filter is active', () => {
-      const issue: ComplianceIssue = { id: 'issue-1', language: 'en', text: 'young', category: ComplianceIssueCategoryEnum.CriticalAgg };
+      const issue: ComplianceIssueDTO = {
+        id: 'issue-1',
+        language: 'en',
+        text: 'young',
+        category: ComplianceIssueDTOCategoryEnum.CriticalAgg,
+      };
       const mockEditor = { highlightTexts: vi.fn() };
       Object.defineProperty(component, 'jobDescriptionEditor', { value: () => mockEditor, configurable: true });
       component.currentDescriptionLanguage.set('en');
       component.complianceIssues.set([issue]);
       component.biasedIssues.set([{ word: 'dominant', type: 'NON_INCLUSIVE', language: 'en' }]);
-      component.activeComplianceFilter.set(ComplianceIssueCategoryEnum.CriticalAgg);
+      component.activeComplianceFilter.set(ComplianceIssueDTOCategoryEnum.CriticalAgg);
 
       getPrivate(component).refreshComplianceHighlights();
 
@@ -85,14 +87,14 @@ describe('JobCreationFormComponent AI and compliance', () => {
     it('should apply a mapped replacement to both languages without translating again', async () => {
       component.jobId.set('job1');
       component.currentDescriptionLanguage.set('en');
-      const englishIssue: ComplianceIssue = {
+      const englishIssue: ComplianceIssueDTO = {
         id: 'issue-1',
         language: 'en',
         text: 'young, dynamic',
         suggestion: 'experienced, diverse',
-        action: ComplianceIssueActionEnum.Replace,
+        action: ComplianceIssueDTOActionEnum.Replace,
       };
-      const germanIssue: ComplianceIssue = {
+      const germanIssue: ComplianceIssueDTO = {
         id: englishIssue.id,
         action: englishIssue.action,
         language: 'de',
@@ -120,10 +122,10 @@ describe('JobCreationFormComponent AI and compliance', () => {
     });
 
     it("should apply the edit at Quill's index coordinates and check the description again", async () => {
-      const issue: ComplianceIssue = {
+      const issue: ComplianceIssueDTO = {
         text: 'target',
         suggestion: 'replacement',
-        action: ComplianceIssueActionEnum.Replace,
+        action: ComplianceIssueDTOActionEnum.Replace,
         language: 'en',
       };
       const mockEditor = {
@@ -141,10 +143,10 @@ describe('JobCreationFormComponent AI and compliance', () => {
     });
 
     it('should not apply an ADD suggestion when its snippet is missing', () => {
-      const issue: ComplianceIssue = {
+      const issue: ComplianceIssueDTO = {
         text: 'missing',
         suggestion: 'addition',
-        action: ComplianceIssueActionEnum.Add,
+        action: ComplianceIssueDTOActionEnum.Add,
         language: 'en',
       };
       const mockEditor = {
@@ -226,14 +228,14 @@ describe('JobCreationFormComponent AI and compliance', () => {
         }),
       );
 
-      const sourceIssue: ComplianceIssue = {
+      const sourceIssue: ComplianceIssueDTO = {
         id: 'issue-1',
         text: 'young candidate',
         suggestion: 'experienced candidate',
-        action: ComplianceIssueActionEnum.Replace,
+        action: ComplianceIssueDTOActionEnum.Replace,
         language: 'en',
       };
-      const mappedIssue: ComplianceIssue = {
+      const mappedIssue: ComplianceIssueDTO = {
         id: sourceIssue.id,
         action: sourceIssue.action,
         text: 'jungen Kandidaten',
@@ -275,10 +277,10 @@ describe('JobCreationFormComponent AI and compliance', () => {
       component.lastTranslatedEN.set('');
       mockAiStreamingService.translateJobDescriptionStream.mockResolvedValue('{"translatedText":"<p>Hallo</p>"}');
 
-      const sourceIssue: ComplianceIssue = { text: 'Hello', language: 'en' };
-      const mappedIssue: ComplianceIssue = { text: 'Hallo', language: 'de' };
-      let resolveAnalysis: (issues: ComplianceIssue[]) => void = () => undefined;
-      const sourceIssues = new Promise<ComplianceIssue[]>(resolve => {
+      const sourceIssue: ComplianceIssueDTO = { text: 'Hello', language: 'en' };
+      const mappedIssue: ComplianceIssueDTO = { text: 'Hallo', language: 'de' };
+      let resolveAnalysis: (issues: ComplianceIssueDTO[]) => void = () => undefined;
+      const sourceIssues = new Promise<ComplianceIssueDTO[]>(resolve => {
         resolveAnalysis = resolve;
       });
       const mapSpy = vi.spyOn(getPrivate(component).aiApi, 'mapComplianceIssues').mockReturnValue(of([mappedIssue]));
@@ -409,8 +411,8 @@ describe('JobCreationFormComponent AI and compliance', () => {
       component.jobDescriptionEN.set('<p>Hello dynamic team.</p>');
       component.jobDescriptionDE.set('<p>Hallo dynamisches Team.</p>');
       component.lastTranslatedEN.set('<p>Hello dynamic team.</p>');
-      const sourceIssue: ComplianceIssue = { id: 'new-issue', text: 'dynamic', language: 'en' };
-      const mappedIssue: ComplianceIssue = { id: 'new-issue', text: 'dynamisches', language: 'de' };
+      const sourceIssue: ComplianceIssueDTO = { id: 'new-issue', text: 'dynamic', language: 'en' };
+      const mappedIssue: ComplianceIssueDTO = { id: 'new-issue', text: 'dynamisches', language: 'de' };
       component.complianceIssues.set([sourceIssue]);
       const mapSpy = vi.spyOn(getPrivate(component).aiApi, 'mapComplianceIssues').mockReturnValue(of([mappedIssue]));
 

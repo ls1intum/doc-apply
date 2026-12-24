@@ -1,7 +1,7 @@
 package de.tum.cit.aet.ai.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.ai.domain.ComplianceIssue;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -15,5 +15,5 @@ public record MapComplianceIssuesRequestDTO(
     @NotNull UUID jobId,
     @NotBlank @Size(max = 50000) String text,
     @NotBlank @Size(max = 50000) String translatedText,
-    @NotNull @Size(max = 100) List<ComplianceIssue> complianceIssues
+    @NotNull @Size(max = 100) List<@NotNull @Valid ComplianceIssueDTO> complianceIssues
 ) {}

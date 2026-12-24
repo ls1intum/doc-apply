@@ -32,6 +32,7 @@ import de.tum.cit.aet.usermanagement.service.KeycloakUserService;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.MvcTestClient;
+import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.EmailVerificationOtpTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -141,6 +143,13 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
         assertThat(response.getHeader("Content-Security-Policy"))
             .contains("script-src 'self';", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'")
             .doesNotContain("script-src 'self' 'unsafe-inline'");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "/management/env", "/management/prometheus", "/management/loggers" })
+    void shouldRefuseManagementEndpointWhenUserIsNoAdmin(String path) {
+        api.getAndRead(path, null, Void.class, 401);
+        api.with(JwtPostProcessors.jwtUser(UUID.randomUUID(), "ROLE_APPLICANT")).getAndRead(path, null, Void.class, 403);
     }
 
     @Test

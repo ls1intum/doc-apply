@@ -440,12 +440,4 @@ public class CurrentUserService {
     private void hasAccessTo(EmailTemplate emailTemplate) {
         isAdminOrMemberOf(emailTemplate.getResearchGroup().getResearchGroupId());
     }
-
-    /**
-     * Records the AI consent timestamp for the current user on first AI usage.
-     * Only sets aiConsentedAt if not already set.
-     */
-    public void markAiConsentForCurrentUser() {
-        userService.markAiConsentIfMissing(getUser());
-    }
 }

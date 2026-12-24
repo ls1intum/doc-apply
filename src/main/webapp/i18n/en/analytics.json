@@ -15,7 +15,8 @@
       "jobDescriptionGeneration": "Job Description Generation",
       "translation": "Job Description Translation",
       "documentExtraction": "Document Extraction",
-      "emailTemplateTranslation": "Email Template Translation"
+      "emailTemplateTranslation": "Email Template Translation",
+      "jobDescriptionAnalysis": "Job Description Check"
     },
     "chart": {
       "triggers": "Triggers",

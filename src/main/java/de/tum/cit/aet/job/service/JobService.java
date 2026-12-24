@@ -603,9 +603,9 @@ public class JobService {
             return new JobAnalysisDTO(null, List.of(), List.of());
         }
 
-        JobGenderBiasAnalysis analysis = genderBiasAnalysisService.analyzeJobDescription(jobForm, language);
         Job job = jobRepository.findByIdForUpdate(jobForm.jobId()).orElseThrow(() -> EntityNotFoundException.forId("Job", jobForm.jobId()));
         currentUserService.isAdminOrMemberOf(job.getResearchGroup());
+        JobGenderBiasAnalysis analysis = genderBiasAnalysisService.analyzeJobDescription(jobForm, language);
         replaceBiasedIssuesForLanguage(job, analysis.issues(), language);
         Integer combinedScore =
             analysis.score() == null
@@ -672,25 +672,6 @@ public class JobService {
     }
 
     /**
-     * Updates the job description of a job in the specified language.
-     * The translated text is sanitized to remove unsafe HTML before persisting.
-     *
-     * @param jobId          the ID of the job to update
-     * @param toLang         the target language ("de" or "en")
-     * @param translatedText the translated job description text
-     */
-    public void updateJobDescriptionLanguage(String jobId, String toLang, String translatedText) {
-        Job job = jobRepository.findById(UUID.fromString(jobId)).orElseThrow(() -> EntityNotFoundException.forId("Job", jobId));
-        String sanitized = HtmlSanitizer.sanitize(translatedText);
-        if ("de".equalsIgnoreCase(toLang)) {
-            job.setJobDescriptionDE(sanitized);
-        } else if ("en".equalsIgnoreCase(toLang)) {
-            job.setJobDescriptionEN(sanitized);
-        }
-        jobRepository.save(job);
-    }
-
-    /**
      * Updates AI-generated analysis fields for a job: replaces the compliance and
      * gender-bias issues for one language and updates the combined AI score.
      * An analysis can finish after the description changed, for example when generation replaced it in the meantime.
@@ -740,6 +721,18 @@ public class JobService {
         job.setAiScore(combinedScore);
         jobRepository.save(job);
         return JobAnalysisDTO.from(combinedScore, job.getComplianceIssues(), job.getBiasedIssues());
+    }
+
+    /**
+     * Returns the stored compliance issues of a job, except those of one language. The caller has to check the access
+     * to the job.
+     *
+     * @param jobId    the job identifier
+     * @param language the language to leave out
+     * @return the issues stored for the other language
+     */
+    public List<ComplianceIssue> getComplianceIssuesInOtherLanguage(UUID jobId, String language) {
+        return jobRepository.findComplianceIssuesInOtherLanguage(jobId, language);
     }
 
     /**

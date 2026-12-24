@@ -9,13 +9,14 @@
  */
 
 
-export type AiUsageFeature = 'JOB_DESCRIPTION_GENERATION' | 'TRANSLATION' | 'DOCUMENT_EXTRACTION' | 'EMAIL_TEMPLATE_TRANSLATION';
+export type AiUsageFeature = 'JOB_DESCRIPTION_GENERATION' | 'TRANSLATION' | 'DOCUMENT_EXTRACTION' | 'EMAIL_TEMPLATE_TRANSLATION' | 'JOB_DESCRIPTION_ANALYSIS';
 
 export const AiUsageFeature = {
     JobDescriptionGeneration: 'JOB_DESCRIPTION_GENERATION' as const,
     Translation: 'TRANSLATION' as const,
     DocumentExtraction: 'DOCUMENT_EXTRACTION' as const,
     EmailTemplateTranslation: 'EMAIL_TEMPLATE_TRANSLATION' as const,
+    JobDescriptionAnalysis: 'JOB_DESCRIPTION_ANALYSIS' as const,
 } as const;
 
-export const AiUsageFeatureValues = ['JOB_DESCRIPTION_GENERATION', 'TRANSLATION', 'DOCUMENT_EXTRACTION', 'EMAIL_TEMPLATE_TRANSLATION'] as const;
+export const AiUsageFeatureValues = ['JOB_DESCRIPTION_GENERATION', 'TRANSLATION', 'DOCUMENT_EXTRACTION', 'EMAIL_TEMPLATE_TRANSLATION', 'JOB_DESCRIPTION_ANALYSIS'] as const;
