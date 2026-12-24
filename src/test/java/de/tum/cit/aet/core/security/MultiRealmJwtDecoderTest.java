@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -127,6 +128,30 @@ class MultiRealmJwtDecoderTest {
             assertThatThrownBy(() -> decoder.decode(token))
                 .isInstanceOf(BadJwtException.class)
                 .hasMessageContaining("Missing token issuer");
+        }
+    }
+
+    @Nested
+    class KeycloakTokens {
+
+        @ParameterizedTest
+        @CsvSource({ "docapply-client, Bearer, false", "other-client, Bearer, true", "docapply-client, ID, true", ", Bearer, true" })
+        void shouldRejectWhenTokenIsNoAccessTokenOfDocApplyClient(String client, String type, boolean rejected) {
+            Jwt.Builder jwt = Jwt.withTokenValue("token")
+                .header("typ", "JWT")
+                .issuer(KEYCLOAK_URL)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60))
+                .claim("typ", type);
+            if (client != null) {
+                jwt.claim("azp", client);
+            }
+
+            boolean hasErrors = MultiRealmJwtDecoder.keycloakTokenValidator(KEYCLOAK_URL, "docapply-client")
+                .validate(jwt.build())
+                .hasErrors();
+
+            assertThat(hasErrors).isEqualTo(rejected);
         }
     }
 

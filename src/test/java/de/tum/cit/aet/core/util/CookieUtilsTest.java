@@ -24,12 +24,12 @@ class CookieUtilsTest {
 
         String accessCookie = setCookieHeaders
             .stream()
-            .filter(h -> h.startsWith("access_token="))
+            .filter(h -> h.startsWith("__Host-access_token="))
             .findFirst()
             .orElseThrow();
         String refreshCookie = setCookieHeaders
             .stream()
-            .filter(h -> h.startsWith("refresh_token="))
+            .filter(h -> h.startsWith("__Host-refresh_token="))
             .findFirst()
             .orElseThrow();
 
@@ -41,8 +41,8 @@ class CookieUtilsTest {
         assertThat(refreshCookie).contains("HttpOnly");
         assertThat(refreshCookie).contains("Secure");
 
-        assertThat(accessCookie).contains("access_token=access-tok");
-        assertThat(refreshCookie).contains("refresh_token=refresh-tok");
+        assertThat(accessCookie).contains("__Host-access_token=access-tok");
+        assertThat(refreshCookie).contains("__Host-refresh_token=refresh-tok");
 
         assertThat(accessCookie).contains("Max-Age=300");
         assertThat(refreshCookie).contains("Max-Age=1800");
@@ -59,12 +59,12 @@ class CookieUtilsTest {
 
         String clearAccess = setCookieHeaders
             .stream()
-            .filter(h -> h.startsWith("access_token="))
+            .filter(h -> h.startsWith("__Host-access_token="))
             .findFirst()
             .orElseThrow();
         String clearRefresh = setCookieHeaders
             .stream()
-            .filter(h -> h.startsWith("refresh_token="))
+            .filter(h -> h.startsWith("__Host-refresh_token="))
             .findFirst()
             .orElseThrow();
 

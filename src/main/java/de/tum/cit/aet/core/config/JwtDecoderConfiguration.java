@@ -18,6 +18,7 @@ public class JwtDecoderConfiguration {
      * @param keycloakUrl base URL of the Keycloak instance
      * @param tumLoginRealm name of the TUM IDP/LDAP realm
      * @param appIssuer issuer URI used by DocApply for self-issued tokens
+     * @param keycloakClientId the DocApply client in the TUM Keycloak realm
      * @param appJwtDecoder local decoder for app-issued tokens
      * @return a decoder that selects the matching decoder per token issuer
      */
@@ -27,8 +28,9 @@ public class JwtDecoderConfiguration {
         @Value("${keycloak.url}") String keycloakUrl,
         @Value("${keycloak.tum-login-realm}") String tumLoginRealm,
         @Value("${app.token.issuer}") String appIssuer,
+        @Value("${keycloak.client-id}") String keycloakClientId,
         @Qualifier("appJwtDecoder") JwtDecoder appJwtDecoder
     ) {
-        return new MultiRealmJwtDecoder(keycloakUrl, tumLoginRealm, appIssuer, appJwtDecoder);
+        return new MultiRealmJwtDecoder(keycloakUrl, tumLoginRealm, appIssuer, appJwtDecoder, keycloakClientId);
     }
 }

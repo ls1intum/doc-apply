@@ -5,9 +5,11 @@ import de.tum.cit.aet.core.dto.PageResponseDTO;
 import de.tum.cit.aet.core.security.annotations.Admin;
 import de.tum.cit.aet.core.security.annotations.Authenticated;
 import de.tum.cit.aet.core.security.annotations.ProfessorOrAdmin;
+import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.core.service.AuthenticationService;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.ImageService;
+import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.core.util.StringUtil;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.KeycloakUserDTO;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.usermanagement.dto.UserShortDTO;
 import de.tum.cit.aet.usermanagement.service.KeycloakUserService;
 import de.tum.cit.aet.usermanagement.service.KeycloakUserService.PagedResult;
 import de.tum.cit.aet.usermanagement.service.UserService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -41,6 +44,7 @@ public class UserResource {
     private final UserService userService;
     private final KeycloakUserService keycloakUserService;
     private final CurrentUserService currentUserService;
+    private final AppTokenService appTokenService;
 
     /**
      * Returns information about the currently authenticated user.
@@ -85,14 +89,25 @@ public class UserResource {
      *
      * @param jwt of the authenticated user
      * @param dto contains the new password
+     * @param response receives the cookies of the new session, since setting a password ends all others
      * @return 204 No Content if set successfully, 400 Bad Request if the password could not be set or one is already set
      */
     @Authenticated
     @PutMapping("/password")
-    public ResponseEntity<Void> updatePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UpdatePasswordDTO dto) {
+    public ResponseEntity<Void> updatePassword(
+        @AuthenticationPrincipal Jwt jwt,
+        @Valid @RequestBody UpdatePasswordDTO dto,
+        HttpServletResponse response
+    ) {
         log.info("PUT /api/users/password - Setting initial password for subject={}", jwt.getSubject());
         boolean updated = userService.setInitialLocalPassword(jwt.getSubject(), dto.newPassword());
-        return updated ? ResponseEntity.noContent().build() : ResponseEntity.badRequest().build();
+        if (!updated) {
+            return ResponseEntity.badRequest().build();
+        }
+        UUID userId = UUID.fromString(jwt.getSubject());
+        appTokenService.endAllSessions(userId);
+        userService.findAppAccount(userId).ifPresent(user -> CookieUtils.setAuthCookies(response, appTokenService.issueFor(user)));
+        return ResponseEntity.noContent().build();
     }
 
     /**

@@ -55,6 +55,9 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         assertThat(loaded).isNotNull();
         assertThat(loaded.getClientId()).isEqualTo("services-id");
         assertThat(loaded.getState()).isEqualTo("state-123");
+        assertThat(loaded.getRedirectUri()).isEqualTo(original.getRedirectUri());
+        assertThat(loaded.getScopes()).isEqualTo(original.getScopes());
+        assertThat(loaded.getAuthorizationRequestUri()).isEqualTo(original.getAuthorizationRequestUri());
         assertThat(loaded.getAuthorizationUri()).isEqualTo("https://appleid.apple.com/auth/authorize");
         assertThat(loaded.getAdditionalParameters()).containsEntry("response_mode", "form_post");
         assertThat(loaded.getAttributes()).containsEntry(OAuth2ParameterNames.REGISTRATION_ID, "apple");
@@ -86,10 +89,10 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
     }
 
     /**
-     * A payload without a valid HMAC signature must be rejected and never deserialized.
+     * A payload without a valid HMAC signature must be rejected and never read.
      */
     @Test
-    void tamperedOrUnsignedCookieIsRejectedBeforeDeserialization() {
+    void tamperedOrUnsignedCookieIsRejected() {
         OAuth2AuthorizationRequest original = sampleRequest();
         MockHttpServletResponse saveResponse = new MockHttpServletResponse();
         repository.saveAuthorizationRequest(original, new MockHttpServletRequest(), saveResponse);

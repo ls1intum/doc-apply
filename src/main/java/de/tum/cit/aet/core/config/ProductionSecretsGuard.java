@@ -12,11 +12,12 @@ import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
- * Fails fast at startup (production profile only) when security-critical secrets are left at their built-in
+ * Fails fast at startup when security-critical secrets are left at their built-in
  * development defaults, mirroring the RSA-key guard in {@code AppTokenKeyConfiguration}. It rejects a default
  * OTP HMAC secret (which also signs the OAuth2 authorization-request cookie, so a shared default would let an
  * attacker forge it), a {@code localhost} WebAuthn relying-party id (which silently breaks passkeys), and the
  * built-in Keycloak admin client secret (which would leave the staff-lookup admin API on a well-known default).
+ * The checks run in the production profile; the HMAC secret is also checked wherever social login is active.
  */
 @Component
 public class ProductionSecretsGuard {
@@ -33,17 +34,16 @@ public class ProductionSecretsGuard {
         @Value("${app.webauthn.rp-id:localhost}") String webAuthnRpId,
         @Value("${keycloak.admin.tum.client-secret:}") String keycloakAdminClientSecret
     ) {
-        if (!environment.acceptsProfiles(Profiles.of("prod"))) {
-            return;
-        }
+        boolean production = environment.acceptsProfiles(Profiles.of("prod"));
+        boolean socialLogin = environment.acceptsProfiles(Profiles.of("social-login"));
         List<String> problems = new ArrayList<>();
-        if (otpHmacSecret.isBlank() || DEFAULT_OTP_HMAC_DIGEST.equals(sha256Hex(otpHmacSecret))) {
+        if ((production || socialLogin) && (otpHmacSecret.isBlank() || DEFAULT_OTP_HMAC_DIGEST.equals(sha256Hex(otpHmacSecret)))) {
             problems.add("OTP_HMAC_SECRET must be set to a unique value (not the built-in default)");
         }
-        if (webAuthnRpId.isBlank() || "localhost".equalsIgnoreCase(webAuthnRpId)) {
+        if (production && (webAuthnRpId.isBlank() || "localhost".equalsIgnoreCase(webAuthnRpId))) {
             problems.add("APP_WEBAUTHN_RP_ID must be set to the production relying-party domain");
         }
-        if (keycloakAdminClientSecret.isBlank() || DEFAULT_KEYCLOAK_ADMIN_CLIENT_SECRET.equals(keycloakAdminClientSecret)) {
+        if (production && (keycloakAdminClientSecret.isBlank() || DEFAULT_KEYCLOAK_ADMIN_CLIENT_SECRET.equals(keycloakAdminClientSecret))) {
             problems.add("KEYCLOAK_ADMIN_TUM_CLIENT_SECRET must be set to a unique value (not the built-in default)");
         }
         if (!problems.isEmpty()) {

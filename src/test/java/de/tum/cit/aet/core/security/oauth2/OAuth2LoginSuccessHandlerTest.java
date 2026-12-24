@@ -78,8 +78,8 @@ class OAuth2LoginSuccessHandlerTest {
         verify(userService).provisionExternalUser("applicant@gmail.com", "Ada", "Lovelace");
         verify(appTokenService).issueFor(user);
         assertThat(response.getRedirectedUrl()).isEqualTo(CLIENT_URL + "/");
-        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("access_token="));
-        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("refresh_token="));
+        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("__Host-access_token="));
+        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("__Host-refresh_token="));
     }
 
     @ParameterizedTest

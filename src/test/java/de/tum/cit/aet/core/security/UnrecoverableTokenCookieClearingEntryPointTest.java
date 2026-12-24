@@ -28,8 +28,8 @@ class UnrecoverableTokenCookieClearingEntryPointTest {
 
         assertThat(response.getStatus()).isEqualTo(401);
         List<String> cookies = response.getHeaders(HttpHeaders.SET_COOKIE);
-        assertThat(cookies).anyMatch(cookie -> cookie.startsWith("access_token=;"));
-        assertThat(cookies).anyMatch(cookie -> cookie.startsWith("refresh_token=;"));
+        assertThat(cookies).anyMatch(cookie -> cookie.startsWith("__Host-access_token=;"));
+        assertThat(cookies).anyMatch(cookie -> cookie.startsWith("__Host-refresh_token=;"));
     }
 
     @Test

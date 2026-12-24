@@ -20,6 +20,7 @@ import de.tum.cit.aet.usermanagement.service.TokenRefreshDispatcher;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -74,7 +75,8 @@ public class AuthenticationResource {
     }
 
     /**
-     * Logs out the user by revoking the refresh token and clearing authentication cookies.
+     * Logs out the user by revoking the refresh token, ending the passkey ceremony session and clearing
+     * authentication cookies.
      *
      * Public on purpose: it operates on the refresh-token cookie directly and must still succeed when the
      * short-lived access token has already expired (the client calls this exactly on session expiry).
@@ -91,9 +93,9 @@ public class AuthenticationResource {
         String refreshToken = null;
         if (request.getCookies() != null) {
             for (Cookie c : request.getCookies()) {
-                if ("access_token".equals(c.getName())) {
+                if (CookieUtils.ACCESS_TOKEN_COOKIE.equals(c.getName())) {
                     accessToken = c.getValue();
-                } else if ("refresh_token".equals(c.getName())) {
+                } else if (CookieUtils.REFRESH_TOKEN_COOKIE.equals(c.getName())) {
                     refreshToken = c.getValue();
                 }
             }
@@ -102,6 +104,10 @@ public class AuthenticationResource {
             tokenRefreshDispatcher.logout(accessToken, refreshToken);
         }
 
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
         CookieUtils.setAuthCookies(response, null);
         return ResponseEntity.ok().build();
     }
@@ -127,9 +133,9 @@ public class AuthenticationResource {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if ("access_token".equals(cookie.getName())) {
+                if (CookieUtils.ACCESS_TOKEN_COOKIE.equals(cookie.getName())) {
                     accessToken = cookie.getValue();
-                } else if ("refresh_token".equals(cookie.getName())) {
+                } else if (CookieUtils.REFRESH_TOKEN_COOKIE.equals(cookie.getName())) {
                     refreshToken = cookie.getValue();
                 }
             }

@@ -59,7 +59,7 @@ public class AuthenticationService {
     @Transactional
     public User provisionUserIfMissing(Jwt jwt) {
         // 1) Refuse a token that was already in the user's hands when their account was deleted.
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = parseSubject(jwt);
         Optional<DeletedUser> tombstone = deletedUserRepository.findById(userId);
         if (tombstone.isPresent()) {
             if (!isIssuedAfterDeletion(jwt, tombstone.get())) {
@@ -86,6 +86,14 @@ public class AuthenticationService {
         return userService.upsertUser(jwt.getSubject(), email, givenName, familyName);
     }
 
+    private static UUID parseSubject(Jwt jwt) {
+        try {
+            return UUID.fromString(jwt.getSubject());
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            throw new InvalidBearerTokenException("The token does not name a user.", ex);
+        }
+    }
+
     /**
      * Expires the cookies carrying an applicant session, so the next request arrives without one.
      */
@@ -98,16 +106,16 @@ public class AuthenticationService {
     }
 
     /**
-     * Whether the token was issued after the account was deleted, which marks it as a fresh sign-in
-     * rather than one left over from before. A token without an issued-at claim cannot be placed on
-     * either side of the deletion, so it counts as the older one.
+     * Whether the person signed in after the account was deleted. The identity provider names the time of
+     * the sign-in, which a silent token refresh keeps; without it the time of issue counts. A token with
+     * neither cannot be placed on either side of the deletion, so it counts as the older one.
      *
      * @param jwt       the token presented with the request
      * @param tombstone the record of when the account was deleted
      * @return true when the token is newer than the deletion
      */
     private boolean isIssuedAfterDeletion(Jwt jwt, DeletedUser tombstone) {
-        Instant issuedAt = jwt.getIssuedAt();
-        return issuedAt != null && issuedAt.isAfter(tombstone.getDeletedAt().toInstant(ZoneOffset.UTC));
+        Instant signedInAt = Optional.ofNullable(jwt.getClaimAsInstant("auth_time")).orElse(jwt.getIssuedAt());
+        return signedInAt != null && signedInAt.isAfter(tombstone.getDeletedAt().toInstant(ZoneOffset.UTC));
     }
 }

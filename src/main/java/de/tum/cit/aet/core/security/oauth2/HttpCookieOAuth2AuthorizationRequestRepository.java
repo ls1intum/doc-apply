@@ -4,13 +4,9 @@ import de.tum.cit.aet.core.security.otp.OtpUtil;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectStreamClass;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -18,8 +14,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
-import org.springframework.util.SerializationUtils;
 import org.springframework.web.util.WebUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Stores the pending {@link OAuth2AuthorizationRequest} in a short-lived, HMAC-signed cookie instead of the
@@ -31,9 +28,8 @@ import org.springframework.web.util.WebUtils;
  * {@code SameSite=None; Secure; HttpOnly}.
  *
  * Security: the cookie value is read before authentication, so it is treated as untrusted. It is signed with
- * HMAC-SHA256 using a server-side secret and the signature is verified (constant-time) before the
- * payload is deserialized; a forged or tampered cookie is rejected and never reaches {@link ObjectInputStream}.
- * As defence-in-depth, deserialization is additionally restricted to a small class allowlist.
+ * HMAC-SHA256 using a key derived from a server-side secret, and the signature is verified (constant-time)
+ * before the payload is read. The payload is plain JSON, so reading it cannot create arbitrary objects.
  */
 @Slf4j
 public class HttpCookieOAuth2AuthorizationRequestRepository implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
@@ -42,18 +38,20 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
     private static final Duration COOKIE_TTL = Duration.ofMinutes(5);
     private static final String SEPARATOR = ".";
 
-    /** Concrete class prefixes the serialized authorization request is composed of (allowlist for deserialization). */
-    private static final Set<String> ALLOWED_PACKAGES = Set.of("java.util.", "java.lang.", "org.springframework.security.oauth2.");
+    /** Separates the cookie key from the other uses of the server secret. */
+    private static final String KEY_PURPOSE = "oauth2-authorization-request-cookie";
 
-    private final String hmacSecret;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final String cookieKey;
 
     public HttpCookieOAuth2AuthorizationRequestRepository(String hmacSecret) {
-        this.hmacSecret = hmacSecret;
+        this.cookieKey = OtpUtil.hmacSha256Base64(hmacSecret, KEY_PURPOSE);
     }
 
     @Override
     public OAuth2AuthorizationRequest loadAuthorizationRequest(HttpServletRequest request) {
-        return readCookie(request).map(this::verifyAndDeserialize).orElse(null);
+        return readCookie(request).map(this::verifyAndRead).orElse(null);
     }
 
     @Override
@@ -66,8 +64,10 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
             writeCookie(response, "", 0);
             return;
         }
-        String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(SerializationUtils.serialize(authorizationRequest));
-        String signed = payload + SEPARATOR + OtpUtil.hmacSha256Base64(hmacSecret, payload);
+        String payload = Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(JSON.writeValueAsBytes(StoredRequest.of(authorizationRequest)));
+        String signed = payload + SEPARATOR + OtpUtil.hmacSha256Base64(cookieKey, payload);
         writeCookie(response, signed, (int) COOKIE_TTL.toSeconds());
     }
 
@@ -98,44 +98,62 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
-    private OAuth2AuthorizationRequest verifyAndDeserialize(String value) {
+    private OAuth2AuthorizationRequest verifyAndRead(String value) {
         int separatorIndex = value.lastIndexOf(SEPARATOR);
         if (separatorIndex <= 0 || separatorIndex == value.length() - 1) {
             return null;
         }
         String payload = value.substring(0, separatorIndex);
         String signature = value.substring(separatorIndex + 1);
-        if (!OtpUtil.constantTimeEquals(OtpUtil.hmacSha256Base64(hmacSecret, payload), signature)) {
+        if (!OtpUtil.constantTimeEquals(OtpUtil.hmacSha256Base64(cookieKey, payload), signature)) {
             log.debug("Rejecting OAuth2 authorization-request cookie with invalid signature");
             return null;
         }
         try {
-            byte[] bytes = Base64.getUrlDecoder().decode(payload);
-            try (ObjectInputStream in = new AllowlistObjectInputStream(new ByteArrayInputStream(bytes))) {
-                return (OAuth2AuthorizationRequest) in.readObject();
-            }
-        } catch (IOException | ClassNotFoundException | IllegalArgumentException | ClassCastException e) {
+            return JSON.readValue(Base64.getUrlDecoder().decode(payload), StoredRequest.class).toRequest();
+        } catch (JacksonException | IllegalArgumentException e) {
             log.debug("Discarding unreadable OAuth2 authorization-request cookie: {}", e.getMessage());
             return null;
         }
     }
 
-    /** {@link ObjectInputStream} that only resolves classes from a small allowlist of packages. */
-    private static final class AllowlistObjectInputStream extends ObjectInputStream {
-
-        AllowlistObjectInputStream(InputStream in) throws IOException {
-            super(in);
+    /**
+     * The fields of an authorization request that the callback needs.
+     */
+    private record StoredRequest(
+        String authorizationUri,
+        String authorizationRequestUri,
+        String clientId,
+        String redirectUri,
+        Set<String> scopes,
+        String state,
+        Map<String, Object> additionalParameters,
+        Map<String, Object> attributes
+    ) {
+        private static StoredRequest of(OAuth2AuthorizationRequest request) {
+            return new StoredRequest(
+                request.getAuthorizationUri(),
+                request.getAuthorizationRequestUri(),
+                request.getClientId(),
+                request.getRedirectUri(),
+                request.getScopes(),
+                request.getState(),
+                request.getAdditionalParameters(),
+                request.getAttributes()
+            );
         }
 
-        @Override
-        protected Class<?> resolveClass(ObjectStreamClass desc) throws IOException, ClassNotFoundException {
-            String name = desc.getName();
-            String type = name.startsWith("[") ? name.replaceAll("^\\[+L?", "") : name;
-            boolean allowed = ALLOWED_PACKAGES.stream().anyMatch(type::startsWith);
-            if (!allowed) {
-                throw new java.io.InvalidClassException(name, "Class not allowed for deserialization");
-            }
-            return super.resolveClass(desc);
+        private OAuth2AuthorizationRequest toRequest() {
+            return OAuth2AuthorizationRequest.authorizationCode()
+                .authorizationUri(authorizationUri)
+                .authorizationRequestUri(authorizationRequestUri)
+                .clientId(clientId)
+                .redirectUri(redirectUri)
+                .scopes(scopes)
+                .state(state)
+                .additionalParameters(additionalParameters)
+                .attributes(attributes)
+                .build();
         }
     }
 }

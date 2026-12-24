@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -53,6 +54,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -175,8 +177,22 @@ public class UserResourceTest extends AbstractResourceTest {
                 .andReturn();
 
             List<String> setCookies = result.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
-            assertThat(setCookies).anyMatch(cookie -> cookie.startsWith("access_token=;"));
-            assertThat(setCookies).anyMatch(cookie -> cookie.startsWith("refresh_token=;"));
+            assertThat(setCookies).anyMatch(cookie -> cookie.startsWith("__Host-access_token=;"));
+            assertThat(setCookies).anyMatch(cookie -> cookie.startsWith("__Host-refresh_token=;"));
+        }
+
+        @Test
+        void shouldRefuseRefreshedTokenWhenSignInPrecedesAccountDeletion() {
+            UUID userId = currentUser.getUserId();
+            deleteUserAndRecordTombstone(userId, LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+
+            api
+                .with(
+                    jwt()
+                        .jwt(token -> token.subject(userId.toString()).claim("auth_time", Instant.now().minusSeconds(3600)))
+                        .authorities(new SimpleGrantedAuthority("ROLE_APPLICANT"))
+                )
+                .getAndRead(API_BASE_PATH + "/me", Map.of(), Void.class, 401);
         }
 
         @Test

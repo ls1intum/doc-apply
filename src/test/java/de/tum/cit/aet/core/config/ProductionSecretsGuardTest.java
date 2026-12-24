@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.mock.env.MockEnvironment;
 
 class ProductionSecretsGuardTest {
 
@@ -40,6 +41,21 @@ class ProductionSecretsGuardTest {
             assertThatCode(() ->
                 guard(environment(false), DEFAULT_OTP_SECRET, "localhost", DEFAULT_KEYCLOAK_ADMIN_CLIENT_SECRET)
             ).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    class WithSocialLogin {
+
+        @Test
+        void shouldThrowWhenOnlySocialLoginIsActiveAndOtpSecretIsBuiltIn() {
+            MockEnvironment environment = new MockEnvironment();
+            environment.setActiveProfiles("dev", "social-login");
+
+            assertThatThrownBy(() -> guard(environment, DEFAULT_OTP_SECRET, "localhost", DEFAULT_KEYCLOAK_ADMIN_CLIENT_SECRET))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("OTP_HMAC_SECRET")
+                .hasMessageNotContaining("APP_WEBAUTHN_RP_ID");
         }
     }
 
