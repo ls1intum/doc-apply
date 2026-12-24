@@ -312,7 +312,7 @@ describe('ApplicationForm', () => {
       comp.applicationId.set('app-456');
       comp.useLocalStorage.set(false);
 
-      const mockUpdateDTO = { applicationId: 'app-456', applicationState: ApplicationForApplicantDTOApplicationStateEnum.Sent };
+      const mockUpdateDTO = { applicationId: 'app-456', submit: true };
       spyOnPrivate(comp, 'mapPagesToDTO').mockReturnValue(mockUpdateDTO);
       const clearLocalStorageSpy = spyOnPrivate(comp, 'clearLocalStorage').mockImplementation(() => {});
 
@@ -331,7 +331,7 @@ describe('ApplicationForm', () => {
       comp.applicationId.set('app-error');
       comp.useLocalStorage.set(false);
 
-      spyOnPrivate(comp, 'mapPagesToDTO').mockReturnValue({ applicationId: 'app-error', applicationState: 'SAVED' });
+      spyOnPrivate(comp, 'mapPagesToDTO').mockReturnValue({ applicationId: 'app-error', submit: false });
       const clearLocalStorageSpy = spyOnPrivate(comp, 'clearLocalStorage').mockImplementation(() => {});
       applicationApi.updateApplication = vi.fn().mockReturnValue(throwError(() => new Error('Network error')));
 
@@ -389,7 +389,7 @@ describe('ApplicationForm', () => {
       const result = comp['mapPagesToDTO'](ApplicationForApplicantDTOApplicationStateEnum.Sent) as UpdateApplicationDTO;
 
       expect(result.applicationId).toBe('app-123');
-      expect(result.applicationState).toBe(ApplicationForApplicantDTOApplicationStateEnum.Sent);
+      expect(result.submit).toBe(true);
       expect(result.applicant?.user.userId).toBe('user-456');
       expect(result.applicant?.user.email).toBe('john@example.com');
       expect(result.applicant?.city).toBe('New York');

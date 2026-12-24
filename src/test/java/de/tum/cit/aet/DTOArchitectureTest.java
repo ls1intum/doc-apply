@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -40,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  * - REST controllers do not accept @Entity types in @RequestBody/@RequestPart parameters
  * - DTO classes do not contain fields that reference @Entity types
  * - REST endpoints declare who may call them
+ * - records that create or update something carry no state or owner
  */
 class DTOArchitectureTest {
 
@@ -67,6 +69,26 @@ class DTOArchitectureTest {
             .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
             .filter(method -> !AnnotatedElementUtils.hasAnnotation(method, PreAuthorize.class))
             .map(method -> method.getDeclaringClass().getSimpleName() + "#" + method.getName())
+            .toList();
+
+        assertThat(violations).isEmpty();
+    }
+
+    /**
+     * Verifies that records which create or update something do not accept the state or the owner of the entity. The
+     * server decides about both, so a caller must not be able to send them.
+     */
+    @Test
+    void updateRecordsShouldNotCarryStateOrOwner() {
+        Set<String> ownerFields = Set.of("createdBy", "owner", "ownerId", "userId", "applicantId");
+
+        List<String> violations = productionClasses
+            .stream()
+            .filter(dto -> dto.isRecord() && dto.getSimpleName().matches("(Update|Create)[A-Z].*DTO|.*(Update|Creation)DTO"))
+            .map(JavaClass::reflect)
+            .flatMap(dto -> Arrays.stream(dto.getRecordComponents()))
+            .filter(field -> field.getType().getSimpleName().matches(".*(State|Status)") || ownerFields.contains(field.getName()))
+            .map(field -> field.getDeclaringRecord().getSimpleName() + "#" + field.getName())
             .toList();
 
         assertThat(violations).isEmpty();

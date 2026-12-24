@@ -486,7 +486,7 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
                 savedApplication.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
                 null,
-                ApplicationState.SENT,
+                true,
                 null,
                 null,
                 null,

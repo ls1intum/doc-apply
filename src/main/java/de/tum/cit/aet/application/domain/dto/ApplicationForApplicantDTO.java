@@ -27,6 +27,16 @@ public record ApplicationForApplicantDTO(
     List<ReferenceRequestDTO> references
 ) {
     /**
+     * Sanitizes the rich-text fields, so that every way of building this DTO, including the constructor
+     * projection of the repository, is safe to show in the client.
+     */
+    public ApplicationForApplicantDTO {
+        projects = HtmlSanitizer.sanitize(projects);
+        specialSkills = HtmlSanitizer.sanitize(specialSkills);
+        motivation = HtmlSanitizer.sanitize(motivation);
+    }
+
+    /**
      * Builds the DTO without references. The reference list is loaded separately from the scalar
      * application data (the JPQL constructor projections and the entity mapper cannot build it inline),
      * so this constructor defaults it to an empty list and callers attach it afterwards.
@@ -79,8 +89,6 @@ public record ApplicationForApplicantDTO(
 
     /**
      * Converts an Application entity to a DTO for the applicant view.
-     * Rich-text fields (projects, specialSkills, motivation) are sanitized on read
-     * as defense-in-depth before sending to the client.
      *
      * @param application the application entity
      * @return the DTO, or null if the application is null
@@ -112,9 +120,9 @@ public record ApplicationForApplicantDTO(
             ),
             application.getState(),
             application.getDesiredStartDate(),
-            HtmlSanitizer.sanitize(application.getProjects()),
-            HtmlSanitizer.sanitize(application.getSpecialSkills()),
-            HtmlSanitizer.sanitize(application.getMotivation()),
+            application.getProjects(),
+            application.getSpecialSkills(),
+            application.getMotivation(),
             application.isReferenceLettersConfidential()
         );
     }

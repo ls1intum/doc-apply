@@ -155,6 +155,19 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldSanitizeRichTextWhenStoredValueContainsMarkup() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            application.setMotivation("<p>Motivated</p><script>alert(1)</script>");
+            applicationRepository.saveAndFlush(application);
+
+            ApplicationForApplicantDTO returned = api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .getAndRead("/api/applications/" + application.getApplicationId(), null, ApplicationForApplicantDTO.class, 200);
+
+            assertThat(returned.motivation()).isEqualTo("<p>Motivated</p>");
+        }
+
+        @Test
         void getApplicationByIdWithoutAuthReturnsForbidden() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
             Void response = api.getAndRead("/api/applications/" + application.getApplicationId(), null, Void.class, 403);
@@ -335,7 +348,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 application.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
                 LocalDate.of(2025, 12, 1),
-                ApplicationState.SENT,
+                true,
                 "Updated projects description",
                 "Java, Kotlin, Spring Boot",
                 "I want to update my motivation",
@@ -390,7 +403,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 application.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
                 null,
-                ApplicationState.SENT,
+                true,
                 null,
                 null,
                 null,
@@ -415,12 +428,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
 
             Void response = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(
-                    "/api/applications",
-                    submissionWithDegreeStatus(application, ApplicationState.SENT, true, false, explanation),
-                    Void.class,
-                    400
-                );
+                .putAndRead("/api/applications", submissionWithDegreeStatus(application, true, true, false, explanation), Void.class, 400);
 
             assertThat(response).isNull();
             assertThat(applicationRepository.findById(application.getApplicationId()).orElseThrow().getState()).isEqualTo(
@@ -429,22 +437,12 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @ParameterizedTest
-        @CsvSource(
-            {
-                "SAVED,ACCEPTED",
-                "SENT,ACCEPTED",
-                "SENT,SENT",
-                "SENT,SAVED",
-                "IN_REVIEW,IN_REVIEW",
-                "REJECTED,SENT",
-                "JOB_CLOSED_DRAFT,SENT",
-            }
-        )
-        void shouldRejectUpdateWhenStateChangeIsNotAllowed(ApplicationState current, ApplicationState requested) {
+        @CsvSource({ "SENT,true", "SENT,false", "IN_REVIEW,false", "REJECTED,true", "JOB_CLOSED_DRAFT,true" })
+        void shouldRejectUpdateWhenApplicationIsNoOpenDraft(ApplicationState current, boolean submit) {
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, current);
             String motivation = application.getMotivation();
 
-            putUpdate(application, requested, "Changed later", true, 400);
+            putUpdate(application, submit, "Changed later", true, 400);
 
             Application unchanged = applicationRepository.findById(application.getApplicationId()).orElseThrow();
             assertThat(unchanged.getState()).isEqualTo(current);
@@ -457,11 +455,11 @@ class ApplicationResourceTest extends AbstractResourceTest {
             jobRepository.saveAndFlush(publishedJob);
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
 
-            putUpdate(application, ApplicationState.SENT, null, true, 400);
+            putUpdate(application, true, null, true, 400);
         }
 
         @Test
-        void shouldRejectUpdateWhenStateIsMissing() {
+        void shouldRejectUpdateWhenSubmitDecisionIsMissing() {
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
 
             putUpdate(application, null, null, true, 400);
@@ -470,31 +468,25 @@ class ApplicationResourceTest extends AbstractResourceTest {
         @Test
         void shouldKeepReferenceLettersConfidentialWhenRefereeWasAlreadyInvited() {
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
-            putUpdate(application, ApplicationState.SAVED, null, false, 200);
-            putUpdate(application, ApplicationState.SAVED, null, true, 200);
+            putUpdate(application, false, null, false, 200);
+            putUpdate(application, false, null, true, 200);
             ReferenceRequest invited = ReferenceRequestTestData.newReferenceRequest(application, "ada@example.com");
             invited.setTokenHash("invited");
             referenceRequestRepository.saveAndFlush(invited);
 
-            putUpdate(application, ApplicationState.SAVED, null, false, 400);
+            putUpdate(application, false, null, false, 400);
 
             assertThat(
                 applicationRepository.findById(application.getApplicationId()).orElseThrow().isReferenceLettersConfidential()
             ).isTrue();
         }
 
-        private void putUpdate(
-            Application application,
-            ApplicationState state,
-            String motivation,
-            boolean confidential,
-            int expectedStatus
-        ) {
+        private void putUpdate(Application application, Boolean submit, String motivation, boolean confidential, int expectedStatus) {
             UpdateApplicationDTO payload = new UpdateApplicationDTO(
                 application.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
                 null,
-                state,
+                submit,
                 null,
                 null,
                 motivation,
@@ -513,7 +505,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead(
                     "/api/applications",
-                    submissionWithDegreeStatus(application, ApplicationState.SAVED, false, true, null),
+                    submissionWithDegreeStatus(application, false, false, true, null),
                     ApplicationForApplicantDTO.class,
                     200
                 );
@@ -531,7 +523,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead(
                     "/api/applications",
-                    submissionWithDegreeStatus(application, ApplicationState.SENT, true, true, "I studied in a five-year diploma program"),
+                    submissionWithDegreeStatus(application, true, true, true, "I studied in a five-year diploma program"),
                     ApplicationForApplicantDTO.class,
                     200
                 );
@@ -1093,7 +1085,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
      * Builds an update of the given application with the applicant's profile data and the given degree status.
      *
      * @param application      the application to update
-     * @param state            the state the update moves the application to
+     * @param submit           whether the update submits the application
      * @param noBachelorDegree whether the applicant ticks that they have no Bachelor's degree
      * @param noMasterDegree   whether the applicant ticks that they have no Master's degree
      * @param explanation      the explanation of the degree status
@@ -1101,7 +1093,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
      */
     private UpdateApplicationDTO submissionWithDegreeStatus(
         Application application,
-        ApplicationState state,
+        boolean submit,
         boolean noBachelorDegree,
         boolean noMasterDegree,
         String explanation
@@ -1110,7 +1102,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
             application.getApplicationId(),
             ApplicantTestData.dtoWithDegreeStatus(applicant, noBachelorDegree, noMasterDegree, explanation),
             null,
-            state,
+            submit,
             null,
             null,
             null,

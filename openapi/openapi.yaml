@@ -4165,7 +4165,7 @@ components:
             TELECOMMUNICATIONS, URBAN_PLANNING]
         suitableForDisabled: {type: boolean}
         supervisingProfessor: {type: string, format: uuid}
-        title: {type: string}
+        title: {type: string, maxLength: 255, minLength: 0, pattern: '[^<>]*'}
         tvlGrade:
           type: string
           enum: [E10, E11, E12, E13, E14, E15]
@@ -4683,16 +4683,13 @@ components:
       properties:
         applicant: {$ref: '#/components/schemas/ApplicantDTO'}
         applicationId: {type: string, format: uuid}
-        applicationState:
-          type: string
-          enum: [SAVED, SENT, ACCEPTED, IN_REVIEW, REJECTED, WITHDRAWN, JOB_CLOSED,
-            JOB_CLOSED_DRAFT, INTERVIEW]
         desiredDate: {type: string, format: date}
         motivation: {type: string}
         projects: {type: string}
         referenceLettersConfidential: {type: boolean}
         specialSkills: {type: string}
-      required: [applicant, applicationId, applicationState]
+        submit: {type: boolean}
+      required: [applicant, applicationId, submit]
     UpdateAssessmentDTO:
       type: object
       properties:

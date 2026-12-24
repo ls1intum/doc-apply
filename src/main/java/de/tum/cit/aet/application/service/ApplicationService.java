@@ -205,17 +205,14 @@ public class ApplicationService {
     @Transactional
     public ApplicationForApplicantDTO updateApplication(UpdateApplicationDTO updateApplicationDTO) {
         Application application = assertCanManageApplication(updateApplicationDTO.applicationId());
-        boolean isSubmitting = ApplicationState.SENT.equals(updateApplicationDTO.applicationState());
+        boolean isSubmitting = updateApplicationDTO.submit();
         assertDraft(application);
-        if (!isSubmitting && !ApplicationState.SAVED.equals(updateApplicationDTO.applicationState())) {
-            throw new OperationNotAllowedException("An application can only be saved as a draft or submitted.");
-        }
         if (isSubmitting) {
             assertJobAcceptsApplications(application.getJob());
         }
         ApplicantDTO applicantDTO = updateApplicationDTO.applicant();
         String degreeStatusExplanation = applicantService.resolveDegreeStatusExplanation(applicantDTO, isSubmitting);
-        application.setState(updateApplicationDTO.applicationState());
+        application.setState(isSubmitting ? ApplicationState.SENT : ApplicationState.SAVED);
         application.setDesiredStartDate(updateApplicationDTO.desiredDate());
         application.setProjects(HtmlSanitizer.sanitize(updateApplicationDTO.projects()));
         application.setSpecialSkills(HtmlSanitizer.sanitize(updateApplicationDTO.specialSkills()));
