@@ -1,6 +1,7 @@
 package de.tum.cit.aet.application.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.application.domain.dto.ApplicationDocumentIdsDTO;
@@ -19,14 +20,25 @@ import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.ApplicantTestData;
 import de.tum.cit.aet.utility.testdata.DocumentTestData;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.core.type.TypeReference;
 
 class ApplicantResourceTest extends AbstractResourceTest {
@@ -45,6 +57,9 @@ class ApplicantResourceTest extends AbstractResourceTest {
 
     @Autowired
     MvcTestClient api;
+
+    @Autowired
+    MockMvc mockMvc;
 
     Applicant applicant;
 
@@ -425,6 +440,44 @@ class ApplicantResourceTest extends AbstractResourceTest {
 
     @Nested
     class UploadApplicantProfileDocumentsTests {
+
+        @Test
+        void shouldStoreEachFileUnderItsOwnHashWhenUploadsRunInParallel() throws Exception {
+            int uploads = 8;
+            CountDownLatch start = new CountDownLatch(1);
+            Map<String, String> expectedHashes = new HashMap<>();
+            List<Future<Integer>> results = new ArrayList<>();
+            try (ExecutorService executor = Executors.newFixedThreadPool(uploads)) {
+                for (int i = 0; i < uploads; i++) {
+                    byte[] content = ("%PDF-" + i).repeat(200_000).getBytes(StandardCharsets.UTF_8);
+                    String filename = "transcript-" + i + ".pdf";
+                    expectedHashes.put(filename, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)));
+                    MockMultipartFile file = new MockMultipartFile("files", filename, "application/pdf", content);
+                    results.add(
+                        executor.submit(() -> {
+                            start.await();
+                            return mockMvc
+                                .perform(
+                                    multipart("/api/applicants/profile/documents/" + DocumentType.BACHELOR_TRANSCRIPT)
+                                        .file(file)
+                                        .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                                )
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                        })
+                    );
+                }
+                start.countDown();
+                for (Future<Integer> result : results) {
+                    assertThat(result.get()).isEqualTo(200);
+                }
+            }
+
+            assertThat(documentRepository.findAll())
+                .hasSize(uploads)
+                .allSatisfy(document -> assertThat(document.getPath()).endsWith(expectedHashes.get(document.getName()) + ".pdf"));
+        }
 
         @Test
         void uploadApplicantProfileDocumentsPreservesOriginalFilename() {

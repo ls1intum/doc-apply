@@ -18,13 +18,13 @@ import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.usermanagement.domain.Applicant;
 import de.tum.cit.aet.usermanagement.domain.User;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -59,7 +59,6 @@ public class DocumentService {
     private final CurrentUserService currentUserService;
     private final Path root;
     private final long maxFileSize;
-    private final MessageDigest sha256;
 
     /**
      * Initialises the service and ensures the storage root directory exists on disk.
@@ -76,12 +75,11 @@ public class DocumentService {
         CurrentUserService currentUserService,
         @Value("${aet.storage.root:storage/docs}") String rootDir,
         @Value("${aet.storage.max-size-bytes:26214400}") long maxFileSize
-    ) throws NoSuchAlgorithmException {
+    ) {
         this.documentRepository = documentRepository;
         this.currentUserService = currentUserService;
         this.root = Paths.get(rootDir).toAbsolutePath().normalize();
         this.maxFileSize = maxFileSize;
-        this.sha256 = MessageDigest.getInstance("SHA-256");
 
         try {
             Files.createDirectories(root);
@@ -610,10 +608,15 @@ public class DocumentService {
             String storageFilename = hash + '.' + ext.getExtension();
             Path target = root.resolve(storageFilename);
 
-            // 3) Only write if the target does not already exist (content hashes match means same bytes)
+            // 3) Only write if the target does not already exist (content hashes match means same bytes); the file
+            //    gets its final name once it is complete, so a parallel upload never sees a partial one
             if (Files.notExists(target)) {
-                try (InputStream in = file.getInputStream()) {
-                    Files.copy(in, target);
+                Path partial = Files.createTempFile(root, "upload-", ".part");
+                try {
+                    file.transferTo(partial);
+                    Files.move(partial, target, StandardCopyOption.ATOMIC_MOVE);
+                } finally {
+                    Files.deleteIfExists(partial);
                 }
             }
 
@@ -711,7 +714,7 @@ public class DocumentService {
      * Streams the file through SHA-256 to compute its content hash without loading it fully into memory.
      */
     private String computeFileHash(MultipartFile file) throws IOException {
-        sha256.reset();
+        MessageDigest sha256 = sha256Digest();
         try (DigestInputStream in = new DigestInputStream(file.getInputStream(), sha256)) {
             in.transferTo(OutputStream.nullOutputStream());
         }
@@ -719,5 +722,13 @@ public class DocumentService {
     }
 
     /** Snapshot of an upload after it has been validated, hashed, and written to disk. */
+    private static MessageDigest sha256Digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
+    }
+
     private record StoredFile(String path, String mimeType, long sizeBytes) {}
 }
