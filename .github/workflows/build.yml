@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   build:
-    uses: ls1intum/.github/.github/workflows/build-and-push-docker-image.yml@main
+    uses: ls1intum/.github/.github/workflows/build-and-push-docker-image.yml@5f645f96873d8b8b3a9b2e52d06626c71377f7ac # main
     with:
       image-name: ls1intum/doc-apply
       docker-file: Dockerfile
@@ -43,4 +43,3 @@ jobs:
       # real ref instead of the literal "HEAD" left by GitHub's detached-HEAD checkout.
       build-args: |
         GIT_BRANCH=${{ github.head_ref || github.ref_name }}
-    secrets: inherit

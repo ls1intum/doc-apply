@@ -11,8 +11,14 @@ on:
         description: 'Commit SHA to deploy'
         required: false
       environment_name:
-        description: 'Which environment to deploy (e.g. artemis-test7.artemis.cit.tum.de, etc.).'
+        description: 'Which environment to deploy'
         required: true
+        type: choice
+        options:
+          - production
+      image-tag:
+        description: 'Image tag to deploy (default: latest on the default branch, else the tag of the pull request)'
+        required: false
         type: string
       triggered_by:
         description: 'Username that triggered deployment (not required, shown if triggered via GitHub UI, logged if triggered via GitHub app)'
@@ -33,7 +39,7 @@ env:
 
 jobs:
   deploy:
-    uses: ls1intum/.github/.github/workflows/deploy-docker-compose.yml@main
+    uses: ls1intum/.github/.github/workflows/deploy-docker-compose.yml@5f645f96873d8b8b3a9b2e52d06626c71377f7ac # main
     with:
       environment: ${{ inputs.environment_name }}
       docker-compose-file: './docker/compose-prod.yaml'

@@ -24,20 +24,18 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            const prs = context.payload.workflow_run.pull_requests;
-            if (prs && prs.length > 0) {
-              core.setOutput('number', prs[0].number);
-              return;
-            }
-            // Fallback: search by head branch
+            // A branch of a fork can have the same name as one of this repository, so the head repository and commit
+            // of the run have to match the pull request as well.
+            const run = context.payload.workflow_run;
             const { data: pulls } = await github.rest.pulls.list({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              head: `${context.repo.owner}:${context.payload.workflow_run.head_branch}`,
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
               state: 'open'
             });
-            if (pulls.length > 0) {
-              core.setOutput('number', pulls[0].number);
+            const pull = pulls.find(({ head }) => head.sha === run.head_sha && head.repo?.full_name === run.head_repository.full_name);
+            if (pull) {
+              core.setOutput('number', pull.number);
               return;
             }
             core.setFailed('Could not find PR');

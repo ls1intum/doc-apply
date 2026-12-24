@@ -35,6 +35,13 @@ services:
     volumes:
       - ./docs_data:/data/docs
       - ./images_data:/data/images
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - 'no-new-privileges:true'
     healthcheck:
       test: wget -nv -t1 --spider http://localhost:8080/management/health || exit 1
       start_period: 100s
