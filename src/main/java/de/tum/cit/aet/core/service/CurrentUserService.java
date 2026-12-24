@@ -11,6 +11,7 @@ import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.notification.domain.EmailTemplate;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.User;
+import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.usermanagement.service.UserService;
@@ -98,6 +99,7 @@ public class CurrentUserService {
         List<ResearchGroupRole> roles = user
             .getResearchGroupRoles()
             .stream()
+            .filter(UserResearchGroupRole::isEffective)
             .map(r -> new ResearchGroupRole(r.getRole(), r.getResearchGroup() != null ? r.getResearchGroup().getResearchGroupId() : null))
             .toList();
 
@@ -328,6 +330,19 @@ public class CurrentUserService {
             return;
         }
         throw new AccessDeniedException("User has no access to the research group");
+    }
+
+    /**
+     * Asserts that the current user may manage the members of a research group, which only admins and the
+     * professors of that group may do.
+     *
+     * @param researchGroupId the ID of the research group
+     * @throws AccessDeniedException if the current user is neither an admin nor a professor of the group
+     */
+    public void assertCanManageMembersOf(UUID researchGroupId) {
+        if (!isAdmin() && !getCurrentUser().isProfessorOf(researchGroupId)) {
+            throw new AccessDeniedException("Only admins and professors of the research group can manage its members.");
+        }
     }
 
     /**

@@ -259,7 +259,8 @@ public interface UserRepository extends DocApplyJpaRepository<User, UUID> {
      * global PROFESSOR authority and a second role elsewhere would make it ambiguous.
      * When {@code researchGroupId} is provided, also excludes users already holding
      * PROFESSOR/EMPLOYEE in that specific group. Employees stay selectable otherwise, because a
-     * person may work for several research groups.
+     * person may work for several research groups. Users who are neither TUM members nor staff only
+     * match by their complete email address, so the search cannot be used to list applicants.
      *
      * @param searchQuery                 optional search query to filter by name or email
      * @param researchGroupId             target research group, or {@code null} when the caller
@@ -289,6 +290,14 @@ public interface UserRepository extends DocApplyJpaRepository<User, UUID> {
                            AND ineligible.role = de.tum.cit.aet.usermanagement.constants.UserRole.EMPLOYEE))
             )
             AND rgr.id IS NULL
+            AND (u.universityId IS NOT NULL
+                 OR LOWER(u.email) = LOWER(CAST(:searchQuery AS String))
+                 OR EXISTS (
+                    SELECT 1 FROM UserResearchGroupRole staff
+                    WHERE staff.user = u
+                      AND staff.role = de.tum.cit.aet.usermanagement.constants.UserRole.EMPLOYEE
+                 )
+            )
             AND (:searchQuery IS NULL OR
                  LOWER(CONCAT(u.firstName, ' ', u.lastName)) LIKE LOWER(CONCAT('%', CAST(:searchQuery AS String), '%')) OR
                  LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:searchQuery AS String), '%'))
@@ -303,7 +312,7 @@ public interface UserRepository extends DocApplyJpaRepository<User, UUID> {
 
     /**
      * Returns lower-cased university IDs of users who may not be added to a research group at all.
-     * Professors of any group are always ineligible; employees only when
+     * Admins and professors of any group are always ineligible; employees only when
      * {@code excludeExistingGroupMembers} is set by the admin create-group flow.
      *
      * @param universityIds               lower-cased university IDs to check
@@ -319,10 +328,11 @@ public interface UserRepository extends DocApplyJpaRepository<User, UUID> {
               AND EXISTS (
                 SELECT 1 FROM UserResearchGroupRole r
                 WHERE r.user = u
-                  AND r.researchGroup IS NOT NULL
-                  AND (r.role = de.tum.cit.aet.usermanagement.constants.UserRole.PROFESSOR
-                       OR (:excludeExistingGroupMembers = TRUE
-                           AND r.role = de.tum.cit.aet.usermanagement.constants.UserRole.EMPLOYEE))
+                  AND (r.role = de.tum.cit.aet.usermanagement.constants.UserRole.ADMIN
+                       OR (r.researchGroup IS NOT NULL
+                           AND (r.role = de.tum.cit.aet.usermanagement.constants.UserRole.PROFESSOR
+                                OR (:excludeExistingGroupMembers = TRUE
+                                    AND r.role = de.tum.cit.aet.usermanagement.constants.UserRole.EMPLOYEE))))
               )
         """
     )
@@ -333,7 +343,7 @@ public interface UserRepository extends DocApplyJpaRepository<User, UUID> {
 
     /**
      * Returns user IDs of users who may not be added to a research group at all.
-     * Professors of any group are always ineligible; employees only when
+     * Admins and professors of any group are always ineligible; employees only when
      * {@code excludeExistingGroupMembers} is set by the admin create-group flow.
      *
      * @param userIds                     user IDs to check
@@ -348,10 +358,11 @@ public interface UserRepository extends DocApplyJpaRepository<User, UUID> {
               AND EXISTS (
                 SELECT 1 FROM UserResearchGroupRole r
                 WHERE r.user = u
-                  AND r.researchGroup IS NOT NULL
-                  AND (r.role = de.tum.cit.aet.usermanagement.constants.UserRole.PROFESSOR
-                       OR (:excludeExistingGroupMembers = TRUE
-                           AND r.role = de.tum.cit.aet.usermanagement.constants.UserRole.EMPLOYEE))
+                  AND (r.role = de.tum.cit.aet.usermanagement.constants.UserRole.ADMIN
+                       OR (r.researchGroup IS NOT NULL
+                           AND (r.role = de.tum.cit.aet.usermanagement.constants.UserRole.PROFESSOR
+                                OR (:excludeExistingGroupMembers = TRUE
+                                    AND r.role = de.tum.cit.aet.usermanagement.constants.UserRole.EMPLOYEE))))
               )
         """
     )

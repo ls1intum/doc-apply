@@ -54,7 +54,7 @@ public class KeycloakUserService {
      * Retrieves users eligible to be added to a research group by merging
      * Keycloak LDAP users with locally registered (non-TUM) users.
      *
-     * @param searchKey                   search key for user query
+     * @param searchKey                   search key for user query; without one the result is empty
      * @param pageDTO                     pagination parameters
      * @param researchGroupId             target research group; when {@code null}, the per-group
      *                                    exclusion is skipped because the caller resolves the group
@@ -69,6 +69,10 @@ public class KeycloakUserService {
         UUID researchGroupId,
         boolean excludeExistingGroupMembers
     ) {
+        if (searchKey == null || searchKey.isBlank()) {
+            return new PagedResult<>(List.of(), 0L);
+        }
+
         // 1) Search Keycloak for TUM/LDAP users
         List<KeycloakUserDTO> keycloakUsers = searchTumUsers(searchKey, true);
 

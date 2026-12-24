@@ -18,10 +18,10 @@ export interface ResearchGroupRequestDTO {
     readonly firstName?: string;
     readonly lastName?: string;
     readonly postalCode?: string;
-    readonly researchGroupHead?: string;
-    readonly researchGroupName?: string;
+    readonly researchGroupHead: string;
+    readonly researchGroupName: string;
     readonly street?: string;
     readonly title?: string;
-    readonly universityId?: string;
+    readonly universityId: string;
     readonly website?: string;
 }

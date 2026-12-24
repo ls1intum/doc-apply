@@ -4,8 +4,9 @@ import de.tum.cit.aet.core.dto.PageDTO;
 import de.tum.cit.aet.core.dto.PageResponseDTO;
 import de.tum.cit.aet.core.security.annotations.Admin;
 import de.tum.cit.aet.core.security.annotations.Authenticated;
-import de.tum.cit.aet.core.security.annotations.ProfessorOrEmployeeOrAdmin;
+import de.tum.cit.aet.core.security.annotations.ProfessorOrAdmin;
 import de.tum.cit.aet.core.service.AuthenticationService;
+import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.ImageService;
 import de.tum.cit.aet.core.util.StringUtil;
 import de.tum.cit.aet.usermanagement.domain.User;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.usermanagement.service.KeycloakUserService;
 import de.tum.cit.aet.usermanagement.service.KeycloakUserService.PagedResult;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,7 @@ public class UserResource {
     private final ImageService imageService;
     private final UserService userService;
     private final KeycloakUserService keycloakUserService;
+    private final CurrentUserService currentUserService;
 
     /**
      * Returns information about the currently authenticated user.
@@ -166,7 +169,8 @@ public class UserResource {
      * PROFESSOR authority and a second role elsewhere would make their permissions ambiguous.
      *
      * @param pageDTO                     pagination parameters
-     * @param searchQuery                 optional search query to filter users by name or email
+     * @param searchQuery                 name or email to search for, at least three characters; without it the
+     *                                    result is empty
      * @param researchGroupId             optional target group id; when provided, users already
      *                                    holding PROFESSOR/EMPLOYEE in that group are excluded so
      *                                    they can't be re-added. Omit when the target group is
@@ -178,20 +182,22 @@ public class UserResource {
      *                                    several research groups.
      * @return paginated list of available users as {@link KeycloakUserDTO}
      */
-    @ProfessorOrEmployeeOrAdmin
+    @ProfessorOrAdmin
     @GetMapping("/available-for-research-group")
     public ResponseEntity<PageResponseDTO<KeycloakUserDTO>> getAvailableUsersForResearchGroup(
         @ParameterObject @Valid @ModelAttribute PageDTO pageDTO,
-        @RequestParam(required = false) String searchQuery,
+        @RequestParam(required = false) @Size(min = 3, max = 100) String searchQuery,
         @RequestParam(required = false) UUID researchGroupId,
         @RequestParam(defaultValue = "false") boolean excludeExistingGroupMembers
     ) {
         log.info(
-            "GET /api/users/available-for-research-group - searchQuery={}, researchGroupId={}, excludeExistingGroupMembers={}",
-            searchQuery,
+            "GET /api/users/available-for-research-group - researchGroupId={}, excludeExistingGroupMembers={}",
             researchGroupId,
             excludeExistingGroupMembers
         );
+        if (researchGroupId != null) {
+            currentUserService.assertCanManageMembersOf(researchGroupId);
+        }
         PagedResult<KeycloakUserDTO> usersPage = keycloakUserService.getAvailableUsersForResearchGroup(
             searchQuery,
             pageDTO,

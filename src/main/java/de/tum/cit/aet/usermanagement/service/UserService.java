@@ -314,6 +314,7 @@ public class UserService {
             return;
         }
 
+        userResearchGroupRoleRepository.deleteRolesWithoutGroupByUserId(userId);
         ResearchGroup group = researchGroupRepository.findByIdElseThrow(researchGroupId);
         UserResearchGroupRole mapping = userResearchGroupRoleRepository
             .findByUserAndResearchGroup(user, group)

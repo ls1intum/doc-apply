@@ -342,7 +342,7 @@ public class UserResourceTest extends AbstractResourceTest {
             );
 
             PageResponseDTO<KeycloakUserDTO> result = api
-                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_ADMIN"))
+                .with(JwtPostProcessors.jwtUser(UserTestData.saveAdmin(userRepository).getUserId(), "ROLE_ADMIN"))
                 .getAndRead(
                     API_BASE_PATH + "/available-for-research-group",
                     Map.of("pageNumber", "0", "pageSize", "10", "searchQuery", "alice", "researchGroupId", targetGroupId.toString()),
@@ -354,6 +354,42 @@ public class UserResourceTest extends AbstractResourceTest {
             assertThat(result.getContent()).hasSize(1);
             assertThat(result.getContent()).extracting(KeycloakUserDTO::universityId).containsExactly("ab12cde");
             verify(keycloakUserService, times(1)).getAvailableUsersForResearchGroup(eq("alice"), any(), eq(targetGroupId), eq(false));
+        }
+
+        @Test
+        void shouldReturnForbiddenWhenEmployeeSearches() {
+            api
+                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_EMPLOYEE"))
+                .getAndRead(
+                    API_BASE_PATH + "/available-for-research-group",
+                    Map.of("pageNumber", "0", "pageSize", "10", "searchQuery", "alice"),
+                    Void.class,
+                    403
+                );
+        }
+
+        @Test
+        void shouldReturnForbiddenWhenProfessorSearchesForOtherGroup() {
+            api
+                .with(JwtPostProcessors.jwtUser(currentUser.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(
+                    API_BASE_PATH + "/available-for-research-group",
+                    Map.of("pageNumber", "0", "pageSize", "10", "searchQuery", "alice", "researchGroupId", UUID.randomUUID().toString()),
+                    Void.class,
+                    403
+                );
+        }
+
+        @Test
+        void shouldRejectSearchWhenQueryIsTooShort() {
+            api
+                .with(JwtPostProcessors.jwtUser(UserTestData.saveAdmin(userRepository).getUserId(), "ROLE_ADMIN"))
+                .getAndRead(
+                    API_BASE_PATH + "/available-for-research-group",
+                    Map.of("pageNumber", "0", "pageSize", "10", "searchQuery", "al"),
+                    Void.class,
+                    400
+                );
         }
     }
 }

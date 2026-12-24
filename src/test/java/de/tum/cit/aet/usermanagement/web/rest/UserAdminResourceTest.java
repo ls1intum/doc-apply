@@ -121,7 +121,7 @@ class UserAdminResourceTest extends AbstractResourceTest {
         void shouldReturnForbiddenWhenUserIsProfessor() {
             api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
-                .getAndRead("/api/admin/users", Map.of("pageNumber", "0", "pageSize", "10"), new TypeReference<>() {}, 403);
+                .getAndRead("/api/admin/users", Map.of("pageNumber", "0", "pageSize", "10"), Void.class, 403);
         }
     }
 
@@ -327,6 +327,24 @@ class UserAdminResourceTest extends AbstractResourceTest {
             assertThat(reloaded.getFirstName()).isEqualTo("Renamed");
             assertThat(reloaded.getPhoneNumber()).isEqualTo("+49 89 0000");
             verify(userService, never()).setPrimaryRole(target.getUserId(), null, null);
+        }
+
+        @Test
+        void shouldReplaceAdminRoleWhenUserBecomesProfessor() {
+            User target = UserTestData.saveAdmin(userRepository);
+
+            api
+                .with(JwtPostProcessors.jwtUser(adminUser.getUserId(), "ROLE_ADMIN"))
+                .putAndRead(
+                    "/api/admin/users/" + target.getUserId(),
+                    roleUpdate(UserRole.PROFESSOR, researchGroup.getResearchGroupId()),
+                    Void.class,
+                    200
+                );
+
+            assertThat(userResearchGroupRoleRepository.findAllByUser(target))
+                .extracting(UserResearchGroupRole::getRole)
+                .containsExactly(UserRole.PROFESSOR);
         }
 
         @Test

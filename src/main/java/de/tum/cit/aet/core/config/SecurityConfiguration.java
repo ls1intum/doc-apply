@@ -92,7 +92,7 @@ public class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers("/management/info", "/management/health")
                     .permitAll()
-                    .requestMatchers("/api/*/admin/**")
+                    .requestMatchers("/api/admin/**", "/api/*/admin/**")
                     .hasRole("ADMIN")
                     .requestMatchers("/api/*/public/**")
                     .permitAll()

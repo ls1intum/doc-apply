@@ -2702,6 +2702,10 @@ paths:
         in: path
         required: true
         schema: {type: string, format: uuid}
+      - name: researchGroupId
+        in: query
+        required: false
+        schema: {type: string, format: uuid}
       responses:
         '200': {description: OK}
   /api/research-groups/professor-request:
@@ -3034,7 +3038,7 @@ paths:
       - name: searchQuery
         in: query
         required: false
-        schema: {type: string}
+        schema: {type: string, maxLength: 100, minLength: 3}
       - name: researchGroupId
         in: query
         required: false
@@ -3795,7 +3799,7 @@ components:
     EmployeeResearchGroupRequestDTO:
       type: object
       properties:
-        professorName: {type: string, minLength: 1}
+        professorName: {type: string, maxLength: 255, minLength: 0}
       required: [professorName]
     ExistingSlotDTO:
       type: object
@@ -4529,19 +4533,19 @@ components:
     ResearchGroupDTO:
       type: object
       properties:
-        abbreviation: {type: string}
-        city: {type: string}
+        abbreviation: {type: string, maxLength: 255, minLength: 0}
+        city: {type: string, maxLength: 255, minLength: 0}
         departmentId: {type: string, format: uuid}
-        description: {type: string}
-        email: {type: string, format: email}
-        head: {type: string, minLength: 1}
-        name: {type: string, minLength: 1}
-        postalCode: {type: string}
+        description: {type: string, maxLength: 10000, minLength: 0}
+        email: {type: string, format: email, maxLength: 255, minLength: 0}
+        head: {type: string, maxLength: 255, minLength: 0}
+        name: {type: string, maxLength: 255, minLength: 0}
+        postalCode: {type: string, maxLength: 10, minLength: 0}
         state:
           type: string
           enum: [DRAFT, ACTIVE, DENIED]
-        street: {type: string}
-        website: {type: string}
+        street: {type: string, maxLength: 255, minLength: 0}
+        website: {type: string, maxLength: 255, minLength: 0}
       required: [head, name]
     ResearchGroupLargeDTO:
       type: object
@@ -4555,21 +4559,21 @@ components:
     ResearchGroupRequestDTO:
       type: object
       properties:
-        abbreviation: {type: string}
-        city: {type: string}
-        contactEmail: {type: string}
+        abbreviation: {type: string, maxLength: 255, minLength: 0}
+        city: {type: string, maxLength: 255, minLength: 0}
+        contactEmail: {type: string, maxLength: 255, minLength: 0}
         departmentId: {type: string, format: uuid}
-        description: {type: string}
-        firstName: {type: string}
-        lastName: {type: string}
-        postalCode: {type: string}
-        researchGroupHead: {type: string}
-        researchGroupName: {type: string}
-        street: {type: string}
-        title: {type: string}
-        universityId: {type: string}
-        website: {type: string}
-      required: [departmentId]
+        description: {type: string, maxLength: 10000, minLength: 0}
+        firstName: {type: string, maxLength: 255, minLength: 0}
+        lastName: {type: string, maxLength: 255, minLength: 0}
+        postalCode: {type: string, maxLength: 10, minLength: 0}
+        researchGroupHead: {type: string, maxLength: 255, minLength: 0}
+        researchGroupName: {type: string, maxLength: 255, minLength: 0}
+        street: {type: string, maxLength: 255, minLength: 0}
+        title: {type: string, maxLength: 255, minLength: 0}
+        universityId: {type: string, maxLength: 7, minLength: 0}
+        website: {type: string, maxLength: 255, minLength: 0}
+      required: [departmentId, researchGroupHead, researchGroupName, universityId]
     ResearchGroupShortDTO:
       type: object
       properties:

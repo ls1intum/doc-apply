@@ -119,7 +119,7 @@ describe('ResearchGroupMembersComponent', () => {
 
     await component.removeMember(mockUserData);
 
-    expect(mockResearchGroupApi.removeMemberFromResearchGroup).toHaveBeenCalledWith('user-1');
+    expect(mockResearchGroupApi.removeMemberFromResearchGroup).toHaveBeenCalledWith('user-1', component.researchGroupId());
     expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.removeSuccess', {
       memberName: 'John Doe',
     });

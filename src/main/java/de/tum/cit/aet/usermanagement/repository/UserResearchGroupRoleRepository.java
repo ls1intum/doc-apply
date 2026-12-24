@@ -24,6 +24,8 @@ public interface UserResearchGroupRoleRepository extends DocApplyJpaRepository<U
 
     boolean existsByUserAndResearchGroup(User user, ResearchGroup researchGroup);
 
+    boolean existsByUserAndRole(User user, UserRole role);
+
     boolean existsByUserAndRoleAndResearchGroupIsNotNull(User user, UserRole role);
 
     boolean existsByUserUserIdAndResearchGroupState(UUID userId, ResearchGroupState state);
@@ -47,4 +49,13 @@ public interface UserResearchGroupRoleRepository extends DocApplyJpaRepository<U
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM UserResearchGroupRole urgr WHERE urgr.user.userId = :userId")
     void deleteByUserId(@Param("userId") UUID userId);
+
+    /**
+     * Deletes the roles of a user that belong to no research group, which are the applicant and admin roles.
+     *
+     * @param userId the user ID whose roles should be deleted
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM UserResearchGroupRole urgr WHERE urgr.user.userId = :userId AND urgr.researchGroup IS NULL")
+    void deleteRolesWithoutGroupByUserId(@Param("userId") UUID userId);
 }

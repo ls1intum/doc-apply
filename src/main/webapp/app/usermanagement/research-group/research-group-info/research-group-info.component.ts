@@ -9,6 +9,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EditorComponent } from 'app/shared/components/atoms/editor/editor.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { ResearchGroupDTO } from 'app/generated/model/research-group-dto';
+import { UserShortDTORolesEnum } from 'app/generated/model/user-short-dto';
 import { ToastService } from 'app/service/toast-service';
 import { firstValueFrom } from 'rxjs';
 import { TranslateDirective } from 'app/shared/language';
@@ -64,6 +65,10 @@ export class ResearchGroupInfoComponent {
   // Computed properties
   researchGroupId = computed(() => this.accountService.activeResearchGroupId());
   savingState = computed<SavingState>(() => this.autoSave.state());
+  readonly canEditName = computed(() =>
+    this.accountService.hasAnyAuthority([UserShortDTORolesEnum.Admin, UserShortDTORolesEnum.Professor]),
+  );
+  readonly canEditHead = computed(() => this.accountService.hasAnyAuthority([UserShortDTORolesEnum.Admin]));
 
   // Reactive forms
   form = new FormGroup({
@@ -127,7 +132,7 @@ export class ResearchGroupInfoComponent {
     }
 
     try {
-      const formValue = this.form.value;
+      const formValue = this.form.getRawValue();
       const updateData: ResearchGroupDTO = {
         name: formValue.name ?? '',
         abbreviation: formValue.abbreviation ?? '',

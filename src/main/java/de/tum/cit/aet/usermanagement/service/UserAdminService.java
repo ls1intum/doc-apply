@@ -7,6 +7,7 @@ import de.tum.cit.aet.core.exception.InvalidParameterException;
 import de.tum.cit.aet.core.exception.OperationNotAllowedException;
 import de.tum.cit.aet.core.retention.UserRetentionService;
 import de.tum.cit.aet.core.service.CurrentUserService;
+import de.tum.cit.aet.core.service.ImageService;
 import de.tum.cit.aet.core.util.PageUtil;
 import de.tum.cit.aet.core.util.StringUtil;
 import de.tum.cit.aet.usermanagement.constants.UserRole;
@@ -50,6 +51,7 @@ public class UserAdminService {
     private final UserService userService;
     private final UserRetentionService userRetentionService;
     private final CurrentUserService currentUserService;
+    private final ImageService imageService;
 
     /**
      * Returns a paginated, filterable, searchable list of users for the admin "Manage Users" view.
@@ -307,7 +309,8 @@ public class UserAdminService {
         if (dto.aiFeaturesEnabled() != null) {
             user.setAiFeaturesEnabled(dto.aiFeaturesEnabled());
         }
-        if (dto.avatar() != null) {
+        if (dto.avatar() != null && !dto.avatar().equals(user.getAvatar())) {
+            imageService.assertUserOwnsProfilePictureUrl(userId, dto.avatar());
             user.setAvatar(dto.avatar());
         }
         userRepository.save(user);

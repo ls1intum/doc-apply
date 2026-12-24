@@ -2,6 +2,7 @@ package de.tum.cit.aet.usermanagement.domain;
 
 import de.tum.cit.aet.core.domain.export.ExportedUserData;
 import de.tum.cit.aet.core.domain.export.UserDataExportProviderType;
+import de.tum.cit.aet.usermanagement.constants.ResearchGroupState;
 import de.tum.cit.aet.usermanagement.constants.UserRole;
 import jakarta.persistence.*;
 import java.util.UUID;
@@ -34,4 +35,15 @@ public class UserResearchGroupRole {
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private UserRole role;
+
+    /**
+     * Whether this role currently grants permissions. A professor or employee role counts only while its research
+     * group is active, so withdrawing a group suspends its members without losing their membership.
+     *
+     * @return true if the role grants its permissions
+     */
+    public boolean isEffective() {
+        boolean groupBound = role == UserRole.PROFESSOR || role == UserRole.EMPLOYEE;
+        return !groupBound || researchGroup == null || researchGroup.getState() == ResearchGroupState.ACTIVE;
+    }
 }

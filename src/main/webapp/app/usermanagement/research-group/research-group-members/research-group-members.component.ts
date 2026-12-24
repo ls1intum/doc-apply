@@ -147,7 +147,7 @@ export class ResearchGroupMembersComponent {
 
   async removeMember(member: UserShortDTO): Promise<void> {
     try {
-      await firstValueFrom(this.researchGroupApi.removeMemberFromResearchGroup(member.userId ?? ''));
+      await firstValueFrom(this.researchGroupApi.removeMemberFromResearchGroup(member.userId ?? '', this.researchGroupId()));
       this.toastService.showSuccessKey(`${this.translationKey}.toastMessages.removeSuccess`, {
         memberName: formatFullName(member.firstName, member.lastName),
       });

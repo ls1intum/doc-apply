@@ -2,6 +2,7 @@ package de.tum.cit.aet.core.security;
 
 import de.tum.cit.aet.core.service.AuthenticationService;
 import de.tum.cit.aet.usermanagement.domain.User;
+import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -32,6 +33,7 @@ public class CustomJwtAuthenticationConverter implements Converter<Jwt, Abstract
         List<String> roles = user
             .getResearchGroupRoles()
             .stream()
+            .filter(UserResearchGroupRole::isEffective)
             .map(r -> r.getRole().name())
             .toList();
 
