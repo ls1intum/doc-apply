@@ -491,7 +491,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
 
         @Test
         void uploadApplicantProfileDocumentsPreservesOriginalFilename() {
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "cv_profile.pdf", "PDF profile content");
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "cv_profile.pdf", "%PDF-1.4 profile content");
 
             Set<DocumentInformationHolderDTO> uploadedDocs = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
@@ -500,7 +500,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(uploadedDocs).hasSize(1);
             DocumentInformationHolderDTO uploadedDoc = uploadedDocs.iterator().next();
             assertThat(uploadedDoc.getName()).isEqualTo("cv_profile.pdf");
-            assertThat(uploadedDoc.getSize()).isEqualTo("PDF profile content".getBytes().length);
+            assertThat(uploadedDoc.getSize()).isEqualTo("%PDF-1.4 profile content".getBytes().length);
         }
     }
 }

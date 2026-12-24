@@ -18,8 +18,10 @@ import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.usermanagement.domain.Applicant;
 import de.tum.cit.aet.usermanagement.domain.User;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -39,6 +42,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -52,6 +56,10 @@ import org.springframework.web.multipart.MultipartFile;
  */
 @Service
 public class DocumentService {
+
+    private static final int MAX_DOCUMENTS_PER_TYPE = 20;
+    private static final int MAX_NAME_LENGTH = 255;
+    private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private static final EnumSet<FileExtension> ALLOWED_EXTENSIONS = EnumSet.allOf(FileExtension.class);
 
@@ -436,6 +444,22 @@ public class DocumentService {
     /**
      * Loads a document by id or throws if it does not exist.
      */
+    /**
+     * Checks that an upload brings at least one file and keeps the owner within the number of documents per type.
+     *
+     * @param files         the uploaded files
+     * @param existingCount how many documents of the same type the owner already has
+     * @throws UploadException if there is no file or the limit would be exceeded
+     */
+    public void assertUploadAllowed(List<MultipartFile> files, int existingCount) {
+        if (files.isEmpty()) {
+            throw new UploadException("No file was uploaded");
+        }
+        if (existingCount + files.size() > MAX_DOCUMENTS_PER_TYPE) {
+            throw new UploadException("At most " + MAX_DOCUMENTS_PER_TYPE + " documents of each type are allowed");
+        }
+    }
+
     private Document findOrThrow(UUID documentId) {
         return OptionalUtils.getOrThrow(documentRepository.findById(documentId), () ->
             EntityNotFoundException.forId("Document", documentId)
@@ -603,6 +627,10 @@ public class DocumentService {
         try {
             FileExtension ext = parseExtension(file);
 
+            if (!hasPdfSignature(file)) {
+                throw new UploadException("The file is not a PDF document");
+            }
+
             // 2) Hash the content to derive a deterministic filename, deduplicating identical bytes on disk
             String hash = computeFileHash(file);
             String storageFilename = hash + '.' + ext.getExtension();
@@ -620,8 +648,7 @@ public class DocumentService {
                 }
             }
 
-            String mime = Optional.ofNullable(file.getContentType()).orElse("application/octet-stream");
-            return new StoredFile(target.toString(), mime, file.getSize());
+            return new StoredFile(target.toString(), MediaType.APPLICATION_PDF_VALUE, file.getSize());
         } catch (IOException ioe) {
             throw new UploadException("Cannot store file", ioe);
         }
@@ -684,6 +711,9 @@ public class DocumentService {
         if (file.isEmpty() || !StringUtils.hasText(file.getOriginalFilename())) {
             throw new UploadException("Empty file or missing filename");
         }
+        if (file.getOriginalFilename().length() > MAX_NAME_LENGTH) {
+            throw new UploadException("File name exceeds " + MAX_NAME_LENGTH + " characters");
+        }
         if (file.getSize() > maxFileSize) {
             throw new UploadException("File exceeds maximum size of " + maxFileSize + " bytes");
         }
@@ -694,6 +724,12 @@ public class DocumentService {
      *
      * @throws UploadException if the extension is missing, unparseable, or not in the allow-list
      */
+    private static boolean hasPdfSignature(MultipartFile file) throws IOException {
+        try (InputStream in = file.getInputStream()) {
+            return Arrays.equals(in.readNBytes(PDF_SIGNATURE.length), PDF_SIGNATURE);
+        }
+    }
+
     private FileExtension parseExtension(MultipartFile file) {
         String extension = FilenameUtils.getExtension(file.getOriginalFilename());
         try {

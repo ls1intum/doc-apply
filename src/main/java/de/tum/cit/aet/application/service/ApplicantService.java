@@ -156,6 +156,7 @@ public class ApplicantService {
         }
 
         Applicant applicant = findOrCreateApplicant(userId);
+        documentService.assertUploadAllowed(files, documentService.listForApplicantByType(applicant, documentType).size());
 
         switch (documentType) {
             case BACHELOR_TRANSCRIPT, MASTER_TRANSCRIPT, REFERENCE:
@@ -264,14 +265,16 @@ public class ApplicantService {
     }
 
     /**
-     * Uploads a single CV document for the given applicant.
+     * Uploads a single CV document for the given applicant, replacing an earlier one.
      *
      * @param cv        the uploaded CV file
      * @param applicant the applicant the CV belongs to
      */
     public void uploadCV(MultipartFile cv, Applicant applicant) {
         String name = Optional.ofNullable(cv.getOriginalFilename()).orElse("<empty>.pdf");
+        Set<ApplicantDocument> replaced = documentService.listForApplicantByType(applicant, DocumentType.CV);
         documentService.uploadApplicantDocument(cv, DocumentType.CV, name, applicant);
+        replaced.forEach(document -> documentService.deleteApplicantOwnedDocument(applicant.getUserId(), document.getDocumentId()));
     }
 
     /**

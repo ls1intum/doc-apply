@@ -551,14 +551,16 @@ public class ApplicationService {
     }
 
     /**
-     * Uploads a single CV document and attaches it to the application.
+     * Uploads a single CV document and attaches it to the application, replacing an earlier one.
      *
      * @param cv          the uploaded CV file
      * @param application the application the CV belongs to
      */
     private void uploadCV(MultipartFile cv, Application application) {
         String name = Optional.ofNullable(cv.getOriginalFilename()).orElse("<empty>.pdf");
+        Set<ApplicationDocument> replaced = documentService.listForApplicationByType(application, DocumentType.CV);
         documentService.uploadApplicationDocument(cv, DocumentType.CV, name, application);
+        replaced.forEach(document -> documentService.deleteById(document.getDocumentId()));
     }
 
     /**
@@ -590,6 +592,7 @@ public class ApplicationService {
     ) {
         Application application = assertCanManageApplication(applicationId);
         assertDraft(application);
+        documentService.assertUploadAllowed(files, documentService.listForApplicationByType(application, documentType).size());
 
         switch (documentType) {
             case BACHELOR_TRANSCRIPT, MASTER_TRANSCRIPT, REFERENCE:

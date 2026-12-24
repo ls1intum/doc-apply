@@ -49,6 +49,7 @@ import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,6 +63,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import tools.jackson.core.type.TypeReference;
 
@@ -950,7 +953,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
         void uploadDocumentsUploadsSuccessfully() {
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
 
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "bachelor_transcript.pdf", "PDF content here");
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "bachelor_transcript.pdf", "%PDF-1.4 content here");
 
             Set<DocumentInformationHolderDTO> uploadedDocs = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
@@ -965,13 +968,75 @@ class ApplicationResourceTest extends AbstractResourceTest {
             DocumentInformationHolderDTO uploadedDoc = uploadedDocs.iterator().next();
             assertThat(uploadedDoc.getId()).isNotNull();
             assertThat(uploadedDoc.getName()).isEqualTo("bachelor_transcript.pdf");
-            assertThat(uploadedDoc.getSize()).isEqualTo("PDF content here".getBytes().length);
+            assertThat(uploadedDoc.getSize()).isEqualTo("%PDF-1.4 content here".getBytes().length);
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "cv.pdf,<html></html>", "cv.html,%PDF-1.4" })
+        void shouldRejectUploadWhenFileIsNoPdf(String filename, String content) {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", filename, content);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .multipartPostAndRead(
+                    "/api/applications/" + application.getApplicationId() + "/documents/" + DocumentType.CV,
+                    List.of(file),
+                    new TypeReference<Void>() {},
+                    400
+                );
+        }
+
+        @Test
+        void shouldRejectUploadWhenTypeHasTooManyDocuments() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf");
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .multipartPostAndRead(
+                    "/api/applications/" + application.getApplicationId() + "/documents/" + DocumentType.REFERENCE,
+                    Collections.nCopies(21, file),
+                    new TypeReference<Void>() {},
+                    400
+                );
+        }
+
+        @Test
+        void shouldReplaceCvAndServeItAsPdfAttachmentWhenUploadedAgain() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            MvcTestClient asApplicant = api.with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"));
+            String url = "/api/applications/" + application.getApplicationId() + "/documents/" + DocumentType.CV;
+            MockMultipartFile second = new MockMultipartFile("files", "second.pdf", "text/html", "%PDF-1.4 second".getBytes());
+
+            asApplicant.multipartPostAndRead(
+                url,
+                List.of(DocumentTestData.createMockPdfFile("files", "first.pdf")),
+                new TypeReference<Object>() {},
+                200
+            );
+            asApplicant.multipartPostAndRead(url, List.of(second), new TypeReference<Object>() {}, 200);
+
+            assertThat(documentRepository.findAllApplicationDocuments(application.getApplicationId()))
+                .singleElement()
+                .satisfies(document -> {
+                    assertThat(document.getName()).isEqualTo("second.pdf");
+                    assertThat(document.getMimeType()).isEqualTo("application/pdf");
+                    MockHttpServletResponse response = asApplicant.getAndReturnResponse(
+                        "/api/documents/" + document.getDocumentId(),
+                        null,
+                        200,
+                        MediaType.TEXT_HTML
+                    );
+                    assertThat(response.getContentType()).isEqualTo("application/pdf");
+                    assertThat(response.getHeader("Content-Disposition")).startsWith("attachment");
+                });
         }
 
         @Test
         void uploadDocumentsForSentApplicationReturnsBadRequest() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf", "PDF content");
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf", "%PDF-1.4 content");
 
             Void response = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
