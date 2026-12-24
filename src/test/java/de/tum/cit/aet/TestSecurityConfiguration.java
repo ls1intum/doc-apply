@@ -11,11 +11,15 @@ import de.tum.cit.aet.usermanagement.service.KeycloakUserService;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import java.time.Instant;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 
 @TestConfiguration
 public class TestSecurityConfiguration {
@@ -32,11 +36,16 @@ public class TestSecurityConfiguration {
      *
      * @param userService service used to upsert the provisioned user
      * @param deletedUserRepository repository of tombstones for deleted accounts
+     * @param appIssuer issuer of the tokens the application signs itself
      * @return a spy wrapping a real {@link AuthenticationService}
      */
     @Bean
-    public AuthenticationService authenticationService(UserService userService, DeletedUserRepository deletedUserRepository) {
-        return Mockito.spy(new AuthenticationService(userService, deletedUserRepository));
+    public AuthenticationService authenticationService(
+        UserService userService,
+        DeletedUserRepository deletedUserRepository,
+        @Value("${app.token.issuer}") String appIssuer
+    ) {
+        return Mockito.spy(new AuthenticationService(userService, deletedUserRepository, appIssuer));
     }
 
     /**
@@ -69,17 +78,34 @@ public class TestSecurityConfiguration {
         return Mockito.mock(KeycloakUserService.class);
     }
 
+    /**
+     * Decodes the tokens the application signs itself for real, so tests can use a session it issued.
+     * Any other token stands for one of the identity provider and gets fixed claims.
+     *
+     * @param appJwtDecoder decoder for tokens the application signs itself
+     * @return the decoder for both kinds of tokens
+     */
     @Bean
-    public JwtDecoder jwtDecoder() {
-        return token ->
-            Jwt.withTokenValue(token)
-                .header("alg", "none")
-                .claim("email", "authenticated@example.com")
-                .claim("preferred_username", "authenticated@example.com")
-                .claim("given_name", "Test")
-                .claim("family_name", "User")
-                .issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(60))
-                .build();
+    @Primary
+    public JwtDecoder jwtDecoder(@Qualifier("appJwtDecoder") JwtDecoder appJwtDecoder) {
+        return token -> {
+            try {
+                return appJwtDecoder.decode(token);
+            } catch (JwtException ex) {
+                return identityProviderJwt(token);
+            }
+        };
+    }
+
+    private static Jwt identityProviderJwt(String token) {
+        return Jwt.withTokenValue(token)
+            .header("alg", "none")
+            .claim("email", "authenticated@example.com")
+            .claim("preferred_username", "authenticated@example.com")
+            .claim("given_name", "Test")
+            .claim("family_name", "User")
+            .issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(60))
+            .build();
     }
 }

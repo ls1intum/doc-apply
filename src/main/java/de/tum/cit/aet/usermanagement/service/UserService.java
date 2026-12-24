@@ -148,6 +148,30 @@ public class UserService {
     }
 
     /**
+     * Whether the user signs in through DocApply itself (one-time code, password, Google, Apple or passkey).
+     * TUM members and everyone who holds a staff role sign in through Keycloak, so that its rules apply to them.
+     *
+     * @param user the user to check
+     * @return true when the user holds no role other than applicant and is no TUM member
+     */
+    public boolean isAppAccount(User user) {
+        return (
+            user.getUniversityId() == null &&
+            !userResearchGroupRoleRepository.existsByUserUserIdAndRoleNot(user.getUserId(), UserRole.APPLICANT)
+        );
+    }
+
+    /**
+     * Finds the user behind a session that DocApply issued itself.
+     *
+     * @param userId the user id from the token
+     * @return the user, or empty when the account does not exist or may no longer use such a session
+     */
+    public Optional<User> findAppAccount(UUID userId) {
+        return userRepository.findById(userId).filter(this::isAppAccount);
+    }
+
+    /**
      * Upserts a user in the database and assigns the APPLICANT role. Input values are normalized
      * (never null, may be blank); a missing user is created, otherwise only changed fields are
      * updated. firstName and lastName are set once during the initial Keycloak-driven creation

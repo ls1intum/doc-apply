@@ -26,6 +26,8 @@ public interface UserResearchGroupRoleRepository extends DocApplyJpaRepository<U
 
     boolean existsByUserAndRole(User user, UserRole role);
 
+    boolean existsByUserUserIdAndRoleNot(UUID userId, UserRole role);
+
     boolean existsByUserAndRoleAndResearchGroupIsNotNull(User user, UserRole role);
 
     boolean existsByUserUserIdAndResearchGroupState(UUID userId, ResearchGroupState state);

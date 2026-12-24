@@ -7,6 +7,7 @@ import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
 import de.tum.cit.aet.usermanagement.repository.AppRefreshTokenRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.service.UserService;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.Objects;
@@ -64,6 +65,7 @@ public class AppTokenService {
     private final JwtDecoder appRefreshTokenDecoder;
     private final AppRefreshTokenRepository refreshTokenRepository;
     private final UserRepository userRepository;
+    private final UserService userService;
     private final ConcurrentMap<String, CompletableFuture<AuthResponseDTO>> inFlightRefreshes = new ConcurrentHashMap<>();
     private final ScheduledExecutorService rotationCacheEvictor = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "app-token-rotation-evictor");
@@ -83,6 +85,7 @@ public class AppTokenService {
         @Qualifier("appRefreshTokenDecoder") JwtDecoder appRefreshTokenDecoder,
         AppRefreshTokenRepository refreshTokenRepository,
         UserRepository userRepository,
+        UserService userService,
         PlatformTransactionManager transactionManager,
         AppTokenProperties properties
     ) {
@@ -90,6 +93,7 @@ public class AppTokenService {
         this.appRefreshTokenDecoder = appRefreshTokenDecoder;
         this.refreshTokenRepository = refreshTokenRepository;
         this.userRepository = userRepository;
+        this.userService = userService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.issuer = properties.issuer();
         this.kid = properties.kid();
@@ -104,8 +108,13 @@ public class AppTokenService {
      *
      * @param user the local user to authenticate; must have a {@code userId}
      * @return tokens and their lifetimes, shaped for {@code CookieUtils.setAuthCookies}
+     * @throws UnauthorizedException if the user is a TUM member or holds a staff role and must use Keycloak
      */
     public AuthResponseDTO issueFor(User user) {
+        if (!userService.isAppAccount(user)) {
+            log.warn("Refusing an app session for user {}, who signs in through Keycloak", user.getUserId());
+            throw new UnauthorizedException("Please sign in with your TUM account");
+        }
         Instant now = Instant.now();
         String accessToken = mintAccessToken(user, now);
         String refreshJti = UUID.randomUUID().toString();

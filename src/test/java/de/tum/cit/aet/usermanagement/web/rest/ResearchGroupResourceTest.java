@@ -453,7 +453,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldCreateDraftGroupAndNotifyWhenProfessorRequestsGroup() {
-            User requestUser = UserTestData.createUserWithoutResearchGroup(userRepository, "john.doe@tum.de", "John", "Doe", "ab12cde");
+            User requestUser = UserTestData.createUserWithoutResearchGroup(userRepository, "john.doe@tum.de", "John", "Doe", null);
 
             ResearchGroupRequestDTO request = new ResearchGroupRequestDTO(
                 "Dr.",
@@ -479,6 +479,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             assertThat(result).isNotNull();
             assertThat(result.name()).isEqualTo("New Research Lab");
             assertThat(result.state()).isEqualTo(ResearchGroupState.DRAFT);
+            assertThat(userRepository.findById(requestUser.getUserId()).orElseThrow().getUniversityId()).isNull();
             assertThat(result.abbreviation()).isEqualTo("NRL");
 
             ArgumentCaptor<Email> emailCaptor = ArgumentCaptor.forClass(Email.class);
@@ -689,6 +690,13 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             );
             researchGroupRepository.save(draftGroup);
 
+            User requester = UserTestData.createUserWithoutResearchGroup(userRepository, "requester@tum.de", "Re", "Quester", null);
+            UserResearchGroupRole role = new UserResearchGroupRole();
+            role.setUser(requester);
+            role.setResearchGroup(draftGroup);
+            role.setRole(UserRole.APPLICANT);
+            userResearchGroupRoleRepository.save(role);
+
             UUID adminUserId = UUID.randomUUID();
             ResearchGroupDTO result = api
                 .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
@@ -696,6 +704,9 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
             assertThat(result).isNotNull();
             assertThat(result.state()).isEqualTo(ResearchGroupState.ACTIVE);
+            ArgumentCaptor<Email> emailCaptor = ArgumentCaptor.forClass(Email.class);
+            verify(asyncEmailSenderMock).sendAsync(emailCaptor.capture());
+            assertThat(emailCaptor.getValue().getTo()).extracting(User::getUserId).containsExactly(requester.getUserId());
         }
 
         @Test

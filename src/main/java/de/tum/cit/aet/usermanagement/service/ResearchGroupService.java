@@ -395,9 +395,8 @@ public class ResearchGroupService {
             .forEach(role -> {
                 role.setRole(UserRole.PROFESSOR);
                 userResearchGroupRoleRepository.save(role);
+                sendApprovedResearchGroupEmail(role.getUser(), saved);
             });
-
-        userRepository.findByUniversityIdIgnoreCase(saved.getUniversityId()).ifPresent(prof -> sendApprovedResearchGroupEmail(prof, group));
 
         return saved;
     }
@@ -516,12 +515,11 @@ public class ResearchGroupService {
 
         ResearchGroup saved = researchGroupRepository.save(researchGroup);
 
-        currentUser.setUniversityId(request.universityId());
-        userRepository.save(currentUser);
+        boolean universityIdConfirmed = linkUniversityIdFromDirectory(currentUser, request.universityId());
 
         ensureUserRoleInGroup(currentUser, saved, UserRole.APPLICANT);
 
-        notifySupportOfNewResearchGroupRequest(saved);
+        notifySupportOfNewResearchGroupRequest(saved, universityIdConfirmed);
 
         return saved;
     }
@@ -847,7 +845,26 @@ public class ResearchGroupService {
         }
     }
 
-    private void notifySupportOfNewResearchGroupRequest(ResearchGroup rg) {
+    /**
+     * Stores the university ID on the user's account if the directory confirms that it belongs to them.
+     *
+     * @param user         the signed-in user
+     * @param universityId the university ID the user entered
+     * @return whether the directory confirmed the university ID
+     */
+    private boolean linkUniversityIdFromDirectory(User user, String universityId) {
+        boolean confirmed = keycloakUserService
+            .findUserByUniversityId(universityId)
+            .filter(directoryUser -> user.getUserId().equals(directoryUser.id()))
+            .isPresent();
+        if (confirmed && user.getUniversityId() == null) {
+            user.setUniversityId(StringUtil.normalize(universityId, false));
+            userRepository.save(user);
+        }
+        return confirmed;
+    }
+
+    private void notifySupportOfNewResearchGroupRequest(ResearchGroup rg, boolean universityIdConfirmed) {
         String emailBody = String.format(
             """
             <html>
@@ -855,10 +872,15 @@ public class ResearchGroupService {
                 <h2>New Research Group Request</h2>
                 <p>A new research group has been requested and is awaiting approval.</p>
 
+                <p>%s</p>
+
                 <p>Please review and approve or deny this research group request in the admin panel.</p>
             </body>
             </html>
-            """
+            """,
+            universityIdConfirmed
+                ? "The university ID in the request belongs to the account that sent it."
+                : "The university ID in the request could not be confirmed for the account that sent it. Please check who sent it."
         );
 
         User support = new User();

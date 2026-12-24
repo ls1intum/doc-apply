@@ -6,18 +6,25 @@ import static org.mockito.Mockito.doReturn;
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.usermanagement.constants.OtpPurpose;
+import de.tum.cit.aet.usermanagement.constants.UserRole;
 import de.tum.cit.aet.usermanagement.domain.EmailVerificationOtp;
+import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.User;
+import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthSessionInfoDTO;
 import de.tum.cit.aet.usermanagement.dto.auth.LoginRequestDTO;
 import de.tum.cit.aet.usermanagement.dto.auth.OtpCompleteDTO;
 import de.tum.cit.aet.usermanagement.repository.EmailVerificationOtpRepository;
+import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.repository.UserResearchGroupRoleRepository;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.testdata.EmailVerificationOtpTestData;
+import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
+import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,6 +50,7 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
     private static final String EMAIL = "applicant@example.org";
     private static final String PASSWORD = "secret-password";
     private static final String OTP_COMPLETE_PATH = "/api/auth/otp-complete";
+    private static final String CURRENT_USER_PATH = "/api/users/me";
     private static final String OTP_CODE = "12345678";
 
     @Autowired
@@ -59,6 +67,12 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
 
     @Autowired
     UserRepository userRepository;
+
+    @Autowired
+    ResearchGroupRepository researchGroupRepository;
+
+    @Autowired
+    UserResearchGroupRoleRepository roleRepository;
 
     @Autowired
     EmailVerificationOtpRepository otpRepository;
@@ -129,6 +143,66 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
         EmailVerificationOtpTestData.savedActiveOtp(otpRepository, EMAIL, OTP_CODE, otpHmacSecret);
 
         api.postAndRead(OTP_COMPLETE_PATH, new OtpCompleteDTO(EMAIL, OTP_CODE, OtpPurpose.LOGIN, null), Void.class, 401);
+    }
+
+    @Nested
+    class AppSession {
+
+        @BeforeEach
+        void saveUser() {
+            user = userRepository.save(user);
+        }
+
+        private void makeEmployee() {
+            ResearchGroup group = ResearchGroupTestData.saved(researchGroupRepository);
+            UserResearchGroupRole role = new UserResearchGroupRole();
+            role.setUser(user);
+            role.setResearchGroup(group);
+            role.setRole(UserRole.EMPLOYEE);
+            roleRepository.save(role);
+        }
+
+        private Cookie[] login() {
+            return api.postAndReturnResponse(LOGIN_PATH, new LoginRequestDTO(EMAIL, PASSWORD), 200).getCookies();
+        }
+
+        private void useSession(Cookie[] cookies) {
+            api.with(request -> {
+                request.setCookies(cookies);
+                return request;
+            });
+        }
+
+        @Test
+        void shouldRejectEveryAppLoginWhenAccountHoldsStaffRole() {
+            makeEmployee();
+            EmailVerificationOtpTestData.savedActiveOtp(otpRepository, EMAIL, OTP_CODE, otpHmacSecret);
+
+            api.postAndRead(LOGIN_PATH, new LoginRequestDTO(EMAIL, PASSWORD), Void.class, 401);
+            api.postAndRead(OTP_COMPLETE_PATH, new OtpCompleteDTO(EMAIL, OTP_CODE, OtpPurpose.LOGIN, null), Void.class, 401);
+        }
+
+        @Test
+        void shouldEndSessionWhenAccountReceivesStaffRole() {
+            useSession(login());
+            api.getAndRead(CURRENT_USER_PATH, null, Void.class, 200);
+
+            makeEmployee();
+
+            api.getAndRead(CURRENT_USER_PATH, null, Void.class, 401);
+        }
+
+        @Test
+        void shouldKeepStoredEmailWhenSessionTokenCarriesEarlierOne() {
+            useSession(login());
+            User changed = userRepository.findById(user.getUserId()).orElseThrow();
+            changed.setEmail("changed@example.org");
+            userRepository.save(changed);
+
+            api.getAndRead(CURRENT_USER_PATH, null, Void.class, 200);
+
+            assertThat(userRepository.findById(user.getUserId()).orElseThrow().getEmail()).isEqualTo("changed@example.org");
+        }
     }
 
     @Nested

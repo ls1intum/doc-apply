@@ -1,9 +1,9 @@
 package de.tum.cit.aet.core.security.oauth2;
 
+import de.tum.cit.aet.core.exception.UnauthorizedException;
 import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.usermanagement.domain.User;
-import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -56,8 +56,12 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             firstName(registrationId, principal, request),
             lastName(registrationId, principal, request)
         );
-        AuthResponseDTO tokens = appTokenService.issueFor(user);
-        CookieUtils.setAuthCookies(response, tokens);
+        try {
+            CookieUtils.setAuthCookies(response, appTokenService.issueFor(user));
+        } catch (UnauthorizedException ex) {
+            response.sendRedirect(clientUrl + "/?login_error=account");
+            return;
+        }
         response.sendRedirect(clientUrl + "/");
     }
 

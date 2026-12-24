@@ -10,7 +10,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,10 +24,16 @@ public class AuthenticationService {
 
     private final UserService userService;
     private final DeletedUserRepository deletedUserRepository;
+    private final String appIssuer;
 
-    public AuthenticationService(UserService userService, DeletedUserRepository deletedUserRepository) {
+    public AuthenticationService(
+        UserService userService,
+        DeletedUserRepository deletedUserRepository,
+        @Value("${app.token.issuer}") String appIssuer
+    ) {
         this.userService = userService;
         this.deletedUserRepository = deletedUserRepository;
+        this.appIssuer = appIssuer;
     }
 
     /**
@@ -40,9 +48,13 @@ public class AuthenticationService {
      * browser would otherwise present them forever and be refused every time, including on the
      * endpoint that would have cleared them.
      *
+     * A token that DocApply issued itself only identifies an account that already exists. Its claims are
+     * copies of stored values and never change the account, and it is refused once the account belongs to
+     * a TUM member or holds a staff role, because those sign in through Keycloak.
+     *
      * @param jwt The decoded JWT token.
      * @return the existing or newly created {@link User} entity
-     * @throws InvalidBearerTokenException if the account was deleted after this token was issued
+     * @throws InvalidBearerTokenException if the account was deleted after this token was issued or may not use it
      */
     @Transactional
     public User provisionUserIfMissing(Jwt jwt) {
@@ -58,7 +70,16 @@ public class AuthenticationService {
             deletedUserRepository.delete(tombstone.get());
         }
 
-        // 3) Provision from the token's claims as usual.
+        // 3) A token of our own only refreshes the activity of an account that may still use it.
+        if (appIssuer.equals(jwt.getClaimAsString(JwtClaimNames.ISS))) {
+            if (userService.findAppAccount(userId).isEmpty()) {
+                clearSessionCookies();
+                throw new InvalidBearerTokenException("This account cannot use a DocApply session.");
+            }
+            return userService.upsertUser(jwt.getSubject(), null, null, null);
+        }
+
+        // 4) Provision from the claims of the identity provider as usual.
         String email = jwt.getClaimAsString("email");
         String givenName = jwt.getClaimAsString("given_name");
         String familyName = jwt.getClaimAsString("family_name");

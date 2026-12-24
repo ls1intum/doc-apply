@@ -21,6 +21,7 @@ import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
 import de.tum.cit.aet.usermanagement.repository.AppRefreshTokenRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.service.UserService;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
@@ -57,11 +58,15 @@ class AppTokenServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock(strictness = Mock.Strictness.LENIENT)
+    private UserService userService;
+
     private JwtDecoder decoder;
     private AppTokenService service;
 
     @BeforeEach
     void setUp() throws Exception {
+        when(userService.isAppAccount(any())).thenReturn(true);
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         KeyPair keyPair = generator.generateKeyPair();
@@ -85,6 +90,7 @@ class AppTokenServiceTest {
             nimbusDecoder,
             refreshTokenRepository,
             userRepository,
+            userService,
             noOpTransactionManager(),
             new AppTokenProperties(ISSUER, KID, "docapply-internal", 300, 2_592_000)
         );

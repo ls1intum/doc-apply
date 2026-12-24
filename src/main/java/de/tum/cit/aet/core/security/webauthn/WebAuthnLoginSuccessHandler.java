@@ -1,5 +1,6 @@
 package de.tum.cit.aet.core.security.webauthn;
 
+import de.tum.cit.aet.core.exception.UnauthorizedException;
 import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.usermanagement.domain.User;
@@ -43,7 +44,13 @@ public class WebAuthnLoginSuccessHandler implements AuthenticationSuccessHandler
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
-        AuthResponseDTO tokens = appTokenService.issueFor(user);
+        AuthResponseDTO tokens;
+        try {
+            tokens = appTokenService.issueFor(user);
+        } catch (UnauthorizedException ex) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
         CookieUtils.setAuthCookies(response, tokens);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

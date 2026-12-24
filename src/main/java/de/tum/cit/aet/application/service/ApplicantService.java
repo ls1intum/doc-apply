@@ -304,9 +304,6 @@ public class ApplicantService {
             if (dto.user().lastName() != null) {
                 user.setLastName(dto.user().lastName());
             }
-            if (dto.user().email() != null) {
-                user.setEmail(dto.user().email());
-            }
             user.setGender(dto.user().gender());
             user.setNationality(dto.user().nationality());
             user.setBirthday(dto.user().birthday());

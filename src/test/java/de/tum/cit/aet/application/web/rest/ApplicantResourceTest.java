@@ -94,7 +94,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void updateApplicantProfileUpdatesPersonalInformation() {
+        void shouldUpdateProfileButKeepAccountEmailWhenRequestCarriesAnotherEmail() {
             UserDTO updatedUserDTO = new UserDTO(
                 applicant.getUserId(),
                 "updated.email@example.com",
@@ -137,7 +137,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
                 .putAndRead("/api/applicants/profile", updatePayload, ApplicantDTO.class, 200);
 
             assertThat(updatedProfile).isNotNull();
-            assertThat(updatedProfile.user().email()).isEqualTo("updated.email@example.com");
+            assertThat(updatedProfile.user().email()).isEqualTo(applicant.getUser().getEmail());
             assertThat(updatedProfile.user().firstName()).isEqualTo("UpdatedFirstName");
             assertThat(updatedProfile.user().lastName()).isEqualTo("UpdatedLastName");
             assertThat(updatedProfile.user().gender()).isEqualTo("Other");
@@ -152,7 +152,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(updatedProfile.masterGrade()).isEqualTo("1.3");
 
             Applicant persistedApplicant = applicantRepository.findById(applicant.getUserId()).orElseThrow();
-            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo("updated.email@example.com");
+            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo(applicant.getUser().getEmail());
             assertThat(persistedApplicant.getUser().getFirstName()).isEqualTo("UpdatedFirstName");
             assertThat(persistedApplicant.getUser().getLastName()).isEqualTo("UpdatedLastName");
             assertThat(persistedApplicant.getStreet()).isEqualTo("Updated Street 123");
@@ -236,7 +236,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead("/api/applicants/profile/personal-information", updatePayload, ApplicantDTO.class, 200);
 
-            assertThat(updated.user().email()).isEqualTo("personal.updated@example.com");
+            assertThat(updated.user().email()).isEqualTo(applicant.getUser().getEmail());
             assertThat(updated.user().firstName()).isEqualTo("UpdatedFirstName");
             assertThat(updated.user().lastName()).isEqualTo("UpdatedLastName");
             assertThat(updated.street()).isEqualTo("Updated Street 99");
@@ -249,7 +249,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(updated.masterGrade()).isEqualTo(applicant.getMasterGrade());
 
             Applicant persistedApplicant = applicantRepository.findById(applicant.getUserId()).orElseThrow();
-            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo("personal.updated@example.com");
+            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo(applicant.getUser().getEmail());
             assertThat(persistedApplicant.getStreet()).isEqualTo("Updated Street 99");
             assertThat(persistedApplicant.getBachelorDegreeName()).isEqualTo(applicant.getBachelorDegreeName());
             assertThat(persistedApplicant.getMasterDegreeName()).isEqualTo(applicant.getMasterDegreeName());
