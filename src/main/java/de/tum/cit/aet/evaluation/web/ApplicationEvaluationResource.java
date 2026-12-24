@@ -12,6 +12,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
@@ -105,7 +107,7 @@ public class ApplicationEvaluationResource {
      * Applies sorting and dynamic filtering based on request parameters.
      *
      * @param applicationId the ID of the application to center the window on
-     * @param windowSize    the size of the window (must be a positive odd integer)
+     * @param windowSize    the size of the window (a positive odd integer below 100)
      * @param sortDto       the {@link SortDTO} specifying sorting criteria
      * @param filterDto     the {@link EvaluationFilterDTO} specifying dynamic filters to apply
      * @return a {@link ResponseEntity} containing the {@link ApplicationEvaluationDetailListDTO}
@@ -114,7 +116,7 @@ public class ApplicationEvaluationResource {
     @GetMapping("/application-details/window")
     public ResponseEntity<ApplicationEvaluationDetailListDTO> getApplicationsDetailsWindow(
         @RequestParam UUID applicationId,
-        @RequestParam int windowSize,
+        @RequestParam @Min(1) @Max(99) int windowSize,
         @ParameterObject @ModelAttribute SortDTO sortDto,
         @ParameterObject @ModelAttribute EvaluationFilterDTO filterDto
     ) {

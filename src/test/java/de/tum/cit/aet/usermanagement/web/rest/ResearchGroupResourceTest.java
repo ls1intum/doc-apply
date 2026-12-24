@@ -49,6 +49,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -113,6 +116,9 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
         asyncEmailSenderMock = Mockito.mock(AsyncEmailSender.class);
         ReflectionTestUtils.setField(researchGroupService, "emailSender", asyncEmailSenderMock);
         databaseCleaner.clean();
+        Mockito.when(keycloakUserService.findUserByUniversityId(Mockito.anyString())).thenAnswer(invocation ->
+            userRepository.findByUniversityIdIgnoreCase(invocation.getArgument(0)).map(UserTestData::kcUserFrom)
+        );
         testSchool = SchoolTestData.saved(schoolRepository, "School of Computation, Information and Technology", "CIT");
         testDepartment = DepartmentTestData.saved(departmentRepository, "Computer Science", testSchool);
         researchGroup = ResearchGroupTestData.savedAll(
@@ -177,6 +183,27 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
     class GetAllResearchGroups {
 
         @Test
+        void shouldHideDraftGroupWhenUserIsNotItsMember() {
+            ResearchGroup stored = researchGroupRepository.findByIdElseThrow(secondResearchGroup.getResearchGroupId());
+            stored.setState(ResearchGroupState.DRAFT);
+            researchGroupRepository.save(stored);
+
+            PageResponseDTO<ResearchGroupDTO> listed = api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_APPLICANT"))
+                .getAndRead(
+                    API_BASE_PATH,
+                    Map.of("pageNumber", String.valueOf(DEFAULT_PAGE_NUMBER), "pageSize", String.valueOf(DEFAULT_PAGE_SIZE)),
+                    new TypeReference<PageResponseDTO<ResearchGroupDTO>>() {},
+                    200
+                );
+            assertThat(listed.getContent()).extracting(ResearchGroupDTO::name).containsExactly("Machine Learning Lab");
+
+            api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(API_BASE_PATH + "/" + secondResearchGroup.getResearchGroupId(), Map.of(), Void.class, 403);
+        }
+
+        @Test
         void shouldReturnPagedResearchGroupsWhenListingAll() {
             PageResponseDTO<ResearchGroupDTO> result = api.getAndRead(
                 API_BASE_PATH,
@@ -204,12 +231,9 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldReturnResearchGroupWhenFetchedById() {
-            ResearchGroupDTO result = api.getAndRead(
-                API_BASE_PATH + "/" + researchGroup.getResearchGroupId(),
-                Map.of(),
-                ResearchGroupDTO.class,
-                200
-            );
+            ResearchGroupDTO result = api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(API_BASE_PATH + "/" + researchGroup.getResearchGroupId(), Map.of(), ResearchGroupDTO.class, 200);
 
             assertThat(result).isNotNull();
             assertThat(result.name()).isEqualTo("Machine Learning Lab");
@@ -220,6 +244,17 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
     @Nested
     class GetResearchGroupMembers {
+
+        @Test
+        void shouldReturnForbiddenWhenGroupIsWithdrawn() {
+            ResearchGroup stored = researchGroupRepository.findByIdElseThrow(researchGroup.getResearchGroupId());
+            stored.setState(ResearchGroupState.DRAFT);
+            researchGroupRepository.save(stored);
+
+            api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(API_BASE_PATH + "/members", Map.of("pageNumber", "0", "pageSize", "10"), Void.class, 403);
+        }
 
         @Test
         void shouldReturnOwnGroupMembersWhenProfessorListsMembers() {
@@ -246,6 +281,24 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
     @Nested
     class RemoveMemberFromResearchGroup {
+
+        @Test
+        void shouldRemoveOnlyNamedMembershipWhenAdminNamesGroup() {
+            User member = UserTestData.savedEmployee(userRepository, researchGroup);
+            UserTestData.savedMembership(userResearchGroupRoleRepository, member, secondResearchGroup, UserRole.EMPLOYEE);
+
+            api
+                .with(JwtPostProcessors.jwtUser(UserTestData.saveAdmin(userRepository).getUserId(), "ROLE_ADMIN"))
+                .deleteAndRead(
+                    API_BASE_PATH + "/members/" + member.getUserId() + "?researchGroupId=" + secondResearchGroup.getResearchGroupId(),
+                    null,
+                    Void.class,
+                    204
+                );
+
+            assertThat(userResearchGroupRoleRepository.findByUserAndResearchGroup(member, secondResearchGroup)).isEmpty();
+            assertThat(userResearchGroupRoleRepository.findByUserAndResearchGroup(member, researchGroup)).isPresent();
+        }
 
         @Test
         void shouldUnlinkMemberWhenProfessorRemovesMember() {
@@ -280,6 +333,18 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             api
                 .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
                 .deleteAndRead(API_BASE_PATH + "/members/" + otherUser.getUserId(), null, Void.class, 403);
+        }
+
+        @Test
+        void shouldReturnForbiddenWhenRemoverIsOnlyEmployeeOfActiveGroup() {
+            UserTestData.savedMembership(userResearchGroupRoleRepository, researchGroupUser, secondResearchGroup, UserRole.EMPLOYEE);
+
+            api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"), request -> {
+                    request.addHeader("X-Active-Research-Group-Id", secondResearchGroup.getResearchGroupId().toString());
+                    return request;
+                })
+                .deleteAndRead(API_BASE_PATH + "/members/" + secondResearchGroupUser.getUserId(), null, Void.class, 403);
         }
 
         @Test
@@ -318,6 +383,60 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             assertThat(result.abbreviation()).isEqualTo("UML");
             assertThat(result.email()).isEqualTo("updated@ml.tum.de");
         }
+
+        @ParameterizedTest
+        @CsvSource(
+            {
+                "ROLE_EMPLOYEE, Renamed Lab, Prof. Smith, 403",
+                "ROLE_PROFESSOR, Machine Learning Lab, Other Head, 403",
+                "ROLE_PROFESSOR, other lab, Prof. Smith, 409",
+            }
+        )
+        void shouldRejectUpdateWhenApprovedFieldsAreChanged(String role, String name, String head, int expectedStatus) {
+            User user = role.equals("ROLE_EMPLOYEE") ? UserTestData.savedEmployee(userRepository, researchGroup) : researchGroupUser;
+            ResearchGroupDTO updateDTO = ResearchGroupTestData.createResearchGroupDTO(
+                name,
+                "ML",
+                head,
+                null,
+                "contact@ml.tum.de",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+            );
+
+            api
+                .with(JwtPostProcessors.jwtUser(user.getUserId(), role))
+                .putAndRead(API_BASE_PATH + "/" + researchGroup.getResearchGroupId(), updateDTO, Void.class, expectedStatus);
+        }
+
+        @Test
+        void shouldRejectUpdateWhenProfessorMovesGroupToOtherDepartment() {
+            ResearchGroup stored = researchGroupRepository.findByIdElseThrow(researchGroup.getResearchGroupId());
+            stored.setDepartment(testDepartment);
+            researchGroupRepository.save(stored);
+            Department otherDepartment = DepartmentTestData.saved(departmentRepository, "Mathematics", testSchool);
+            ResearchGroupDTO updateDTO = ResearchGroupTestData.createResearchGroupDTO(
+                "Machine Learning Lab",
+                "ML",
+                "Prof. Smith",
+                otherDepartment.getDepartmentId(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+            );
+
+            api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
+                .putAndRead(API_BASE_PATH + "/" + researchGroup.getResearchGroupId(), updateDTO, Void.class, 403);
+        }
     }
 
     @Nested
@@ -325,7 +444,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldCreateDraftGroupAndNotifyWhenProfessorRequestsGroup() {
-            User requestUser = UserTestData.createUserWithoutResearchGroup(userRepository, "john.doe@tum.de", "John", "Doe", "ab12cde");
+            User requestUser = UserTestData.createUserWithoutResearchGroup(userRepository, "john.doe@tum.de", "John", "Doe", null);
 
             ResearchGroupRequestDTO request = new ResearchGroupRequestDTO(
                 "Dr.",
@@ -351,6 +470,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             assertThat(result).isNotNull();
             assertThat(result.name()).isEqualTo("New Research Lab");
             assertThat(result.state()).isEqualTo(ResearchGroupState.DRAFT);
+            assertThat(userRepository.findById(requestUser.getUserId()).orElseThrow().getUniversityId()).isNull();
             assertThat(result.abbreviation()).isEqualTo("NRL");
 
             ArgumentCaptor<Email> emailCaptor = ArgumentCaptor.forClass(Email.class);
@@ -561,6 +681,9 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             );
             researchGroupRepository.save(draftGroup);
 
+            User requester = UserTestData.createUserWithoutResearchGroup(userRepository, "requester@tum.de", "Re", "Quester", null);
+            UserTestData.savedMembership(userResearchGroupRoleRepository, requester, draftGroup, UserRole.APPLICANT);
+
             UUID adminUserId = UUID.randomUUID();
             ResearchGroupDTO result = api
                 .with(JwtPostProcessors.jwtUser(adminUserId, "ROLE_ADMIN"))
@@ -568,6 +691,9 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
             assertThat(result).isNotNull();
             assertThat(result.state()).isEqualTo(ResearchGroupState.ACTIVE);
+            ArgumentCaptor<Email> emailCaptor = ArgumentCaptor.forClass(Email.class);
+            verify(asyncEmailSenderMock).sendAsync(emailCaptor.capture());
+            assertThat(emailCaptor.getValue().getTo()).extracting(User::getUserId).containsExactly(requester.getUserId());
         }
 
         @Test
@@ -685,12 +811,12 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
         @Test
         void shouldReturnNotFoundWhenHeadIsUnknownInKeycloak() {
             UUID adminUserID = UUID.randomUUID();
-            when(keycloakUserService.findUserByUniversityId("nonexistent")).thenReturn(Optional.empty());
+            when(keycloakUserService.findUserByUniversityId("none123")).thenReturn(Optional.empty());
             ResearchGroupRequestDTO requestDTO = new ResearchGroupRequestDTO(
                 "Prof.",
                 "Fail",
                 "User",
-                "nonexistent",
+                "none123",
                 "Prof. Fail",
                 "Fail Lab",
                 testDepartment.getDepartmentId(),
@@ -804,6 +930,16 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldOfferApplicantOnlyWhenCompleteEmailIsSearched() {
+            User applicant = UserTestData.createUserWithoutResearchGroup(userRepository, "applicant@example.com", "Local", "Person", null);
+
+            assertThat(userRepository.searchAvailableUsersForResearchGroup("applicant", null, false)).isEmpty();
+            assertThat(userRepository.searchAvailableUsersForResearchGroup("applicant@example.com", null, false))
+                .extracting(User::getUserId)
+                .containsExactly(applicant.getUserId());
+        }
+
+        @Test
         void shouldOfferEmployeesButNotProfessorsWhenNoTargetGroupIsGiven() {
             User otherEmployee = UserTestData.savedEmployee(userRepository, secondResearchGroup);
 
@@ -846,6 +982,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
         void shouldCreateUserWhenAddedMemberDoesNotExistLocally() {
             UUID randomId = UUID.randomUUID();
             KeycloakUserDTO kcUser = UserTestData.newKeycloakUser(randomId, null, "New", "User", "new.user@tum.de", "ab12abc");
+            when(keycloakUserService.findUserByUniversityId("ab12abc")).thenReturn(Optional.of(kcUser));
             AddMembersToResearchGroupDTO dto = new AddMembersToResearchGroupDTO(List.of(kcUser), researchGroup.getResearchGroupId(), null);
 
             api
@@ -855,6 +992,53 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             User created = userRepository.findById(randomId).orElseThrow();
             assertThat(userResearchGroupRoleRepository.findByUserAndResearchGroup(created, researchGroup)).isPresent();
             assertThat(created.getEmail()).isEqualTo("new.user@tum.de");
+        }
+
+        @Test
+        void shouldKeepAccountUnchangedWhenRequestCarriesOtherDataForIt() {
+            User applicant = UserTestData.createUserWithoutResearchGroup(userRepository, "applicant@example.com", "Local", "Person", null);
+            UUID directoryId = UUID.randomUUID();
+            when(keycloakUserService.findUserByUniversityId("ab12abc")).thenReturn(
+                Optional.of(UserTestData.newKeycloakUser(directoryId, null, "New", "User", "new.user@tum.de", "ab12abc"))
+            );
+            KeycloakUserDTO forged = UserTestData.newKeycloakUser(applicant.getUserId(), null, "X", "Y", "other@example.com", "ab12abc");
+            AddMembersToResearchGroupDTO dto = new AddMembersToResearchGroupDTO(List.of(forged), researchGroup.getResearchGroupId(), null);
+
+            api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(API_BASE_PATH + "/members", dto, Void.class, 204);
+
+            User unchanged = userRepository.findById(applicant.getUserId()).orElseThrow();
+            assertThat(unchanged.getEmail()).isEqualTo("applicant@example.com");
+            assertThat(unchanged.getUniversityId()).isNull();
+            assertThat(userResearchGroupRoleRepository.findByUserAndResearchGroup(unchanged, researchGroup)).isEmpty();
+            assertThat(userRepository.findById(directoryId)).isPresent();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { "", "ab12abc" })
+        void shouldReturnNotFoundWhenAddedPersonIsUnknown(String universityId) {
+            KeycloakUserDTO unknown = UserTestData.newKeycloakUser(UUID.randomUUID(), null, "X", "Y", "other@example.com", universityId);
+            AddMembersToResearchGroupDTO dto = new AddMembersToResearchGroupDTO(List.of(unknown), researchGroup.getResearchGroupId(), null);
+
+            api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(API_BASE_PATH + "/members", dto, Void.class, 404);
+        }
+
+        @Test
+        void shouldReturnForbiddenAndKeepRoleWhenAddedUserIsAdmin() {
+            User admin = UserTestData.saveAdmin(userRepository);
+            KeycloakUserDTO entry = UserTestData.newKeycloakUser(admin.getUserId(), null, "A", "B", admin.getEmail(), null);
+            AddMembersToResearchGroupDTO dto = new AddMembersToResearchGroupDTO(List.of(entry), researchGroup.getResearchGroupId(), null);
+
+            api
+                .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(API_BASE_PATH + "/members", dto, Void.class, 403);
+
+            assertThat(userResearchGroupRoleRepository.findAllByUser(admin))
+                .singleElement()
+                .satisfies(role -> assertThat(role.getRole()).isEqualTo(UserRole.ADMIN));
         }
 
         /**

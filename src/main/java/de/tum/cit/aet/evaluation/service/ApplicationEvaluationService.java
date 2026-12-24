@@ -14,6 +14,7 @@ import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.ZipExportService;
 import de.tum.cit.aet.core.util.FileUtil;
+import de.tum.cit.aet.core.util.HtmlSanitizer;
 import de.tum.cit.aet.core.util.OffsetPageRequest;
 import de.tum.cit.aet.evaluation.domain.ApplicationReview;
 import de.tum.cit.aet.evaluation.domain.Rating;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.evaluation.repository.ApplicationEvaluationRepository;
 import de.tum.cit.aet.evaluation.repository.ApplicationReviewRepository;
 import de.tum.cit.aet.evaluation.repository.RatingRepository;
 import de.tum.cit.aet.interview.domain.Interviewee;
+import de.tum.cit.aet.interview.repository.InterviewSlotRepository;
 import de.tum.cit.aet.interview.repository.IntervieweeRepository;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.domain.Job;
@@ -44,13 +46,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
@@ -60,6 +62,7 @@ import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -74,6 +77,7 @@ public class ApplicationEvaluationService {
     private final RatingRepository ratingRepository;
     private final ApplicationReviewRepository applicationReviewRepository;
     private final IntervieweeRepository intervieweeRepository;
+    private final InterviewSlotRepository interviewSlotRepository;
     private final ReferenceRequestService referenceRequestService;
 
     private static final Set<ApplicationState> VIEWABLE_STATES = Set.of(
@@ -83,12 +87,6 @@ public class ApplicationEvaluationService {
         ApplicationState.REJECTED,
         ApplicationState.INTERVIEW,
         ApplicationState.JOB_CLOSED
-    );
-
-    private static final Set<ApplicationState> REVIEW_STATES = Set.of(
-        ApplicationState.SENT,
-        ApplicationState.IN_REVIEW,
-        ApplicationState.INTERVIEW
     );
 
     private static final Set<String> SORTABLE_FIELDS = Set.of("appliedAt", "name", "status", "job");
@@ -107,12 +105,12 @@ public class ApplicationEvaluationService {
 
         currentUserService.assertAccessTo(application.getJob().getResearchGroup());
 
-        if (!REVIEW_STATES.contains(application.getState())) {
+        if (!application.getState().isAwaitingDecision()) {
             throw new BadRequestException("Application can not be reviewed");
         }
 
         application.setState(ApplicationState.ACCEPTED);
-        setApplicationReview(application, reviewingUser, acceptDTO.message());
+        setApplicationReview(application, reviewingUser, HtmlSanitizer.sanitize(acceptDTO.message()));
         applicationEvaluationRepository.save(application);
 
         Job job = application.getJob();
@@ -128,7 +126,7 @@ public class ApplicationEvaluationService {
             Email email = Email.builder()
                 .to(applicant.getUser())
                 .bcc(supervisingProfessor)
-                .customBody(acceptDTO.message())
+                .content(application)
                 .emailType(EmailType.APPLICATION_ACCEPTED)
                 .language(Language.fromCode(applicant.getUser().getSelectedLanguage()))
                 .customBody(acceptDTO.message())
@@ -145,6 +143,7 @@ public class ApplicationEvaluationService {
      * @param rejectDTO     the rejection details
      * @param reviewingUser the user performing the review
      */
+    @Transactional
     public void rejectApplication(UUID applicationId, RejectDTO rejectDTO, User reviewingUser) {
         Application application = applicationEvaluationRepository
             .findById(applicationId)
@@ -152,13 +151,14 @@ public class ApplicationEvaluationService {
 
         currentUserService.assertAccessTo(application.getJob().getResearchGroup());
 
-        if (!REVIEW_STATES.contains(application.getState())) {
+        if (!application.getState().isAwaitingDecision()) {
             throw new BadRequestException("Application can not be reviewed");
         }
 
         application.setState(ApplicationState.REJECTED);
         setApplicationReview(application, reviewingUser, rejectDTO.reason().getValue());
         applicationEvaluationRepository.save(application);
+        interviewSlotRepository.releaseSlotsOfApplication(applicationId, Instant.now());
 
         if (rejectDTO.notifyApplicant()) {
             Job job = application.getJob();
@@ -419,16 +419,6 @@ public class ApplicationEvaluationService {
     }
 
     /**
-     * Looks up the {@link ApplicationReview} attached to the given application, if any.
-     *
-     * @param applicationId the id of the application
-     * @return the review if present, otherwise empty
-     */
-    public Optional<ApplicationReview> findReviewByApplicationId(UUID applicationId) {
-        return applicationReviewRepository.findByApplicationApplicationId(applicationId);
-    }
-
-    /**
      * Helper method to retrieve a paginated list of applications in viewable states
      * for the specified research group,
      * applying optional dynamic filters.
@@ -514,7 +504,7 @@ public class ApplicationEvaluationService {
             .collect(Collectors.toCollection(ArrayList::new));
 
         intervieweeRepository
-            .findByApplicationApplicationIdAndRatingIsNotNull(applicationId)
+            .findRatedByApplicationId(applicationId)
             .map(Interviewee::getRating)
             .map(RecommendationDecision::getValue)
             .ifPresent(values::add);

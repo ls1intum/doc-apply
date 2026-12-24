@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.AbstractResourceTest;
+import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.evaluation.domain.Rating;
@@ -157,6 +158,17 @@ class RatingResourceTest extends AbstractResourceTest {
                     tuple(secondNamesake.getUserId(), RecommendationDecision.STRONG_PASS)
                 );
         }
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenApplicationIsDraft() {
+        application.setState(ApplicationState.SAVED);
+        applicationRepository.save(application);
+
+        api.with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR")).getAndRead(ratingsUrl(), Map.of(), Void.class, 403);
+        api
+            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+            .putAndRead(ratingsUrl() + "?rating=SOFT_PASS", null, Void.class, 403);
     }
 
     @Nested

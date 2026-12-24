@@ -5,7 +5,10 @@ import de.tum.cit.aet.core.security.annotations.Authenticated;
 import de.tum.cit.aet.core.security.annotations.ProfessorOrEmployee;
 import de.tum.cit.aet.core.security.annotations.Public;
 import de.tum.cit.aet.core.service.PDFExportService;
+import de.tum.cit.aet.core.util.FileUtil;
 import de.tum.cit.aet.job.dto.JobPreviewRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +39,7 @@ public class PDFExportResource {
      */
     @Authenticated
     @PostMapping(value = "/application/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
-    public ResponseEntity<Resource> exportApplicationToPDF(@RequestBody ApplicationPDFRequest request) {
+    public ResponseEntity<Resource> exportApplicationToPDF(@Valid @RequestBody ApplicationPDFRequest request) {
         log.info("POST /api/export/application/pdf");
         Resource pdf = pdfExportService.exportApplicationToPDF(request.application(), request.labels());
         String filename = pdfExportService.generateApplicationFilename(
@@ -45,7 +48,7 @@ public class PDFExportResource {
         );
 
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename))
             .contentType(MediaType.APPLICATION_PDF)
             .body(pdf);
     }
@@ -59,13 +62,16 @@ public class PDFExportResource {
      */
     @Public
     @PostMapping(value = "/job/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
-    public ResponseEntity<Resource> exportJobToPDF(@PathVariable UUID id, @RequestBody Map<String, String> labels) {
+    public ResponseEntity<Resource> exportJobToPDF(
+        @PathVariable UUID id,
+        @RequestBody @Size(max = 200) Map<@Size(max = 100) String, @Size(max = 1000) String> labels
+    ) {
         log.info("POST /api/export/job/{}/pdf", id);
         Resource pdf = pdfExportService.exportJobToPDF(id, labels);
         String filename = pdfExportService.generateJobFilename(id, labels.get("jobPdfEnding"));
 
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename))
             .contentType(MediaType.APPLICATION_PDF)
             .body(pdf);
     }
@@ -79,13 +85,13 @@ public class PDFExportResource {
      */
     @ProfessorOrEmployee
     @PostMapping(value = "/job/preview/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
-    public ResponseEntity<Resource> exportJobPreviewToPDF(@RequestBody JobPreviewRequest request) {
+    public ResponseEntity<Resource> exportJobPreviewToPDF(@Valid @RequestBody JobPreviewRequest request) {
         log.info("POST /api/export/job/preview/pdf");
         Resource pdf = pdfExportService.exportJobPreviewToPDF(request.job(), request.labels());
         String filename = pdfExportService.generateJobFilenameForPreview(request.job(), request.labels().get("jobPdfEnding"));
 
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename))
             .contentType(MediaType.APPLICATION_PDF)
             .body(pdf);
     }

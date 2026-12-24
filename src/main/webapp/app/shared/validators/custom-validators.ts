@@ -1,5 +1,6 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import * as postalCodes from 'postal-codes-js';
+import { extractTextFromHtml } from 'app/shared/util/text.util';
 
 function trimStringControlValue(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -18,10 +19,7 @@ function trimStringControlValue(value: unknown): string {
  * @returns A `ValidationErrors` object if the input is empty, otherwise `undefined`.
  */
 export function htmlTextRequiredValidator(control: AbstractControl): ValidationErrors | undefined {
-  const htmlText = control.value ?? '';
-  const temp = document.createElement('div');
-  temp.innerHTML = htmlText;
-  const plainText = (temp.textContent as string | null | undefined) ?? temp.innerText;
+  const plainText = extractTextFromHtml(control.value ?? '');
 
   return plainText.length === 0 ? { required: true } : undefined;
 }
@@ -39,12 +37,7 @@ export function htmlTextRequiredValidator(control: AbstractControl): ValidationE
  */
 export function htmlTextMaxLengthValidator(maxLength: number): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
-    const htmlText = control.value ?? '';
-    const temp = document.createElement('div');
-    temp.innerHTML = htmlText;
-    const plainText = (temp.textContent as string | null | undefined) ?? temp.innerText;
-
-    const actualLength = plainText.trim().length;
+    const actualLength = extractTextFromHtml(control.value ?? '').length;
 
     return actualLength > maxLength ? { maxlength: { requiredLength: maxLength, actualLength } } : null;
   };

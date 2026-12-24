@@ -66,12 +66,30 @@ class HtmlSanitizerTest {
                 "<li class=\"ql-indent-0\">Zero</li>|ql-indent-0|Zero",
                 "<li class=\"ql-indent-9\">Nine</li>|ql-indent-9|Nine",
                 "<b class=\"ql-align-center\">Bold</b>|ql-align-center|Bold",
+                "<q cite=\"javascript:x\">Quote</q>|cite|Quote",
             }
         )
         void shouldStripDisallowedClassesWhileKeepingText(String html, String forbidden, String keptText) {
             String result = HtmlSanitizer.sanitize(html);
             assertThat(result).doesNotContain(forbidden);
             assertThat(result).contains(keptText);
+        }
+    }
+
+    @Nested
+    class QuillMentionTests {
+
+        @Test
+        void shouldKeepOnlyMentionMarkupWhenTemplateCarriesOtherClasses() {
+            String mention =
+                "<span class=\"mention\" data-id=\"JOB_TITLE\"><span contenteditable=\"false\">" +
+                "<span class=\"ql-mention-denotation-char\">$</span>JOB_TITLE</span></span>";
+
+            String result = HtmlSanitizer.sanitizeQuillMentions(
+                mention + "<span class=\"fixed inset-0\" contenteditable=\"true\">Text</span>"
+            );
+
+            assertThat(result).isEqualTo(mention + "<span>Text</span>");
         }
     }
 

@@ -7,6 +7,7 @@ import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.export.AdminDataExportService;
 import de.tum.cit.aet.core.service.export.admin.AdminExportTask;
 import de.tum.cit.aet.core.service.export.admin.ExportManifest;
+import de.tum.cit.aet.core.util.FileUtil;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -99,7 +100,7 @@ public class AdminExportResource {
      */
     @GetMapping("/status/{taskId}")
     public ResponseEntity<AdminExportTaskDTO> getStatus(@PathVariable UUID taskId) {
-        AdminExportTask task = adminDataExportService.getTask(taskId);
+        AdminExportTask task = adminDataExportService.getTask(taskId, currentUserService.getUserId());
         if (task == null) {
             return ResponseEntity.notFound().build();
         }
@@ -145,7 +146,7 @@ public class AdminExportResource {
         @Parameter(hidden = true) @RequestHeader(value = "Range", required = false) String rangeHeader,
         HttpServletResponse response
     ) throws IOException {
-        AdminExportTask task = adminDataExportService.getTask(taskId);
+        AdminExportTask task = adminDataExportService.getTask(taskId, currentUserService.getUserId());
         if (task == null) {
             response.setStatus(HttpStatus.NOT_FOUND.value());
             return;
@@ -192,7 +193,7 @@ public class AdminExportResource {
         response.setStatus(partial ? HttpStatus.PARTIAL_CONTENT.value() : HttpStatus.OK.value());
         response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
         response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename));
         response.setHeader(HttpHeaders.CONTENT_LENGTH, Long.toString(bytesToWrite));
         if (partial) {
             response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + contentLength);

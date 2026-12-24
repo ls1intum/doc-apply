@@ -2,8 +2,10 @@ package de.tum.cit.aet.core.security.oauth2;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.core.security.otp.OtpUtil;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
@@ -55,6 +57,9 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         assertThat(loaded).isNotNull();
         assertThat(loaded.getClientId()).isEqualTo("services-id");
         assertThat(loaded.getState()).isEqualTo("state-123");
+        assertThat(loaded.getRedirectUri()).isEqualTo(original.getRedirectUri());
+        assertThat(loaded.getScopes()).isEqualTo(original.getScopes());
+        assertThat(loaded.getAuthorizationRequestUri()).isEqualTo(original.getAuthorizationRequestUri());
         assertThat(loaded.getAuthorizationUri()).isEqualTo("https://appleid.apple.com/auth/authorize");
         assertThat(loaded.getAdditionalParameters()).containsEntry("response_mode", "form_post");
         assertThat(loaded.getAttributes()).containsEntry(OAuth2ParameterNames.REGISTRATION_ID, "apple");
@@ -86,10 +91,10 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
     }
 
     /**
-     * A payload without a valid HMAC signature must be rejected and never deserialized.
+     * A payload without a valid HMAC signature must be rejected and never read.
      */
     @Test
-    void tamperedOrUnsignedCookieIsRejectedBeforeDeserialization() {
+    void shouldRejectCookieWhenItIsTamperedOrUnsigned() {
         OAuth2AuthorizationRequest original = sampleRequest();
         MockHttpServletResponse saveResponse = new MockHttpServletResponse();
         repository.saveAuthorizationRequest(original, new MockHttpServletRequest(), saveResponse);
@@ -120,5 +125,28 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         request.setCookies(new Cookie(COOKIE_NAME, foreignSigned));
 
         assertThat(repository.loadAuthorizationRequest(request)).isNull();
+    }
+
+    /**
+     * The browser enforces the lifetime of the cookie only for itself, so the server has to check it too.
+     */
+    @Test
+    void shouldRejectCookieWhenItIsOlderThanItsLifetime() {
+        MockHttpServletResponse saveResponse = new MockHttpServletResponse();
+        repository.saveAuthorizationRequest(sampleRequest(), new MockHttpServletRequest(), saveResponse);
+        String signed = saveResponse.getCookie(COOKIE_NAME).getValue();
+        String stored = new String(Base64.getUrlDecoder().decode(signed.substring(0, signed.lastIndexOf('.'))), StandardCharsets.UTF_8);
+
+        assertThat(repository.loadAuthorizationRequest(requestIssuedAt(stored, Instant.now().minusSeconds(240)))).isNotNull();
+        assertThat(repository.loadAuthorizationRequest(requestIssuedAt(stored, Instant.now().minusSeconds(360)))).isNull();
+    }
+
+    private static MockHttpServletRequest requestIssuedAt(String stored, Instant issuedAt) {
+        String aged = stored.replaceFirst("\"issuedAt\":\\d+", "\"issuedAt\":" + issuedAt.getEpochSecond());
+        String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(aged.getBytes(StandardCharsets.UTF_8));
+        String key = OtpUtil.hmacSha256Base64(HMAC_SECRET, "oauth2-authorization-request-cookie");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setCookies(new Cookie(COOKIE_NAME, payload + "." + OtpUtil.hmacSha256Base64(key, payload)));
+        return request;
     }
 }

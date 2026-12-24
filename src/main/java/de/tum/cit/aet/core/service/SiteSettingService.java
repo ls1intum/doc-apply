@@ -32,13 +32,17 @@ public class SiteSettingService {
     }
 
     /**
-     * Loads the stored site name. The default is kept when loading fails, because the table may not
+     * Loads the stored site name. The default is kept for a name with characters that are not allowed and when loading fails, because the table may not
      * exist during API docs generation with the no-liquibase profile.
      */
     @PostConstruct
     void init() {
         try {
-            systemSettingRepository.findById(SETTING_KEY).ifPresent(setting -> siteName = setting.getValue());
+            systemSettingRepository
+                .findById(SETTING_KEY)
+                .map(SystemSetting::getValue)
+                .filter(SiteSettingService::hasAllowedCharacters)
+                .ifPresent(name -> siteName = name);
         } catch (Exception e) {}
     }
 
@@ -65,8 +69,15 @@ public class SiteSettingService {
         if (trimmed.length() > SiteNameDTO.MAX_SITE_NAME_LENGTH) {
             throw new BadRequestException("Site name must not exceed " + SiteNameDTO.MAX_SITE_NAME_LENGTH + " characters");
         }
+        if (!hasAllowedCharacters(trimmed)) {
+            throw new BadRequestException("Site name contains characters that are not allowed");
+        }
         siteName = trimmed;
         systemSettingRepository.save(new SystemSetting(SETTING_KEY, trimmed));
         return trimmed;
+    }
+
+    private static boolean hasAllowedCharacters(String name) {
+        return name.matches(SiteNameDTO.ALLOWED_CHARACTERS);
     }
 }

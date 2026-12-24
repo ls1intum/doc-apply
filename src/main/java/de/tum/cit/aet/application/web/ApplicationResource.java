@@ -12,6 +12,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -55,7 +57,7 @@ public class ApplicationResource {
      */
     @ApplicantOrAdmin
     @PutMapping
-    public ResponseEntity<ApplicationForApplicantDTO> updateApplication(@RequestBody UpdateApplicationDTO application) {
+    public ResponseEntity<ApplicationForApplicantDTO> updateApplication(@Valid @RequestBody UpdateApplicationDTO application) {
         ApplicationForApplicantDTO updatedApplication = applicationService.updateApplication(application);
         return ResponseEntity.ok(updatedApplication);
     }
@@ -103,7 +105,7 @@ public class ApplicationResource {
      */
     @ApplicantOrAdmin
     @PutMapping("/documents/{documentId}/name")
-    public ResponseEntity<Void> renameDocument(@PathVariable UUID documentId, @RequestParam String newName) {
+    public ResponseEntity<Void> renameDocument(@PathVariable UUID documentId, @RequestParam @NotBlank @Size(max = 255) String newName) {
         log.info("PUT /api/applications/documents/{}/name - Renaming application document", documentId);
         applicationService.renameDocument(documentId, newName);
         return ResponseEntity.ok().build();

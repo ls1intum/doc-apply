@@ -5,23 +5,21 @@ import de.tum.cit.aet.ai.dto.ComplianceIssueDTO;
 import de.tum.cit.aet.ai.dto.JobAnalysisDTO;
 import de.tum.cit.aet.ai.util.ComplianceScoreCalculator;
 import de.tum.cit.aet.ai.util.ComplianceScoreCalculator.ComplianceScoreIssue;
-import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.core.constants.Language;
 import de.tum.cit.aet.core.domain.BiasedIssue;
-import de.tum.cit.aet.core.domain.DepartmentImage;
-import de.tum.cit.aet.core.domain.Image;
 import de.tum.cit.aet.core.dto.AnalyzeJobDescriptionRequestDTO;
 import de.tum.cit.aet.core.dto.BiasedIssueDTO;
 import de.tum.cit.aet.core.dto.PageDTO;
 import de.tum.cit.aet.core.dto.SortDTO;
 import de.tum.cit.aet.core.exception.AccessDeniedException;
 import de.tum.cit.aet.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.core.exception.InvalidParameterException;
+import de.tum.cit.aet.core.exception.OperationNotAllowedException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.GenderBiasAnalysisService;
 import de.tum.cit.aet.core.service.GenderBiasAnalysisService.JobGenderBiasAnalysis;
-import de.tum.cit.aet.core.service.ImageService;
 import de.tum.cit.aet.core.util.HtmlSanitizer;
 import de.tum.cit.aet.core.util.PageUtil;
 import de.tum.cit.aet.core.util.StringUtil;
@@ -38,6 +36,8 @@ import de.tum.cit.aet.notification.dto.JobPublicationEmailContextDTO;
 import de.tum.cit.aet.notification.service.AsyncEmailSender;
 import de.tum.cit.aet.notification.service.EmailSettingService;
 import de.tum.cit.aet.notification.service.mail.Email;
+import de.tum.cit.aet.usermanagement.constants.UserRole;
+import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.ResearchGroupSummaryDTO;
 import de.tum.cit.aet.usermanagement.repository.ApplicantRepository;
@@ -72,7 +72,6 @@ public class JobService {
     private final ApplicationRepository applicationRepository;
     private final InterviewService interviewService;
     private final JobImageHelper jobImageHelper;
-    private final ImageService imageService;
     private final GenderBiasAnalysisService genderBiasAnalysisService;
 
     /**
@@ -117,10 +116,12 @@ public class JobService {
      *                                          pending applications should be
      *                                          rejected
      * @return the updated job as a {@link JobFormDTO}
+     * @throws OperationNotAllowedException if the job cannot move from its current state to the target state
      */
     public JobFormDTO changeJobState(UUID jobId, JobState targetState, boolean shouldRejectRemainingApplications) {
         Job job = assertCanManageJob(jobId);
         JobState oldState = job.getState();
+        assertStateChangeAllowed(oldState, targetState);
         job.setState(targetState);
 
         if (targetState == JobState.CLOSED) {
@@ -158,22 +159,13 @@ public class JobService {
     }
 
     /**
-     * Deletes a job posting by ID, together with its own banner image. A shared department
-     * default image is never deleted.
+     * Deletes a job posting by ID. Its banner stays, because banners belong to the image library of the research
+     * group or the department and can be used by other jobs.
      *
      * @param jobId the ID of the job to delete
      */
     public void deleteJob(UUID jobId) {
         assertCanManageJob(jobId);
-
-        Job job = jobRepository.findById(jobId).orElseThrow(() -> new EntityNotFoundException("Job not found"));
-
-        if (job.getImage() != null && !(job.getImage() instanceof DepartmentImage)) {
-            try {
-                imageService.deleteWithoutChecks(job.getImage().getImageId());
-            } catch (Exception _) {}
-        }
-
         jobRepository.deleteById(jobId);
     }
 
@@ -219,33 +211,44 @@ public class JobService {
     /**
      * Returns a JobDetailDTO given the job id.
      * Job description fields are sanitized on read before sending to the client.
-     * CurrentUserService is a request-scoped proxy, so calling it from a background task thread (e.g. the
-     * admin bulk export running on taskExecutor) throws BeanCreationException at proxy resolution, before
-     * getUserIdIfAvailable's own try/catch runs. Without an active request the caller is treated as
-     * anonymous: the user ID only feeds the "already applied" indicator, which is irrelevant off-request.
+     * A job that is not published is only visible to admins, members of its research group and applicants who
+     * have an application for it. For everybody else it does not exist.
      *
      * @param jobId the ID of the job
      * @return the job detail DTO with detailed job information
+     * @throws EntityNotFoundException if the job does not exist or is not visible to the current user
      */
     public JobDetailDTO getJobDetails(UUID jobId) {
-        UUID userId;
-        try {
-            userId = currentUserService.getUserIdIfAvailable().orElse(null);
-        } catch (Exception e) {
-            userId = null;
-        }
+        // 1) Load the job and the application of the current user for it
         Job job = jobRepository.findById(jobId).orElseThrow(() -> EntityNotFoundException.forId("Job", jobId));
+        UUID userId = currentUserService.getUserIdIfAvailable().orElse(null);
+        Application application = userId != null ? applicationRepository.getByApplicantByUserIdAndJobId(userId, jobId) : null;
 
-        UUID applicationId = null;
-        ApplicationState applicationState = null;
-
-        if (userId != null) {
-            Application application = applicationRepository.getByApplicantByUserIdAndJobId(userId, jobId);
-            if (application != null) {
-                applicationId = application.getApplicationId();
-                applicationState = application.getState();
+        // 2) Hide jobs that are not published from everybody who has nothing to do with them
+        if (job.getState() != JobState.PUBLISHED && application == null) {
+            boolean isMember =
+                userId != null &&
+                (currentUserService.isAdmin() ||
+                    currentUserService.getCurrentUser().isMemberOf(job.getResearchGroup().getResearchGroupId()));
+            if (!isMember) {
+                throw EntityNotFoundException.forId("Job", jobId);
             }
         }
+        return toJobDetails(job, application);
+    }
+
+    /**
+     * Returns the details of a job in any state without checking who asks. Meant for background tasks such as the
+     * admin export, which run without a current user and have been authorized before they started.
+     *
+     * @param jobId the ID of the job
+     * @return the job detail DTO without information about an application
+     */
+    public JobDetailDTO getJobDetailsWithoutChecks(UUID jobId) {
+        return toJobDetails(jobRepository.findById(jobId).orElseThrow(() -> EntityNotFoundException.forId("Job", jobId)), null);
+    }
+
+    private JobDetailDTO toJobDetails(Job job, Application application) {
         return new JobDetailDTO(
             job.getJobId(),
             job.getSupervisingProfessor().getFirstName() + " " + job.getSupervisingProfessor().getLastName(),
@@ -265,8 +268,8 @@ public class JobService {
             job.getCreatedAt(),
             job.getLastModifiedAt(),
             job.getState(),
-            applicationId,
-            applicationState,
+            application != null ? application.getApplicationId() : null,
+            application != null ? application.getState() : null,
             job.getSuitableForDisabled(),
             job.getStartDateByArrangement(),
             job.getReferenceLettersRequired(),
@@ -419,33 +422,32 @@ public class JobService {
     }
 
     private JobFormDTO updateJobEntity(Job job, JobFormDTO dto) {
-        // 1) Ensure that the current user is either an admin or a research group member of the supervising professor
-        User supervisingProfessor = userRepository.findWithResearchGroupRolesByUserIdElseThrow(dto.supervisingProfessor());
-        currentUserService.isAdminOrMemberOfResearchGroupOfProfessor(supervisingProfessor);
+        // 1) A new job belongs to the group the user is acting on behalf of. An existing job never changes its group.
+        boolean isNew = job.getJobId() == null;
         JobState oldState = job.getState();
+        ResearchGroup researchGroup = isNew ? getActiveResearchGroup() : job.getResearchGroup();
 
-        // 2) Resolve the active research group of the editor: a job belongs to the group
-        //    the user is currently acting on behalf of, not to some implicit "primary" group.
-        UUID activeResearchGroupId = currentUserService.getActiveResearchGroupId();
+        // 2) The form can only save a draft or publish it
+        assertFormStateAllowed(oldState, dto);
 
-        // 3) The supervising professor must be a member of that same active group.
-        boolean professorIsMember = supervisingProfessor
+        // 3) The supervising professor must be a professor of the job's group
+        User supervisingProfessor = userRepository.findWithResearchGroupRolesByUserIdElseThrow(dto.supervisingProfessor());
+        boolean isProfessorOfGroup = supervisingProfessor
             .getResearchGroupRoles()
             .stream()
             .anyMatch(
-                role -> role.getResearchGroup() != null && activeResearchGroupId.equals(role.getResearchGroup().getResearchGroupId())
+                role ->
+                    role.getRole() == UserRole.PROFESSOR &&
+                    role.getResearchGroup() != null &&
+                    researchGroup.getResearchGroupId().equals(role.getResearchGroup().getResearchGroupId())
             );
-        if (!professorIsMember) {
-            throw new AccessDeniedException("Supervising professor is not a member of the active research group");
+        if (!isProfessorOfGroup) {
+            throw new AccessDeniedException("The supervising professor is not a professor of the job's research group");
         }
 
         // 4) Copy the form values onto the job, sanitizing the descriptions
         job.setSupervisingProfessor(supervisingProfessor);
-        job.setResearchGroup(
-            researchGroupRepository
-                .findById(activeResearchGroupId)
-                .orElseThrow(() -> EntityNotFoundException.forId("ResearchGroup", activeResearchGroupId))
-        );
+        job.setResearchGroup(researchGroup);
         job.setTitle(dto.title());
         job.setResearchArea(dto.researchArea());
         job.setSubjectArea(dto.subjectArea());
@@ -469,26 +471,73 @@ public class JobService {
                 : null
         );
 
-        // 5) Swap the image reference, keeping the old image for the cleanup below
-        Image oldImage = job.getImage();
-        if (dto.imageId() != null) {
-            job.setImage(jobImageHelper.getImageForJob(dto.imageId()));
-        } else {
+        // 5) Check a newly chosen banner and set it
+        UUID currentImageId = job.getImage() != null ? job.getImage().getImageId() : null;
+        if (dto.imageId() == null) {
             job.setImage(null);
+        } else if (!dto.imageId().equals(currentImageId)) {
+            job.setImage(jobImageHelper.getImageForJob(dto.imageId(), researchGroup));
         }
 
-        // 6) Save the job, then open the interview process and notify subscribers when it is newly published
+        // 6) Save the job, then open the interview process and notify subscribers when it is published for the first time
         Job savedJob = jobRepository.save(job);
 
         if (dto.state() == JobState.PUBLISHED && oldState != JobState.PUBLISHED) {
+            boolean wasPublishedBefore = interviewService.hasInterviewProcess(savedJob.getJobId());
             interviewService.createInterviewProcessForJob(savedJob.getJobId());
-            notifySubjectAreaSubscribers(savedJob);
+            if (!wasPublishedBefore) {
+                notifySubjectAreaSubscribers(savedJob);
+            }
         }
 
-        // 7) Clean up the old image only after the job is persisted
-        jobImageHelper.replaceJobImage(oldImage, savedJob.getImage());
-
         return getJobFormWithAnalysis(savedJob.getJobId());
+    }
+
+    private ResearchGroup getActiveResearchGroup() {
+        UUID activeResearchGroupId = currentUserService.getActiveResearchGroupId();
+        return researchGroupRepository
+            .findById(activeResearchGroupId)
+            .orElseThrow(() -> EntityNotFoundException.forId("ResearchGroup", activeResearchGroupId));
+    }
+
+    /**
+     * Asserts that the job form may be saved with the requested state. The form saves drafts and publishes them, every
+     * other state is reached through {@link #changeJobState}. Only admins may edit a job that is closed or filled.
+     *
+     * @param oldState the current state, or null for a new job
+     * @param dto      the submitted form
+     * @throws OperationNotAllowedException if the state cannot be reached through the form
+     * @throws InvalidParameterException    if the job is published without its required details
+     */
+    private void assertFormStateAllowed(JobState oldState, JobFormDTO dto) {
+        if (dto.state() != JobState.DRAFT && dto.state() != JobState.PUBLISHED) {
+            throw new OperationNotAllowedException("A job can only be saved as a draft or published through the form.");
+        }
+        if ((oldState == JobState.CLOSED || oldState == JobState.APPLICANT_FOUND) && !currentUserService.isAdmin()) {
+            throw new OperationNotAllowedException("A closed or filled job can only be edited by an admin.");
+        }
+        if (dto.state() == JobState.PUBLISHED && (StringUtil.isBlank(dto.title()) || dto.subjectArea() == null || dto.location() == null)) {
+            throw new InvalidParameterException("A published job needs a title, a subject area and a location.");
+        }
+    }
+
+    /**
+     * Asserts that a job may move from one state to another. A published job can be closed or filled, and only admins
+     * can reopen it afterwards.
+     *
+     * @param oldState    the current state
+     * @param targetState the requested state
+     * @throws OperationNotAllowedException if the change is not allowed
+     */
+    private void assertStateChangeAllowed(JobState oldState, JobState targetState) {
+        boolean isAllowed = switch (oldState) {
+            case PUBLISHED -> targetState == JobState.CLOSED || targetState == JobState.APPLICANT_FOUND;
+            case CLOSED, APPLICANT_FOUND -> targetState == JobState.PUBLISHED && currentUserService.isAdmin();
+            case DRAFT -> false;
+        };
+        if (!isAllowed) {
+            throw new OperationNotAllowedException("The job cannot move from " + oldState + " to " + targetState + ".");
+        }
     }
 
     private JobFormDTO getJobFormWithAnalysis(UUID jobId) {
@@ -534,7 +583,7 @@ public class JobService {
      * @param jobId the ID of the job to check
      * @return the job entity if the user can manage it
      */
-    private Job assertCanManageJob(UUID jobId) {
+    public Job assertCanManageJob(UUID jobId) {
         Job job = jobRepository.findByIdWithDetails(jobId).orElseThrow(() -> EntityNotFoundException.forId("Job", jobId));
         currentUserService.isAdminOrMemberOf(job.getResearchGroup());
         return job;
@@ -554,9 +603,9 @@ public class JobService {
             return new JobAnalysisDTO(null, List.of(), List.of());
         }
 
-        JobGenderBiasAnalysis analysis = genderBiasAnalysisService.analyzeJobDescription(jobForm, language);
         Job job = jobRepository.findByIdForUpdate(jobForm.jobId()).orElseThrow(() -> EntityNotFoundException.forId("Job", jobForm.jobId()));
         currentUserService.isAdminOrMemberOf(job.getResearchGroup());
+        JobGenderBiasAnalysis analysis = genderBiasAnalysisService.analyzeJobDescription(jobForm, language);
         replaceBiasedIssuesForLanguage(job, analysis.issues(), language);
         Integer combinedScore =
             analysis.score() == null
@@ -623,25 +672,6 @@ public class JobService {
     }
 
     /**
-     * Updates the job description of a job in the specified language.
-     * The translated text is sanitized to remove unsafe HTML before persisting.
-     *
-     * @param jobId          the ID of the job to update
-     * @param toLang         the target language ("de" or "en")
-     * @param translatedText the translated job description text
-     */
-    public void updateJobDescriptionLanguage(String jobId, String toLang, String translatedText) {
-        Job job = jobRepository.findById(UUID.fromString(jobId)).orElseThrow(() -> EntityNotFoundException.forId("Job", jobId));
-        String sanitized = HtmlSanitizer.sanitize(translatedText);
-        if ("de".equalsIgnoreCase(toLang)) {
-            job.setJobDescriptionDE(sanitized);
-        } else if ("en".equalsIgnoreCase(toLang)) {
-            job.setJobDescriptionEN(sanitized);
-        }
-        jobRepository.save(job);
-    }
-
-    /**
      * Updates AI-generated analysis fields for a job: replaces the compliance and
      * gender-bias issues for one language and updates the combined AI score.
      * An analysis can finish after the description changed, for example when generation replaced it in the meantime.
@@ -691,6 +721,18 @@ public class JobService {
         job.setAiScore(combinedScore);
         jobRepository.save(job);
         return JobAnalysisDTO.from(combinedScore, job.getComplianceIssues(), job.getBiasedIssues());
+    }
+
+    /**
+     * Returns the stored compliance issues of a job, except those of one language. The caller has to check the access
+     * to the job.
+     *
+     * @param jobId    the job identifier
+     * @param language the language to leave out
+     * @return the issues stored for the other language
+     */
+    public List<ComplianceIssue> getComplianceIssuesInOtherLanguage(UUID jobId, String language) {
+        return jobRepository.findComplianceIssuesInOtherLanguage(jobId, language);
     }
 
     /**

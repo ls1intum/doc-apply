@@ -26,6 +26,7 @@ const FEATURES: { label: string; value: AiUsageFeature }[] = [
   { label: 'analytics.feature.translation', value: AiUsageFeature.Translation },
   { label: 'analytics.feature.documentExtraction', value: AiUsageFeature.DocumentExtraction },
   { label: 'analytics.feature.emailTemplateTranslation', value: AiUsageFeature.EmailTemplateTranslation },
+  { label: 'analytics.feature.jobDescriptionAnalysis', value: AiUsageFeature.JobDescriptionAnalysis },
 ];
 
 /** The toggle segment for all features combined. */

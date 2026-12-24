@@ -790,7 +790,7 @@ export default class ApplicationCreationFormComponent {
     }
   }
 
-  private mapPagesToDTO(state?: ApplicationDetailDTOApplicationStateEnum): UpdateApplicationDTO | ApplicationDetailDTO {
+  private mapPagesToDTO(state?: ApplicationDetailDTOApplicationStateEnum): UpdateApplicationDTO | Partial<ApplicationDetailDTO> {
     const p1 = this.personalInfoData();
     const p2 = this.educationData();
     const p3 = this.applicationDetailsData();
@@ -833,7 +833,7 @@ export default class ApplicationCreationFormComponent {
     if (state !== undefined) {
       return {
         ...base,
-        applicationState: state,
+        submit: state === ApplicationForApplicantDTOApplicationStateEnum.Sent,
         applicant: {
           ...base.applicant,
           city: p1.city,

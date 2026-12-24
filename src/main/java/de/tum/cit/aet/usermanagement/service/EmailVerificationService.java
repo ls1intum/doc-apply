@@ -29,6 +29,8 @@ public class EmailVerificationService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(EmailVerificationService.class);
 
+    private static final Duration FAILED_ATTEMPTS_WINDOW = Duration.ofHours(1);
+
     private final EmailVerificationOtpRepository emailVerificationOtpRepository;
     private final AsyncEmailSender asyncEmailSender;
     private final UserRepository userRepository;
@@ -45,6 +47,9 @@ public class EmailVerificationService {
 
     @Value("${security.otp.resend-cooldown-seconds}")
     private long otpResendCooldownSeconds;
+
+    @Value("${security.otp.max-failed-attempts-per-hour}")
+    private long otpMaxFailedAttemptsPerHour;
 
     @Value("${security.otp.hmac-secret}")
     private String otpHmacSecret;
@@ -119,11 +124,11 @@ public class EmailVerificationService {
             return;
         }
 
-        // 2) Enforce the resend cooldown server-side: if a code was issued within the cooldown window, keep it
-        //    and do not send another. Silently returning (rather than erroring) avoids user enumeration and
+        // 2) Enforce the resend cooldown and the hourly attempt limit server-side: if a code was issued within the
+        //    cooldown window, keep it and do not send another. Silently returning (rather than erroring) avoids user enumeration and
         //    prevents an attacker from flooding a target inbox with codes.
-        if (isWithinResendCooldown(emailAddress)) {
-            LOGGER.info("OTP send skipped: within resend cooldown - emailId={} ip={}", emailLogId(emailAddress), ip);
+        if (isWithinResendCooldown(emailAddress) || hasTooManyFailedAttempts(emailAddress)) {
+            LOGGER.info("OTP send skipped: cooldown or attempt limit - emailId={} ip={}", emailLogId(emailAddress), ip);
             return;
         }
 
@@ -163,19 +168,30 @@ public class EmailVerificationService {
     }
 
     /**
-     * Checks whether the most recent OTP for the email was created within the configured resend cooldown.
+     * Checks whether a code for the email that is unused or was burned by wrong attempts was created within the
+     * configured resend cooldown.
      *
      * @param email normalized email
      * @return {@code true} if a new code must not be sent yet
      */
     private boolean isWithinResendCooldown(String email) {
-        if (otpResendCooldownSeconds <= 0) {
-            return false;
-        }
-        return emailVerificationOtpRepository
-            .findTop1ByEmailAndUsedFalseOrderByCreatedAtDesc(email)
-            .map(latest -> Instant.now().isBefore(latest.getCreatedAt().plusSeconds(otpResendCooldownSeconds)))
-            .orElse(false);
+        return (
+            otpResendCooldownSeconds > 0 &&
+            emailVerificationOtpRepository.existsUnusedOrBurnedSince(email, Instant.now().minusSeconds(otpResendCooldownSeconds))
+        );
+    }
+
+    /**
+     * Checks whether the email used up its wrong attempts for the current hour, counted across all of its codes.
+     *
+     * @param email normalized email
+     * @return {@code true} if no further code may be sent or checked for now
+     */
+    private boolean hasTooManyFailedAttempts(String email) {
+        return (
+            emailVerificationOtpRepository.countFailedAttemptsSince(email, Instant.now().minus(FAILED_ATTEMPTS_WINDOW)) >=
+            otpMaxFailedAttemptsPerHour
+        );
     }
 
     /**
@@ -191,9 +207,13 @@ public class EmailVerificationService {
      */
     @Transactional(noRollbackFor = EmailVerificationFailedException.class)
     public void verifyCode(OtpCompleteDTO body, String ip) {
-        // 1) Find the active code for the email
+        // 1) Refuse every code once the email used up its wrong attempts, then find the active code
         String normalizedEmail = StringUtil.normalize(body.email(), true);
         Instant now = Instant.now();
+        if (hasTooManyFailedAttempts(normalizedEmail)) {
+            LOGGER.warn("OTP check refused: attempt limit reached - emailId={} ip={}", emailLogId(normalizedEmail), ip);
+            throw new EmailVerificationFailedException();
+        }
 
         Optional<EmailVerificationOtp> activeOtp =
             emailVerificationOtpRepository.findTop1ByEmailAndUsedFalseAndExpiresAtAfterOrderByCreatedAtDesc(normalizedEmail, now);

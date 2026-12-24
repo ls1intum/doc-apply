@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ResearchGroupInfoComponent } from 'app/usermanagement/research-group/research-group-info/research-group-info.component';
 import { User } from 'app/core/auth/account.service';
 import { ResearchGroupDTO } from 'app/generated/model/research-group-dto';
+import { UserShortDTORolesEnum } from 'app/generated/model/user-short-dto';
 import { SavingStates } from 'app/shared/constants/saving-states';
 import { provideTranslateMock } from 'util/translate.mock';
 import { provideToastServiceMock, createToastServiceMock } from 'util/toast-service.mock';
@@ -60,6 +61,7 @@ describe('ResearchGroupInfoComponent', () => {
     mockToastService = createToastServiceMock();
     mockAccountService = createAccountServiceMock();
     mockAccountService.user.set(undefined);
+    mockAccountService.setAuthorities([UserShortDTORolesEnum.Admin]);
 
     await TestBed.configureTestingModule({
       imports: [ResearchGroupInfoComponent],
@@ -164,6 +166,26 @@ describe('ResearchGroupInfoComponent', () => {
         }),
       );
       expect(component.savingState()).toBe(SavingStates.SAVED);
+    });
+
+    it('should lock the head for a professor but keep sending its value', async () => {
+      mockResearchGroupApi.getResearchGroup.mockReturnValue(of(mockResearchGroupData));
+      mockResearchGroupApi.updateResearchGroup.mockReturnValue(of(mockResearchGroupData));
+      setActiveUser('rg-1');
+      mockAccountService.setAuthorities([UserShortDTORolesEnum.Professor]);
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.form.controls.head.disabled).toBe(true);
+      expect(component.form.controls.name.enabled).toBe(true);
+
+      component.form.patchValue({ city: 'Garching' });
+      await component.autoSave.flush();
+
+      expect(mockResearchGroupApi.updateResearchGroup).toHaveBeenCalledWith(
+        'rg-1',
+        expect.objectContaining({ head: mockResearchGroupData.head, city: 'Garching' }),
+      );
     });
 
     it('should leave the badge on SAVING while the form is invalid', async () => {

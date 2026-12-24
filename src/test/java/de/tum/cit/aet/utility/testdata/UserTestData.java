@@ -6,6 +6,7 @@ import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.dto.KeycloakUserDTO;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.repository.UserResearchGroupRoleRepository;
 import java.util.UUID;
 
 /**
@@ -146,6 +147,28 @@ public final class UserTestData {
                 universityId
             )
         );
+    }
+
+    /**
+     * Saves a role of a user in a research group, for example a second membership next to an existing one.
+     *
+     * @param repo  the repository the membership is saved through
+     * @param user  the saved user
+     * @param group the saved research group
+     * @param role  the role of the user in the group
+     * @return the saved membership
+     */
+    public static UserResearchGroupRole savedMembership(
+        UserResearchGroupRoleRepository repo,
+        User user,
+        ResearchGroup group,
+        UserRole role
+    ) {
+        UserResearchGroupRole membership = new UserResearchGroupRole();
+        membership.setUser(user);
+        membership.setResearchGroup(group);
+        membership.setRole(role);
+        return repo.save(membership);
     }
 
     public static User saveProfessor(ResearchGroup rg, UserRepository userRepository) {

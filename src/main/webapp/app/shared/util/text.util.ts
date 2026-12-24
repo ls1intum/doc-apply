@@ -20,3 +20,13 @@ export function hasText(value: string | undefined): value is string {
 export function extractTextFromHtml(htmlText: string): string {
   return new DOMParser().parseFromString(htmlText, 'text/html').body.textContent.trim();
 }
+
+/**
+ * Escapes the characters that carry a meaning in HTML, so a text can be inserted into markup.
+ *
+ * @param text - The plain text to escape
+ * @returns The text with HTML entities in place of the special characters
+ */
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}

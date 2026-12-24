@@ -38,4 +38,13 @@ public enum ApplicationState {
     public boolean isDraft() {
         return this == SAVED || this == JOB_CLOSED_DRAFT;
     }
+
+    /**
+     * Checks whether the application was submitted and still waits for a decision of the research group.
+     *
+     * @return true if the state is SENT, IN_REVIEW or INTERVIEW
+     */
+    public boolean isAwaitingDecision() {
+        return this == SENT || this == IN_REVIEW || this == INTERVIEW;
+    }
 }

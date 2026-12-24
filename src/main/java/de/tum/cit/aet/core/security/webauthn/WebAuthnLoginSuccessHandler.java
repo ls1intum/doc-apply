@@ -1,5 +1,7 @@
 package de.tum.cit.aet.core.security.webauthn;
 
+import de.tum.cit.aet.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.core.exception.UnauthorizedException;
 import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.usermanagement.domain.User;
@@ -8,6 +10,7 @@ import de.tum.cit.aet.usermanagement.dto.auth.AuthSessionInfoDTO;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -37,13 +40,23 @@ public class WebAuthnLoginSuccessHandler implements AuthenticationSuccessHandler
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
         throws IOException {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
         User user = resolveUser(authentication.getName());
         if (user == null) {
             log.warn("Passkey authentication succeeded but no local user matched principal");
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
-        AuthResponseDTO tokens = appTokenService.issueFor(user);
+        AuthResponseDTO tokens;
+        try {
+            tokens = appTokenService.issueFor(user);
+        } catch (UnauthorizedException ex) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
         CookieUtils.setAuthCookies(response, tokens);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -51,8 +64,10 @@ public class WebAuthnLoginSuccessHandler implements AuthenticationSuccessHandler
     }
 
     /**
-     * The WebAuthn user-entity name is the local user id set at registration; fall back to an email lookup
-     * to be tolerant of either identifier.
+     * Loads the user behind a passkey. The WebAuthn user-entity name is the local user id set at registration.
+     *
+     * @param principalName the user-entity name of the passkey
+     * @return the user
      */
     private User resolveUser(String principalName) {
         if (principalName == null || principalName.isBlank()) {
@@ -60,8 +75,8 @@ public class WebAuthnLoginSuccessHandler implements AuthenticationSuccessHandler
         }
         try {
             return userService.findById(principalName);
-        } catch (RuntimeException ex) {
-            return userService.findByEmail(principalName).orElse(null);
+        } catch (EntityNotFoundException | IllegalArgumentException ex) {
+            return null;
         }
     }
 }

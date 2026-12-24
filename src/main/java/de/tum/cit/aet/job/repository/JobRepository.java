@@ -410,4 +410,14 @@ public interface JobRepository extends DocApplyJpaRepository<Job, UUID> {
      */
     @Query("SELECT issue FROM Job j JOIN j.biasedIssues issue WHERE j.jobId = :jobId")
     Set<BiasedIssue> findBiasedIssuesByJobId(@Param("jobId") UUID jobId);
+
+    @Query(
+        """
+            SELECT issue
+            FROM Job j
+            JOIN j.complianceIssues issue
+            WHERE j.jobId = :jobId AND issue.language <> :language
+        """
+    )
+    List<ComplianceIssue> findComplianceIssuesInOtherLanguage(@Param("jobId") UUID jobId, @Param("language") String language);
 }

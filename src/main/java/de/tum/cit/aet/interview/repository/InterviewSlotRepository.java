@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -235,7 +236,8 @@ public interface InterviewSlotRepository extends JpaRepository<InterviewSlot, UU
      *
      * @param processId the ID of the interview process
      * @param now       the current timestamp to filter out past slots
-     * @return list of available slots ordered by start time ascending
+     * @param pageable  the page to load
+     * @return the requested page of available slots ordered by start time ascending
      */
     @Query(
         """
@@ -246,7 +248,7 @@ public interface InterviewSlotRepository extends JpaRepository<InterviewSlot, UU
         ORDER BY s.startDateTime ASC
         """
     )
-    List<InterviewSlot> findAvailableSlotsByProcessId(@Param("processId") UUID processId, @Param("now") Instant now);
+    Slice<InterviewSlot> findAvailableSlotsByProcessId(@Param("processId") UUID processId, @Param("now") Instant now, Pageable pageable);
 
     /**
      * Finds all unbooked future interview slots for a given process within a
@@ -351,6 +353,23 @@ public interface InterviewSlotRepository extends JpaRepository<InterviewSlot, UU
 
     void deleteByIntervieweeApplication(Application application);
 
+    /**
+     * Frees the slots an application holds from the given time on, so they can be booked again.
+     *
+     * @param applicationId the ID of the application
+     * @param from          only slots starting at or after this time are freed
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(
+        """
+        UPDATE InterviewSlot s
+        SET s.isBooked = false, s.interviewee = null
+        WHERE s.interviewee.id IN (SELECT i.id FROM Interviewee i WHERE i.application.applicationId = :applicationId)
+        AND s.startDateTime >= :from
+        """
+    )
+    void releaseSlotsOfApplication(@Param("applicationId") UUID applicationId, @Param("from") Instant from);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM InterviewSlot s WHERE s.interviewee.application.applicationId IN :applicationIds")
     void deleteByIntervieweeApplicationIdIn(@Param("applicationIds") List<UUID> applicationIds);
@@ -396,6 +415,7 @@ public interface InterviewSlotRepository extends JpaRepository<InterviewSlot, UU
      *
      * @param professorId      the supervising professor's user ID
      * @param excludeProcessId the current process ID to exclude from results
+     * @param researchGroupId  the research group of the current process; slots of other groups are never returned
      * @param startDateTime    start of the time range to check
      * @param endDateTime      end of the time range to check
      * @return list of overlapping unbooked slots from other processes
@@ -407,6 +427,7 @@ public interface InterviewSlotRepository extends JpaRepository<InterviewSlot, UU
         JOIN ip.job j
         WHERE j.supervisingProfessor.userId = :professorId
         AND ip.id != :excludeProcessId
+        AND j.researchGroup.researchGroupId = :researchGroupId
         AND s.isBooked = false
         AND s.startDateTime < :endDateTime
         AND s.endDateTime > :startDateTime
@@ -415,6 +436,7 @@ public interface InterviewSlotRepository extends JpaRepository<InterviewSlot, UU
     List<InterviewSlot> findOverlappingUnbookedSlots(
         @Param("professorId") UUID professorId,
         @Param("excludeProcessId") UUID excludeProcessId,
+        @Param("researchGroupId") UUID researchGroupId,
         @Param("startDateTime") Instant startDateTime,
         @Param("endDateTime") Instant endDateTime
     );

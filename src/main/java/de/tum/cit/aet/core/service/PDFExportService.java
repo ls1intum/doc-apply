@@ -2,6 +2,7 @@ package de.tum.cit.aet.core.service;
 
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.domain.dto.ApplicationDetailDTO;
+import de.tum.cit.aet.core.domain.Image;
 import de.tum.cit.aet.core.dto.JobOverviewData;
 import de.tum.cit.aet.core.dto.UiTextFormatter;
 import de.tum.cit.aet.core.exception.AccessDeniedException;
@@ -13,12 +14,14 @@ import de.tum.cit.aet.interview.domain.Interviewee;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.job.dto.JobDetailDTO;
 import de.tum.cit.aet.job.dto.JobFormDTO;
+import de.tum.cit.aet.job.service.JobImageHelper;
 import de.tum.cit.aet.job.service.JobService;
 import de.tum.cit.aet.reference.constants.ReferenceRequestStatus;
 import de.tum.cit.aet.reference.dto.ReferenceRequestDTO;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.dto.ResearchGroupSummaryDTO;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.repository.UserResearchGroupRoleRepository;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -46,6 +49,8 @@ public class PDFExportService {
     private final SiteSettingService siteSettingService;
 
     private final UserRepository userRepository;
+    private final UserResearchGroupRoleRepository userResearchGroupRoleRepository;
+    private final JobImageHelper jobImageHelper;
 
     /**
      * Exports application details to PDF. All timestamps are rendered in UTC.
@@ -57,6 +62,21 @@ public class PDFExportService {
      * @return the PDF file as Resource
      */
     public Resource exportApplicationToPDF(ApplicationDetailDTO app, Map<String, String> labels) {
+        return renderApplication(app, app.jobId() != null ? jobService.getJobDetails(app.jobId()) : null, labels);
+    }
+
+    /**
+     * Exports application details to PDF for a background task that runs without a current user.
+     *
+     * @param app    the ApplicationDetailDTO containing application data
+     * @param labels translation labels for PDF content
+     * @return the PDF file as Resource
+     */
+    public Resource exportApplicationToPDFWithoutChecks(ApplicationDetailDTO app, Map<String, String> labels) {
+        return renderApplication(app, app.jobId() != null ? jobService.getJobDetailsWithoutChecks(app.jobId()) : null, labels);
+    }
+
+    private Resource renderApplication(ApplicationDetailDTO app, JobDetailDTO job, Map<String, String> labels) {
         PDFBuilder builder = new PDFBuilder(labels.get("headline") + "'" + app.jobTitle() + "'");
 
         // 1) Header with the current user or the applicant as the author
@@ -69,8 +89,7 @@ public class PDFExportService {
 
         // 2) Job overview and description in the requested language
         String lang = labels.getOrDefault("lang", "en");
-        if (app.jobId() != null) {
-            JobDetailDTO job = jobService.getJobDetails(app.jobId());
+        if (job != null) {
             String descriptionForExport = selectJobDescriptionForLang(job.jobDescriptionEN(), job.jobDescriptionDE(), lang);
 
             builder
@@ -199,8 +218,21 @@ public class PDFExportService {
      * @return the PDF file as Resource
      */
     public Resource exportJobToPDF(UUID jobId, Map<String, String> labels) {
-        JobDetailDTO job = jobService.getJobDetails(jobId);
+        return renderJob(jobService.getJobDetails(jobId), labels);
+    }
 
+    /**
+     * Exports a job in any state to PDF for a background task that runs without a current user.
+     *
+     * @param jobId  the job ID
+     * @param labels translation labels for PDF content
+     * @return the PDF file as Resource
+     */
+    public Resource exportJobToPDFWithoutChecks(UUID jobId, Map<String, String> labels) {
+        return renderJob(jobService.getJobDetailsWithoutChecks(jobId), labels);
+    }
+
+    private Resource renderJob(JobDetailDTO job, Map<String, String> labels) {
         PDFBuilder builder = new PDFBuilder(job.title());
 
         // 1) Banner image, if available
@@ -273,21 +305,29 @@ public class PDFExportService {
      * @return the PDF file as Resource
      */
     public Resource exportJobPreviewToPDF(JobFormDTO jobFormDTO, Map<String, String> labels) {
+        // 1) Research group the user is acting for, which decides whose banner and professor may appear
+        ResearchGroup researchGroup = currentUserService
+            .getCurrentUser()
+            .getResearchGroupIdIfMember()
+            .map(id -> currentUserService.getResearchGroupIfMember())
+            .orElse(null);
         PDFBuilder builder = new PDFBuilder(jobFormDTO.title());
 
-        // 1) Banner image, if available
-        if (jobFormDTO.imageId() != null) {
+        // 2) Banner image, if available
+        if (jobFormDTO.imageId() != null && researchGroup != null) {
             try {
-                byte[] imageBytes = imageService.getImageBytes(jobFormDTO.imageId());
+                Image image = jobImageHelper.getImageForJob(jobFormDTO.imageId(), researchGroup);
+                byte[] imageBytes = imageService.getImageBytes(image.getImageId());
                 builder.setBannerImage(imageBytes);
             } catch (Exception e) {
                 log.debug("Could not load banner image for job preview PDF export: {}", e.getMessage());
             }
         }
 
-        // 2) Header
-        String supervisingProfessorName = userRepository
-            .findById(jobFormDTO.supervisingProfessor())
+        // 3) Header
+        String supervisingProfessorName = Optional.ofNullable(jobFormDTO.supervisingProfessor())
+            .flatMap(userRepository::findById)
+            .filter(user -> researchGroup != null && userResearchGroupRoleRepository.existsByUserAndResearchGroup(user, researchGroup))
             .map(user -> (user.getFirstName() + " " + user.getLastName()).trim())
             .orElse("-");
 
@@ -297,7 +337,7 @@ public class PDFExportService {
 
         String lang = labels.getOrDefault("lang", "en");
 
-        // 3) Overview
+        // 4) Overview
         addJobOverview(
             builder,
             labels,
@@ -321,17 +361,17 @@ public class PDFExportService {
             )
         );
 
-        // 4) Job details
+        // 5) Job details
         String descriptionForExport = selectJobDescriptionForLang(jobFormDTO.jobDescriptionEN(), jobFormDTO.jobDescriptionDE(), lang);
         addJobDetailsSection(builder, labels, descriptionForExport);
 
-        // 5) Metadata
+        // 6) Metadata
         builder.setMetadata(buildMetadataText(labels));
         builder.setMetadataEnd(labels.get("metaEndText"));
         builder.setSiteLinkLabel(siteSettingService.getSiteName());
         builder.setPageLabels(labels.get("page"), labels.get("of"));
 
-        // 6) Research group, if the current user is a professor, and statements
+        // 7) Research group, if the current user is a professor, and statements
         try {
             ResearchGroup group = currentUserService.getResearchGroupIfProfessor();
             addResearchGroupSection(builder, group, labels);
@@ -607,7 +647,7 @@ public class PDFExportService {
      * @return sanitized filename for the PDF
      */
     public String generateApplicationFilename(String jobTitle, String applicationLabel) {
-        return sanitizeFilename(jobTitle) + "_" + applicationLabel + ".pdf";
+        return sanitizeFilename(jobTitle) + "_" + sanitizeFilename(applicationLabel) + ".pdf";
     }
 
     /**
@@ -671,7 +711,7 @@ public class PDFExportService {
      */
     public String generateJobFilename(UUID jobId, String jobLabel) {
         JobDetailDTO job = jobService.getJobDetails(jobId);
-        return sanitizeFilename(job.title()) + "_" + jobLabel + ".pdf";
+        return sanitizeFilename(job.title()) + "_" + sanitizeFilename(jobLabel) + ".pdf";
     }
 
     /**
@@ -682,7 +722,7 @@ public class PDFExportService {
      * @return sanitized filename for the PDF
      */
     public String generateJobFilenameForPreview(JobFormDTO jobFormDTO, String jobLabel) {
-        return sanitizeFilename(jobFormDTO.title()) + "_" + jobLabel + ".pdf";
+        return sanitizeFilename(jobFormDTO.title()) + "_" + sanitizeFilename(jobLabel) + ".pdf";
     }
 
     private String getValue(String value) {
@@ -715,7 +755,8 @@ public class PDFExportService {
         if (filename == null) {
             return "document";
         }
-        return filename.replaceAll("[^a-zA-Z0-9-_]", "_").substring(0, Math.min(filename.length(), 50));
+        String cleaned = filename.replaceAll("[^a-zA-Z0-9-_]", "_");
+        return cleaned.substring(0, Math.min(cleaned.length(), 50));
     }
 
     private String formatAddress(String street, String postalCode, String city) {

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.usermanagement.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 /**
@@ -12,22 +14,22 @@ import java.util.UUID;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ResearchGroupRequestDTO(
-    String title,
-    String firstName,
-    String lastName,
-    String universityId,
+    @Size(max = 255) String title,
+    @Size(max = 255) String firstName,
+    @Size(max = 255) String lastName,
+    @NotBlank @Size(max = 7) String universityId,
 
-    String researchGroupHead,
-    String researchGroupName,
+    @NotBlank @Size(max = 255) String researchGroupHead,
+    @NotBlank @Size(max = 255) String researchGroupName,
 
     @NotNull UUID departmentId,
 
-    String abbreviation,
-    String contactEmail,
-    String website,
-    String description,
+    @Size(max = 255) String abbreviation,
+    @Size(max = 255) String contactEmail,
+    @Size(max = 255) String website,
+    @Size(max = 10000) String description,
 
-    String street,
-    String postalCode,
-    String city
+    @Size(max = 255) String street,
+    @Size(max = 10) String postalCode,
+    @Size(max = 255) String city
 ) {}

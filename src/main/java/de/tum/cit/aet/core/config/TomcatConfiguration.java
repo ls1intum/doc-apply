@@ -1,6 +1,7 @@
 package de.tum.cit.aet.core.config;
 
 import org.apache.catalina.Context;
+import org.apache.catalina.session.ManagerBase;
 import org.apache.catalina.webresources.ExtractingRoot;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
@@ -10,10 +11,13 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class TomcatConfiguration {
 
+    private static final int MAX_ACTIVE_SESSIONS = 10_000;
+
     /**
-     * Customize the Tomcat configuration to achieve performance improvements as outlined below
+     * Customize the Tomcat configuration to achieve performance improvements as outlined below, and limit the number
+     * of sessions. Only the passkey ceremony uses sessions, and anybody can start one.
      *
-     * @return the WebServerFactoryCustomizer with the customized options to improve the performance
+     * @return the WebServerFactoryCustomizer with the customized options
      */
     @Bean
     public WebServerFactoryCustomizer<TomcatServletWebServerFactory> servletContainerCustomizer() {
@@ -43,6 +47,9 @@ public class TomcatConfiguration {
 
                 context.setResources(new ExtractingRoot());
                 context.setReloadable(false);
+                if (context.getManager() instanceof ManagerBase sessionManager) {
+                    sessionManager.setMaxActiveSessions(MAX_ACTIVE_SESSIONS);
+                }
             });
     }
 }

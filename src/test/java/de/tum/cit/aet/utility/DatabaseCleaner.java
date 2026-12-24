@@ -1,16 +1,20 @@
 package de.tum.cit.aet.utility;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @Component
 @RequiredArgsConstructor
 public class DatabaseCleaner {
 
     private final JdbcTemplate jdbc;
+    private final RequestRateLimiter requestRateLimiter;
 
     private static final int MAX_ATTEMPTS = 5;
 
@@ -42,12 +46,13 @@ public class DatabaseCleaner {
     );
 
     /**
-     * Empties all application tables in one statement. CASCADE also empties tables that reference them,
+     * Resets the request limits and empties all application tables in one statement. CASCADE also empties tables that reference them,
      * so the order of the list does not matter. An async task left over from the previous test (e.g. an
      * email being sent) can still hold locks on these tables, and PostgreSQL may resolve the conflict by
      * aborting the TRUNCATE as a deadlock victim, so the statement is retried.
      */
     public void clean() {
+        ((Cache<?, ?>) ReflectionTestUtils.getField(requestRateLimiter, "counters")).invalidateAll();
         String truncate = "TRUNCATE TABLE " + String.join(", ", TABLES) + " CASCADE";
         for (int attempt = 1; ; attempt++) {
             try {

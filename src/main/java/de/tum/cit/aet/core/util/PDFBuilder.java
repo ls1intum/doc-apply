@@ -33,9 +33,11 @@ import com.itextpdf.layout.properties.HorizontalAlignment;
 import com.itextpdf.layout.properties.Property;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
+import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever;
 import de.tum.cit.aet.core.exception.PDFGenerationException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.core.io.ByteArrayResource;
@@ -549,10 +551,11 @@ public class PDFBuilder {
         List<IBlockElement> elements = new ArrayList<>();
 
         try {
-            String processedHtml = html.replaceAll("<ol>", "<ul>").replaceAll("</ol>", "</ul>");
+            String processedHtml = HtmlSanitizer.sanitize(html).replaceAll("<ol>", "<ul>").replaceAll("</ol>", "</ul>");
 
             ConverterProperties props = new ConverterProperties();
             props.setFontProvider(HTML_FONT_PROVIDER);
+            props.setResourceRetriever(new NoResourceRetriever());
 
             List<IElement> pdfElements = HtmlConverter.convertToElements(processedHtml, props);
 
@@ -595,6 +598,17 @@ public class PDFBuilder {
         }
 
         return elements;
+    }
+
+    /**
+     * Keeps the converter from loading anything the HTML refers to, whether from the network or from the disk.
+     */
+    private static class NoResourceRetriever extends DefaultResourceRetriever {
+
+        @Override
+        protected boolean urlFilter(URL url) {
+            return false;
+        }
     }
 
     private static class OverviewItem {

@@ -12,7 +12,7 @@ import { CheckboxComponent } from 'app/shared/components/atoms/checkbox/checkbox
 import { ToastService } from 'app/service/toast-service';
 import TranslateDirective from 'app/shared/language/translate.directive';
 import { ReferenceRequestResourceApi } from 'app/generated/api/reference-request-resource-api';
-import { ReferenceRequestDTO } from 'app/generated/model/reference-request-dto';
+import { ReferenceRequestDTO, ReferenceRequestDTOStatusEnum } from 'app/generated/model/reference-request-dto';
 import { RecommendationType } from 'app/generated/model/recommendation-type';
 import { SelectComponent, SelectOption } from 'app/shared/components/atoms/select/select.component';
 import { formSignal } from 'app/shared/util/form-signal.util';
@@ -64,6 +64,11 @@ export default class ApplicationCreationReferencesComponent {
   references = signal<ReferenceRequestDTO[]>([]);
   loading = signal<boolean>(false);
   readonly editingId = signal<string | undefined>(undefined);
+
+  /** Whether a referee was already invited; the choice they were told about can then no longer change. */
+  readonly refereeInvited = computed(() =>
+    this.references().some(reference => reference.status !== undefined && reference.status !== ReferenceRequestDTOStatusEnum.Added),
+  );
 
   readonly descriptionParams = computed(() => {
     const type = this.recommendationType();

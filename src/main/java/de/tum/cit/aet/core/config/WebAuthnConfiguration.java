@@ -1,14 +1,15 @@
 package de.tum.cit.aet.core.config;
 
+import de.tum.cit.aet.core.security.CookieRequestOriginFilter;
 import de.tum.cit.aet.core.security.CustomJwtAuthenticationConverter;
 import de.tum.cit.aet.core.security.webauthn.TransactionalPublicKeyCredentialUserEntityRepository;
 import de.tum.cit.aet.core.security.webauthn.TransactionalUserCredentialRepository;
 import de.tum.cit.aet.core.security.webauthn.WebAuthnLoginSuccessHandler;
 import de.tum.cit.aet.core.service.AppTokenService;
+import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.usermanagement.service.UserService;
-import jakarta.servlet.http.Cookie;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,14 +24,14 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
+import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
-import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenticationFilter;
 import org.springframework.security.web.webauthn.management.JdbcPublicKeyCredentialUserEntityRepository;
 import org.springframework.security.web.webauthn.management.JdbcUserCredentialRepository;
@@ -38,7 +39,6 @@ import org.springframework.security.web.webauthn.management.PublicKeyCredentialU
 import org.springframework.security.web.webauthn.management.UserCredentialRepository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.filter.CorsFilter;
-import org.springframework.web.util.WebUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -153,7 +153,8 @@ public class WebAuthnConfiguration {
      * Filter chain for the WebAuthn endpoints. Higher priority than the resource-server chain and scoped to
      * the WebAuthn paths; permits a session for challenge persistence while still authenticating registration
      * via the app-JWT cookie. The repositories are passed as shared objects because the DSL consults those
-     * before it looks for beans, and falls back to in-memory maps when it finds neither.
+     * before it looks for beans, and falls back to in-memory maps when it finds neither. The session only holds
+     * the challenge of a ceremony and never the authentication.
      *
      * @param http                       the HTTP security builder
      * @param webAuthnLoginSuccessHandler issues the app session on a successful passkey authentication
@@ -180,7 +181,9 @@ public class WebAuthnConfiguration {
         http
             .securityMatcher("/webauthn/**", "/login/webauthn")
             .csrf(CsrfConfigurer::disable)
+            .requestCache(RequestCacheConfigurer::disable)
             .addFilterBefore(corsFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(new CookieRequestOriginFilter(allowedOrigins), CorsFilter.class)
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED).sessionFixation(fixation -> fixation.changeSessionId())
             )
@@ -190,7 +193,7 @@ public class WebAuthnConfiguration {
             .oauth2ResourceServer(oauth2 ->
                 oauth2
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
-                    .bearerTokenResolver(cookieBearerTokenResolver())
+                    .bearerTokenResolver(CookieUtils.bearerTokenResolver())
             )
             .webAuthn(webauthn ->
                 webauthn
@@ -204,6 +207,7 @@ public class WebAuthnConfiguration {
                             public <O> O postProcess(O object) {
                                 if (object instanceof WebAuthnAuthenticationFilter filter) {
                                     filter.setAuthenticationSuccessHandler(webAuthnLoginSuccessHandler);
+                                    filter.setSecurityContextRepository(new NullSecurityContextRepository());
                                 }
                                 return object;
                             }
@@ -211,19 +215,5 @@ public class WebAuthnConfiguration {
                     )
             );
         return http.build();
-    }
-
-    /**
-     * Resolves the bearer token from the {@code access_token} cookie (falling back to the Authorization header).
-     */
-    private BearerTokenResolver cookieBearerTokenResolver() {
-        DefaultBearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
-        return request -> {
-            Cookie accessCookie = WebUtils.getCookie(request, "access_token");
-            if (accessCookie != null && accessCookie.getValue() != null && !accessCookie.getValue().isBlank()) {
-                return accessCookie.getValue();
-            }
-            return defaultResolver.resolve(request);
-        };
     }
 }

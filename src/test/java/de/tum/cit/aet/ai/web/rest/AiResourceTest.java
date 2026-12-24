@@ -1,6 +1,7 @@
 package de.tum.cit.aet.ai.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.ai.constants.AiUsageFeature;
 import de.tum.cit.aet.ai.constants.ComplianceAction;
 import de.tum.cit.aet.ai.constants.ComplianceCategory;
 import de.tum.cit.aet.ai.domain.ComplianceIssue;
+import de.tum.cit.aet.ai.dto.ComplianceIssueDTO;
+import de.tum.cit.aet.ai.dto.ExtractedApplicationDataDTO;
 import de.tum.cit.aet.ai.dto.JobAnalysisDTO;
 import de.tum.cit.aet.ai.dto.MapComplianceIssuesRequestDTO;
 import de.tum.cit.aet.ai.dto.TranslateComplianceDTO;
@@ -31,9 +34,11 @@ import de.tum.cit.aet.core.constants.GenderCategory;
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.core.domain.BiasedIssue;
 import de.tum.cit.aet.core.dto.AnalyzeJobDescriptionRequestDTO;
+import de.tum.cit.aet.core.exception.AccessDeniedException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.GenderBiasAnalysisService;
 import de.tum.cit.aet.core.service.GenderBiasAnalyzer;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.job.constants.Campus;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.constants.SubjectArea;
@@ -52,18 +57,27 @@ import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -72,8 +86,11 @@ import org.springframework.ai.chat.client.ResponseEntity;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.converter.StructuredOutputConverter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.util.MimeType;
 import reactor.core.publisher.Flux;
 import tools.jackson.core.type.TypeReference;
 
@@ -135,6 +152,21 @@ class AiResourceTest extends AbstractResourceTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({ "fr, 10", "de, 50001" })
+    void shouldRejectTranslationWhenLanguageOrLengthIsNotAllowed(String toLang, int length) {
+        api
+            .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
+            .putAndRead(
+                TRANSLATE_STREAM_URL + "?toLang=" + toLang,
+                new TranslateComplianceDTO("a".repeat(length), JOB_ID),
+                Void.class,
+                400,
+                MediaType.APPLICATION_JSON,
+                MediaType.TEXT_EVENT_STREAM
+            );
+    }
+
     @Nested
     class TranslateEmailTemplateTests {
 
@@ -156,11 +188,12 @@ class AiResourceTest extends AbstractResourceTest {
                 mock(JobService.class),
                 mock(ApplicationService.class),
                 mock(DocumentService.class),
-                mock(CurrentUserService.class),
+                createCurrentUserService(true),
                 mock(GenderBiasAnalysisService.class),
                 mock(AiFeatureToggleService.class),
                 usageEventService,
-                mock(AiPriorityService.class)
+                mock(AiPriorityService.class),
+                mock(RequestRateLimiter.class)
             );
             ReflectionTestUtils.setField(aiResource, "aiService", translationService);
         }
@@ -206,6 +239,60 @@ class AiResourceTest extends AbstractResourceTest {
         }
     }
 
+    @Test
+    void shouldScaleLargePagesDownWhenExtractingPdfData() throws IOException {
+        // 1) Build a document with one page of about 70 by 70 inches
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        try (PDDocument document = new PDDocument()) {
+            document.addPage(new PDPage(new PDRectangle(5000, 5000)));
+            document.save(content);
+        }
+
+        // 2) Record the pages that are handed to the model
+        List<Resource> pages = new ArrayList<>();
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_DEEP_STUBS);
+        ChatClient.PromptUserSpec userSpec = mock(ChatClient.PromptUserSpec.class, Mockito.RETURNS_SELF);
+        when(userSpec.media(any(MimeType.class), any(Resource.class))).thenAnswer(call -> {
+            pages.add(call.getArgument(1));
+            return userSpec;
+        });
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())).thenAnswer(call -> {
+            Consumer<ChatClient.PromptUserSpec> consumer = call.getArgument(0);
+            consumer.accept(userSpec);
+            return requestSpec;
+        });
+        when(requestSpec.call().responseEntity(ExtractedApplicationDataDTO.class)).thenReturn(new ResponseEntity<>(null, null));
+        ChatClient.Builder chatClientBuilder = mock(ChatClient.Builder.class);
+        when(chatClientBuilder.build()).thenReturn(chatClient);
+        AiService extractionService = new AiService(
+            chatClientBuilder,
+            mock(JobService.class),
+            mock(ApplicationService.class),
+            mock(DocumentService.class),
+            createCurrentUserService(true),
+            mock(GenderBiasAnalysisService.class),
+            mock(AiFeatureToggleService.class),
+            mock(AiUsageEventService.class),
+            mock(AiPriorityService.class),
+            mock(RequestRateLimiter.class)
+        );
+
+        // 3) Extract the data and check the size of the page the model received
+        extractionService.extractAndPersistPdfData(
+            null,
+            null,
+            List.of(new MockMultipartFile("files", "cv.pdf", "application/pdf", content.toByteArray())),
+            true,
+            false
+        );
+
+        BufferedImage page = ImageIO.read(pages.getFirst().getInputStream());
+        assertThat(page.getWidth()).isEqualTo(2500);
+        assertThat(page.getHeight()).isEqualTo(2500);
+    }
+
     @Nested
     class MapComplianceIssuesTests {
 
@@ -225,18 +312,22 @@ class AiResourceTest extends AbstractResourceTest {
                 jobService,
                 mock(ApplicationService.class),
                 mock(DocumentService.class),
-                mock(CurrentUserService.class),
+                createCurrentUserService(true),
                 mock(GenderBiasAnalysisService.class),
                 mappingFeatureToggleService,
                 mock(AiUsageEventService.class),
-                mock(AiPriorityService.class)
+                mock(AiPriorityService.class),
+                mock(RequestRateLimiter.class)
             );
             ReflectionTestUtils.setField(aiResource, "aiService", mappingService);
         }
 
         @Test
         void shouldReturnMappedComplianceIssuesWhenProfessorMapsComplianceIssues() {
-            List<ComplianceIssue> sourceIssues = List.of(createComplianceIssue("young and dynamic", "en"));
+            List<ComplianceIssueDTO> sourceIssues = List.of(createComplianceIssue("young and dynamic", "en"));
+            ComplianceIssue storedIssue = createStoredIssue("young and dynamic", "en");
+            storedIssue.setArticle("§ 7 AGG");
+            given(jobService.getComplianceIssuesInOtherLanguage(JOB_ID, "de")).willReturn(List.of(storedIssue));
             MapComplianceIssuesRequestDTO request = new MapComplianceIssuesRequestDTO(
                 "de",
                 JOB_ID,
@@ -250,24 +341,24 @@ class AiResourceTest extends AbstractResourceTest {
                     .prompt()
                     .user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())
                     .call()
-                    .entity(Mockito.<StructuredOutputConverter<List<String>>>any())
-            ).thenReturn(List.of("jung und dynamisch", ""));
+                    .responseEntity(Mockito.<StructuredOutputConverter<List<String>>>any())
+            ).thenReturn(new ResponseEntity<ChatResponse, List<String>>(null, List.of("jung und dynamisch", "")));
 
-            List<ComplianceIssue> response = api
+            List<ComplianceIssueDTO> response = api
                 .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
-                .postAndRead(MAP_COMPLIANCE_URL, request, new TypeReference<List<ComplianceIssue>>() {}, 200);
+                .postAndRead(MAP_COMPLIANCE_URL, request, new TypeReference<List<ComplianceIssueDTO>>() {}, 200);
 
             assertThat(response)
                 .hasSize(1)
                 .first()
                 .satisfies(mapped -> {
-                    assertThat(mapped.getId()).isEqualTo(sourceIssues.getFirst().getId());
-                    assertThat(mapped.getCategory()).isEqualTo(sourceIssues.getFirst().getCategory());
-                    assertThat(mapped.getText()).isEqualTo("jung und dynamisch");
-                    assertThat(mapped.getArticle()).isEqualTo(sourceIssues.getFirst().getArticle());
-                    assertThat(mapped.getExplanation()).isEqualTo(sourceIssues.getFirst().getExplanation());
-                    assertThat(mapped.getAction()).isEqualTo(sourceIssues.getFirst().getAction());
-                    assertThat(mapped.getLanguage()).isEqualTo("de");
+                    assertThat(mapped.id()).isEqualTo(sourceIssues.getFirst().id());
+                    assertThat(mapped.category()).isEqualTo(sourceIssues.getFirst().category());
+                    assertThat(mapped.text()).isEqualTo("jung und dynamisch");
+                    assertThat(mapped.article()).isEqualTo("§ 7 AGG");
+                    assertThat(mapped.explanation()).isEqualTo(sourceIssues.getFirst().explanation());
+                    assertThat(mapped.action()).isEqualTo(sourceIssues.getFirst().action());
+                    assertThat(mapped.language()).isEqualTo("de");
                 });
             verify(jobService).updateComplianceIssues(
                 eq(JOB_ID),
@@ -287,9 +378,9 @@ class AiResourceTest extends AbstractResourceTest {
                 List.of()
             );
 
-            List<ComplianceIssue> response = api
+            List<ComplianceIssueDTO> response = api
                 .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
-                .postAndRead(MAP_COMPLIANCE_URL, request, new TypeReference<List<ComplianceIssue>>() {}, 200);
+                .postAndRead(MAP_COMPLIANCE_URL, request, new TypeReference<List<ComplianceIssueDTO>>() {}, 200);
 
             assertThat(response).isEmpty();
             verify(jobService).updateComplianceIssues(JOB_ID, List.of(), "de");
@@ -310,14 +401,39 @@ class AiResourceTest extends AbstractResourceTest {
                     .prompt()
                     .user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())
                     .call()
-                    .entity(Mockito.<StructuredOutputConverter<List<String>>>any())
+                    .responseEntity(Mockito.<StructuredOutputConverter<List<String>>>any())
             ).thenThrow(new RuntimeException("LLM error"));
 
             api
                 .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
                 .postAndRead(MAP_COMPLIANCE_URL, request, Void.class, 500);
 
-            verify(mappingFeatureToggleService).recordFailure();
+            verify(mappingFeatureToggleService).recordFailure(any(RuntimeException.class));
+        }
+
+        @Test
+        void shouldMapButNotStoreIssueWhenItIsNotStoredForTheSourceLanguage() {
+            MapComplianceIssuesRequestDTO request = new MapComplianceIssuesRequestDTO(
+                "de",
+                JOB_ID,
+                "young",
+                "jung",
+                List.of(createComplianceIssue("young", "en"))
+            );
+            when(
+                chatClient
+                    .prompt()
+                    .user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())
+                    .call()
+                    .responseEntity(Mockito.<StructuredOutputConverter<List<String>>>any())
+            ).thenReturn(new ResponseEntity<ChatResponse, List<String>>(null, List.of("jung", "")));
+
+            List<ComplianceIssueDTO> response = api
+                .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
+                .postAndRead(MAP_COMPLIANCE_URL, request, new TypeReference<List<ComplianceIssueDTO>>() {}, 200);
+
+            assertThat(response).hasSize(1);
+            verify(jobService).updateComplianceIssues(JOB_ID, List.of(), "de");
         }
 
         @Test
@@ -334,8 +450,8 @@ class AiResourceTest extends AbstractResourceTest {
                     .prompt()
                     .user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())
                     .call()
-                    .entity(Mockito.<StructuredOutputConverter<List<String>>>any())
-            ).thenReturn(List.of("Nur ein Text"));
+                    .responseEntity(Mockito.<StructuredOutputConverter<List<String>>>any())
+            ).thenReturn(new ResponseEntity<ChatResponse, List<String>>(null, List.of("Nur ein Text")));
 
             api
                 .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
@@ -358,12 +474,12 @@ class AiResourceTest extends AbstractResourceTest {
                     .prompt()
                     .user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())
                     .call()
-                    .entity(Mockito.<StructuredOutputConverter<List<String>>>any())
-            ).thenReturn(List.of("Erfundener Text", ""));
+                    .responseEntity(Mockito.<StructuredOutputConverter<List<String>>>any())
+            ).thenReturn(new ResponseEntity<ChatResponse, List<String>>(null, List.of("Erfundener Text", "")));
 
-            List<ComplianceIssue> response = api
+            List<ComplianceIssueDTO> response = api
                 .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
-                .postAndRead(MAP_COMPLIANCE_URL, request, new TypeReference<List<ComplianceIssue>>() {}, 200);
+                .postAndRead(MAP_COMPLIANCE_URL, request, new TypeReference<List<ComplianceIssueDTO>>() {}, 200);
 
             assertThat(response).isEmpty();
             verify(jobService).updateComplianceIssues(JOB_ID, List.of(), "de");
@@ -385,8 +501,20 @@ class AiResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldReturnForbiddenWhenProfessorHasNotConsentedToAi() {
+        void shouldReturnForbiddenWhenUserHasSwitchedAiOff() {
             ReflectionTestUtils.setField(aiResource, "aiService", createRuleBasedAiService(Mockito.mock(JobService.class), false));
+
+            api
+                .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
+                .postAndRead(
+                    MAP_COMPLIANCE_URL,
+                    new MapComplianceIssuesRequestDTO("de", JOB_ID, "text", "Text", List.of()),
+                    Void.class,
+                    403
+                );
+            assertThatThrownBy(() ->
+                createRuleBasedAiService(Mockito.mock(JobService.class), false).extractAndPersistPdfData(null, null, List.of(), true, false)
+            ).isInstanceOf(AccessDeniedException.class);
 
             api
                 .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
@@ -469,6 +597,32 @@ class AiResourceTest extends AbstractResourceTest {
             job.setAiScore(42);
             job = jobRepository.saveAndFlush(job);
             ReflectionTestUtils.setField(aiResource, "aiService", createRuleBasedAiService(jobService));
+        }
+
+        @Test
+        void shouldReturnForbiddenWithoutAskingTheModelWhenJobBelongsToAnotherGroup() {
+            User outsider = UserTestData.savedProfessor(userRepository, ResearchGroupTestData.saved(researchGroupRepository));
+            MapComplianceIssuesRequestDTO mapping = new MapComplianceIssuesRequestDTO(
+                "de",
+                job.getJobId(),
+                "text",
+                "Text",
+                List.of(createComplianceIssue("text", "en"))
+            );
+
+            api
+                .with(JwtPostProcessors.jwtUser(outsider.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(MAP_COMPLIANCE_URL, mapping, Void.class, 403);
+            api
+                .with(JwtPostProcessors.jwtUser(outsider.getUserId(), "ROLE_PROFESSOR"))
+                .putAndRead(
+                    TRANSLATE_STREAM_URL + "?toLang=de",
+                    new TranslateComplianceDTO(input, job.getJobId()),
+                    Void.class,
+                    403,
+                    MediaType.APPLICATION_JSON,
+                    MediaType.TEXT_EVENT_STREAM
+                );
         }
 
         @Test
@@ -567,25 +721,34 @@ class AiResourceTest extends AbstractResourceTest {
 
         AiFeatureToggleService disabledAiFeatureToggleService = Mockito.mock(AiFeatureToggleService.class);
         given(disabledAiFeatureToggleService.isAiAvailable()).willReturn(false);
-        CurrentUserService currentUserService = Mockito.mock(CurrentUserService.class);
-        User user = Mockito.mock(User.class);
-        given(user.isAiFeaturesEnabled()).willReturn(aiConsent);
-        given(currentUserService.getUser()).willReturn(user);
 
         return new AiService(
             chatClientBuilder,
             jobService,
             Mockito.mock(ApplicationService.class),
             Mockito.mock(DocumentService.class),
-            currentUserService,
+            createCurrentUserService(aiConsent),
             new GenderBiasAnalysisService(new GenderBiasAnalyzer()),
             disabledAiFeatureToggleService,
             Mockito.mock(AiUsageEventService.class),
-            Mockito.mock(AiPriorityService.class)
+            Mockito.mock(AiPriorityService.class),
+            mock(RequestRateLimiter.class)
         );
     }
 
-    private ComplianceIssue createComplianceIssue(String text, String language) {
+    private ComplianceIssueDTO createComplianceIssue(String text, String language) {
+        return ComplianceIssueDTO.from(createStoredIssue(text, language));
+    }
+
+    private CurrentUserService createCurrentUserService(boolean aiConsent) {
+        CurrentUserService currentUserService = Mockito.mock(CurrentUserService.class);
+        User user = Mockito.mock(User.class);
+        given(user.isAiFeaturesEnabled()).willReturn(aiConsent);
+        given(currentUserService.getUser()).willReturn(user);
+        return currentUserService;
+    }
+
+    private ComplianceIssue createStoredIssue(String text, String language) {
         return new ComplianceIssue(
             "1",
             ComplianceCategory.CRITICAL_AGG,

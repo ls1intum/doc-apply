@@ -25,6 +25,14 @@ Both compose files run the full stack:
 - **DocApply** — the application image pulled from `ghcr.io/ls1intum/doc-apply`
 - **Nginx** — reverse proxy with SSL termination using TUM certificates
 
+The application container runs without root rights as user `10001`, and in production its file system is read-only apart
+from the mounted data directories and `/tmp`. Both data directories on the host therefore have to belong to that user.
+Set this once, before the first start of such an image:
+
+```bash
+sudo chown -R 10001:10001 /opt/doc-apply/docs_data /opt/doc-apply/images_data
+```
+
 ---
 
 ## Environment Variables & Secrets

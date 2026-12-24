@@ -1,4 +1,4 @@
-import { ComplianceIssue, ComplianceIssueActionEnum } from 'app/generated/model/compliance-issue';
+import { ComplianceIssueDTO, ComplianceIssueDTOActionEnum } from 'app/generated/model/compliance-issue-dto';
 
 /** Returns the end of the sentence containing a compliance snippet. */
 function findSentenceEnd(text: string, snippetEnd: number): number {
@@ -7,12 +7,18 @@ function findSentenceEnd(text: string, snippetEnd: number): number {
   return match ? snippetEnd + match.index + 1 : snippetEnd;
 }
 
-/** Converts a compliance suggestion into a text edit. */
+/**
+ * Converts a compliance suggestion into a text edit.
+ *
+ * @param text the plain text the issue was found in
+ * @param issue the issue with its suggestion
+ * @returns the edit, or undefined when the text no longer holds the snippet
+ */
 export function getComplianceSuggestionTextEdit(
   text: string,
-  issue: ComplianceIssue,
+  issue: ComplianceIssueDTO,
 ): { index: number; deleteLength: number; insert: string } | undefined {
-  const target = issue.text?.trim() ?? '';
+  const target = issue.text.trim();
   const suggestion = issue.suggestion?.trim() ?? '';
   if (!target) return undefined;
 
@@ -20,22 +26,28 @@ export function getComplianceSuggestionTextEdit(
   if (index === -1) return undefined;
 
   switch (issue.action) {
-    case ComplianceIssueActionEnum.Replace:
+    case ComplianceIssueDTOActionEnum.Replace:
       return { index, deleteLength: target.length, insert: suggestion };
-    case ComplianceIssueActionEnum.Remove:
+    case ComplianceIssueDTOActionEnum.Remove:
       return { index, deleteLength: target.length, insert: '' };
-    case ComplianceIssueActionEnum.Add:
+    case ComplianceIssueDTOActionEnum.Add:
       return { index: findSentenceEnd(text, index + target.length), deleteLength: 0, insert: ` ${suggestion}` };
     default:
       return undefined;
   }
 }
 
-/** Applies an issue to stored editor HTML without switching language tabs. */
-export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceIssue): string | undefined {
-  const container = document.createElement('div');
-  container.innerHTML = html;
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+/**
+ * Applies an issue to stored editor HTML without switching language tabs.
+ *
+ * @param html the stored editor HTML
+ * @param issue the issue to apply
+ * @returns the changed HTML, or undefined when the issue does not apply to it
+ */
+export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceIssueDTO): string | undefined {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  const container = parsed.body;
+  const walker = parsed.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   let current = walker.nextNode();
   while (current) {
@@ -68,12 +80,12 @@ export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceI
     if (from.node === to.node) {
       from.node.replaceData(from.offset, to.offset - from.offset, edit.insert);
     } else {
-      const range = document.createRange();
+      const range = parsed.createRange();
       range.setStart(from.node, from.offset);
       range.setEnd(to.node, to.offset);
       range.deleteContents();
       if (edit.insert) {
-        range.insertNode(document.createTextNode(edit.insert));
+        range.insertNode(parsed.createTextNode(edit.insert));
       }
     }
   }

@@ -8,11 +8,14 @@ import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.core.config.UserRetentionProperties;
+import de.tum.cit.aet.core.constants.DataExportState;
 import de.tum.cit.aet.core.constants.DocumentType;
 import de.tum.cit.aet.core.constants.Language;
 import de.tum.cit.aet.core.documents.domain.Document;
 import de.tum.cit.aet.core.documents.repository.DocumentRepository;
+import de.tum.cit.aet.core.domain.DataExportRequest;
 import de.tum.cit.aet.core.domain.ProfileImage;
+import de.tum.cit.aet.core.repository.DataExportRequestRepository;
 import de.tum.cit.aet.core.repository.ImageRepository;
 import de.tum.cit.aet.evaluation.domain.ApplicationReview;
 import de.tum.cit.aet.evaluation.domain.InternalComment;
@@ -37,12 +40,14 @@ import de.tum.cit.aet.notification.repository.EmailSettingRepository;
 import de.tum.cit.aet.notification.repository.EmailTemplateRepository;
 import de.tum.cit.aet.notification.service.AsyncEmailSender;
 import de.tum.cit.aet.notification.service.mail.Email;
+import de.tum.cit.aet.usermanagement.domain.AppRefreshToken;
 import de.tum.cit.aet.usermanagement.domain.Applicant;
 import de.tum.cit.aet.usermanagement.domain.Department;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.School;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.domain.UserSetting;
+import de.tum.cit.aet.usermanagement.repository.AppRefreshTokenRepository;
 import de.tum.cit.aet.usermanagement.repository.ApplicantRepository;
 import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
@@ -61,6 +66,10 @@ import de.tum.cit.aet.utility.testdata.RatingTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.SchoolTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -73,6 +82,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.web.webauthn.api.Bytes;
+import org.springframework.security.web.webauthn.api.ImmutableCredentialRecord;
+import org.springframework.security.web.webauthn.api.ImmutablePublicKeyCose;
+import org.springframework.security.web.webauthn.api.ImmutablePublicKeyCredentialUserEntity;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialType;
+import org.springframework.security.web.webauthn.management.PublicKeyCredentialUserEntityRepository;
+import org.springframework.security.web.webauthn.management.UserCredentialRepository;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -145,6 +161,18 @@ class UserRetentionIntegrationTest {
     @Autowired
     private UserSettingRepository userSettingRepository;
 
+    @Autowired
+    private DataExportRequestRepository dataExportRequestRepository;
+
+    @Autowired
+    private AppRefreshTokenRepository appRefreshTokenRepository;
+
+    @Autowired
+    private UserCredentialRepository passkeyRepository;
+
+    @Autowired
+    private PublicKeyCredentialUserEntityRepository passkeyOwnerRepository;
+
     private AsyncEmailSender mockSender;
 
     private ResearchGroup researchGroup;
@@ -166,7 +194,7 @@ class UserRetentionIntegrationTest {
     class UserDeletionAndAnonymizationTests {
 
         @Test
-        void shouldDeleteApplicantAndAllAssociatedData() {
+        void shouldDeleteApplicantAndAllAssociatedData() throws IOException {
             User professor = UserTestData.saveProfessor(researchGroup, userRepository);
             User savedApplicantUser = ApplicantTestData.saveApplicant("applicant@test.local", userRepository);
             UUID applicantId = savedApplicantUser.getUserId();
@@ -193,9 +221,19 @@ class UserRetentionIntegrationTest {
             saveUserSettings(savedApplicantUser);
             ProfileImage profileImage = saveProfileImage(savedApplicantUser, "/images/profile.png", "image/png", 123L);
 
+            Path exportFile = Files.createTempFile("data-export", ".zip");
+            saveDataExport(savedApplicantUser, exportFile);
+            saveSession(applicantId);
+            savePasskey(applicantId);
+
             userRetentionService.processUserIdsList(List.of(applicantId), LocalDateTime.now(), false);
 
             assertApplicantDataDeleted(savedApplicantUser, application, review, rating, comment, slot, profileImage);
+            assertThat(exportFile).doesNotExist();
+            assertThat(dataExportRequestRepository.findAllByUserUserId(applicantId)).isEmpty();
+            assertThat(appRefreshTokenRepository.existsById(applicantId.toString())).isFalse();
+            assertThat(passkeyOwnerRepository.findByUsername(applicantId.toString())).isNull();
+            assertThat(passkeyRepository.findByUserId(new Bytes(applicantId.toString().getBytes(StandardCharsets.UTF_8)))).isEmpty();
             assertThat(documentRepository.findById(applicantProfileDictionary.getDocumentId())).isEmpty();
         }
 
@@ -483,6 +521,38 @@ class UserRetentionIntegrationTest {
         emailSetting.setEmailType(EmailType.APPLICATION_SENT);
         emailSetting.setEnabled(true);
         emailSettingRepository.save(emailSetting);
+    }
+
+    private void saveDataExport(User user, Path file) {
+        DataExportRequest request = new DataExportRequest();
+        request.setUser(user);
+        request.setStatus(DataExportState.DOWNLOADED);
+        request.setFilePath(file.toString());
+        dataExportRequestRepository.saveAndFlush(request);
+    }
+
+    private void saveSession(UUID userId) {
+        AppRefreshToken session = new AppRefreshToken();
+        session.setJti(userId.toString());
+        session.setUserId(userId);
+        session.setExpiresAt(Instant.now().plusSeconds(3600));
+        appRefreshTokenRepository.saveAndFlush(session);
+    }
+
+    private void savePasskey(UUID userId) {
+        Bytes owner = new Bytes(userId.toString().getBytes(StandardCharsets.UTF_8));
+        passkeyOwnerRepository.save(
+            ImmutablePublicKeyCredentialUserEntity.builder().id(owner).name(userId.toString()).displayName("Applicant").build()
+        );
+        passkeyRepository.save(
+            ImmutableCredentialRecord.builder()
+                .credentialType(PublicKeyCredentialType.PUBLIC_KEY)
+                .credentialId(Bytes.random())
+                .userEntityUserId(owner)
+                .publicKey(new ImmutablePublicKeyCose(new byte[] { 1, 2, 3 }))
+                .label("Phone")
+                .build()
+        );
     }
 
     private ProfileImage saveProfileImage(User user, String url, String mimeType, long sizeBytes) {

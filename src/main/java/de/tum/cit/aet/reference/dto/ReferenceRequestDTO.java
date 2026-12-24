@@ -37,15 +37,6 @@ public record ReferenceRequestDTO(
     LocalDateTime deadline
 ) {
     /**
-     * @param entity the persisted reference request
-     * @return a DTO mirroring the entity, including the linked document id and the structured
-     *         assessment answers when a letter was uploaded
-     */
-    public static ReferenceRequestDTO fromEntity(ReferenceRequest entity) {
-        return fromEntity(entity, true);
-    }
-
-    /**
      * @param entity                    the persisted reference request
      * @param includeConfidentialContent whether to include the referee's confidential content, namely the
      *                                   linked uploaded letter id and the structured assessment answers

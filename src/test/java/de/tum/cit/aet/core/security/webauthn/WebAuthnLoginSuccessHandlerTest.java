@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
@@ -20,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import tools.jackson.databind.ObjectMapper;
 
@@ -51,20 +53,22 @@ class WebAuthnLoginSuccessHandlerTest {
         when(appTokenService.issueFor(user)).thenReturn(new AuthResponseDTO("access", "refresh", 300, 2_592_000));
 
         MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpSession ceremonySession = new MockHttpSession();
+        request.setSession(ceremonySession);
         MockHttpServletResponse response = new MockHttpServletResponse();
         handler.onAuthenticationSuccess(request, response, new TestingAuthenticationToken(userId.toString(), null));
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("access_token="));
-        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("refresh_token="));
+        assertThat(ceremonySession.isInvalid()).isTrue();
+        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("__Host-access_token="));
+        assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("__Host-refresh_token="));
         verify(appTokenService).issueFor(user);
         verify(objectMapper).writeValue(any(java.io.OutputStream.class), any(AuthSessionInfoDTO.class));
     }
 
     @Test
     void returnsUnauthorizedWhenNoUserMatchesPrincipal() throws Exception {
-        doThrow(new RuntimeException("not found")).when(userService).findById("ghost");
-        doReturn(java.util.Optional.empty()).when(userService).findByEmail("ghost");
+        doThrow(new EntityNotFoundException("not found")).when(userService).findById("ghost");
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();

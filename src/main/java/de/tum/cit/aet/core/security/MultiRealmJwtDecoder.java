@@ -8,11 +8,15 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
@@ -35,9 +39,36 @@ public class MultiRealmJwtDecoder implements JwtDecoder {
      * @param tumLoginRealm name of the TUM IDP/LDAP realm
      * @param appIssuer issuer URI used by DocApply for its self-issued tokens
      * @param appDecoder decoder that validates app-issued tokens locally (no network)
+     * @param keycloakClientId the DocApply client of the realm, the only one whose tokens are accepted
      */
-    public MultiRealmJwtDecoder(String keycloakUrl, String tumLoginRealm, String appIssuer, JwtDecoder appDecoder) {
-        this(keycloakUrl, tumLoginRealm, appIssuer, appDecoder, JwtDecoders::fromIssuerLocation);
+    public MultiRealmJwtDecoder(
+        String keycloakUrl,
+        String tumLoginRealm,
+        String appIssuer,
+        JwtDecoder appDecoder,
+        String keycloakClientId
+    ) {
+        this(keycloakUrl, tumLoginRealm, appIssuer, appDecoder, issuer -> {
+            NimbusJwtDecoder decoder = NimbusJwtDecoder.withIssuerLocation(issuer).build();
+            decoder.setJwtValidator(keycloakTokenValidator(issuer, keycloakClientId));
+            return decoder;
+        });
+    }
+
+    /**
+     * Accepts only access tokens that the realm issued to the DocApply client. Tokens of other clients of the
+     * realm and ID tokens carry a valid signature as well.
+     *
+     * @param issuer   the issuer of the realm
+     * @param clientId the DocApply client
+     * @return the validator for tokens of the realm
+     */
+    static OAuth2TokenValidator<Jwt> keycloakTokenValidator(String issuer, String clientId) {
+        return new DelegatingOAuth2TokenValidator<>(
+            JwtValidators.createDefaultWithIssuer(issuer),
+            new JwtClaimValidator<String>("azp", clientId::equals),
+            new JwtClaimValidator<String>("typ", "Bearer"::equals)
+        );
     }
 
     MultiRealmJwtDecoder(

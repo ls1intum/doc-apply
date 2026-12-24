@@ -35,11 +35,10 @@ export class EmailVerificationResourceApi {
     /**
      * 
      * 
-     * @param sendCodeRequest 
      */
-    sendRegistrationEmail(sendCodeRequest: SendCodeRequest): Observable<void> {
+    sendRegistrationEmail(): Observable<void> {
         const url = `${this.basePath}/api/auth/send-registration-email`;
-        return this.http.post<void>(url, sendCodeRequest);
+        return this.http.post<void>(url, null);
     }
 
 }

@@ -61,7 +61,7 @@ public record ImageDTO(
     }
 
     /**
-     * Convert an Image entity to an ImageDTO with isInUse flag
+     * Convert an Image entity to an ImageDTO with isInUse flag, for lists that other people see. It does not name the uploader.
      *
      * @param image   the Image entity to convert
      * @param isInUse whether the image is currently used by any job
@@ -79,7 +79,7 @@ public record ImageDTO(
             dto.url(),
             dto.imageType(),
             dto.sizeBytes(),
-            dto.uploadedById(),
+            null,
             isInUse
         );
     }

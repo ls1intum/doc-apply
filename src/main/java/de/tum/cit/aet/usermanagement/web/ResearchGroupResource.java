@@ -26,6 +26,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * REST controller for managing research groups.
@@ -44,6 +45,7 @@ public class ResearchGroupResource {
      * @param pageDTO the pagination parameters
      * @return the list of research groups
      */
+    @Authenticated
     @GetMapping
     public ResponseEntity<PageResponseDTO<ResearchGroupDTO>> getAllResearchGroups(@ParameterObject @Valid @ModelAttribute PageDTO pageDTO) {
         log.info("GET /api/research-groups?pageNumber={}&pageSize={}", pageDTO.pageNumber(), pageDTO.pageSize());
@@ -120,13 +122,17 @@ public class ResearchGroupResource {
      * Removes a member from the current user's research group.
      *
      * @param userId the ID of the user to remove from the research group
+     * @param researchGroupId the group to remove the user from; only used for admins, everyone else acts on their active group
      * @return no content response
      */
     @ProfessorOrAdmin
     @DeleteMapping("/members/{userId}")
-    public ResponseEntity<Void> removeMemberFromResearchGroup(@PathVariable UUID userId) {
+    public ResponseEntity<Void> removeMemberFromResearchGroup(
+        @PathVariable UUID userId,
+        @RequestParam(required = false) UUID researchGroupId
+    ) {
         log.info("DELETE /api/research-groups/members/{}", userId);
-        researchGroupService.removeMemberFromResearchGroup(userId);
+        researchGroupService.removeMemberFromResearchGroup(userId, researchGroupId);
         return ResponseEntity.noContent().build();
     }
 
@@ -136,6 +142,7 @@ public class ResearchGroupResource {
      * @param id the ID of the research group to retrieve
      * @return the research group
      */
+    @ProfessorOrEmployeeOrAdmin
     @GetMapping("/{id}")
     public ResponseEntity<ResearchGroupDTO> getResearchGroup(@PathVariable UUID id) {
         log.info("GET /api/research-groups/{}", id);
@@ -184,7 +191,7 @@ public class ResearchGroupResource {
     @Authenticated
     @PostMapping("/professor-request")
     public ResponseEntity<ResearchGroupDTO> createProfessorResearchGroupRequest(@Valid @RequestBody ResearchGroupRequestDTO request) {
-        log.info("POST /api/research-groups/professor-request name={} uniId={}", request.researchGroupName(), request.universityId());
+        log.info("POST /api/research-groups/professor-request");
         ResearchGroup created = researchGroupService.createProfessorResearchGroupRequest(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ResearchGroupDTO.getFromEntity(created));
     }
@@ -199,7 +206,7 @@ public class ResearchGroupResource {
     @Admin
     @PostMapping("/admin-create")
     public ResponseEntity<ResearchGroupDTO> createResearchGroupAsAdmin(@Valid @RequestBody ResearchGroupRequestDTO request) {
-        log.info("POST /api/research-groups/admin-create name={}", request.researchGroupName());
+        log.info("POST /api/research-groups/admin-create");
         ResearchGroup created = researchGroupService.createResearchGroupAsAdmin(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ResearchGroupDTO.getFromEntity(created));
     }
@@ -214,7 +221,7 @@ public class ResearchGroupResource {
     @Authenticated
     @PostMapping("/employee-request")
     public ResponseEntity<Void> createEmployeeResearchGroupRequest(@Valid @RequestBody EmployeeResearchGroupRequestDTO request) {
-        log.info("POST /api/research-groups/employee-request professorName={}", request.professorName());
+        log.info("POST /api/research-groups/employee-request");
         researchGroupService.createEmployeeResearchGroupRequest(request);
         return ResponseEntity.noContent().build();
     }

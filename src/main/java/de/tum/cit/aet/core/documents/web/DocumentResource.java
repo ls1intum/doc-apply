@@ -2,10 +2,13 @@ package de.tum.cit.aet.core.documents.web;
 
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.core.security.annotations.Authenticated;
+import de.tum.cit.aet.core.util.FileUtil;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,7 +37,11 @@ public class DocumentResource {
     @GetMapping("/{documentId}")
     public ResponseEntity<Resource> downloadDocument(@PathVariable UUID documentId) {
         log.info("GET /api/documents/{} - Download request received", documentId);
-        return ResponseEntity.ok(documentService.downloadDocument(documentId));
+        Resource document = documentService.downloadDocument(documentId);
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(documentId + ".pdf"))
+            .body(document);
     }
 
     /**

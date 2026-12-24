@@ -47,7 +47,9 @@ import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ReferenceRequestTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
+import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -56,10 +58,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import tools.jackson.core.type.TypeReference;
 
@@ -150,6 +155,19 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldSanitizeRichTextWhenStoredValueContainsMarkup() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            application.setMotivation("<p>Motivated</p><script>alert(1)</script>");
+            applicationRepository.saveAndFlush(application);
+
+            ApplicationForApplicantDTO returned = api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .getAndRead("/api/applications/" + application.getApplicationId(), null, ApplicationForApplicantDTO.class, 200);
+
+            assertThat(returned.motivation()).isEqualTo("<p>Motivated</p>");
+        }
+
+        @Test
         void getApplicationByIdWithoutAuthReturnsForbidden() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
             Void response = api.getAndRead("/api/applications/" + application.getApplicationId(), null, Void.class, 403);
@@ -192,6 +210,19 @@ class ApplicationResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldShowDraftToItsApplicantWhenTheyAreAlsoEmployee() {
+            User employee = UserTestData.savedEmployee(userRepository, researchGroup);
+            Applicant employedApplicant = ApplicantTestData.savedWithExistingUser(applicantRepository, employee);
+            Application draft = ApplicationTestData.saved(applicationRepository, publishedJob, employedApplicant, ApplicationState.SAVED);
+
+            ApplicationForApplicantDTO returned = api
+                .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
+                .getAndRead("/api/applications/" + draft.getApplicationId(), null, ApplicationForApplicantDTO.class, 200);
+
+            assertThat(returned.applicationId()).isEqualTo(draft.getApplicationId());
+        }
+
+        @Test
         void shouldShowSubmittedApplicationToProfessorOfGroup() {
             Application sent = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
 
@@ -223,6 +254,20 @@ class ApplicationResourceTest extends AbstractResourceTest {
             assertThat(saved.getJob().getJobId()).isEqualTo(publishedJob.getJobId());
             assertThat(saved.getApplicant().getUserId()).isEqualTo(applicant.getUserId());
             assertThat(saved.getState()).isEqualTo(ApplicationState.SAVED);
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "DRAFT,1", "CLOSED,1", "APPLICANT_FOUND,1", "PUBLISHED,-1" })
+        void shouldRejectApplicationWhenJobIsNotOpen(JobState state, int daysUntilDeadline) {
+            publishedJob.setState(state);
+            publishedJob.setEndDate(LocalDate.now().plusDays(daysUntilDeadline));
+            jobRepository.saveAndFlush(publishedJob);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .postAndRead("/api/applications/create/" + publishedJob.getJobId(), null, Void.class, 400);
+
+            assertThat(applicationRepository.count()).isZero();
         }
 
         @Test
@@ -297,13 +342,13 @@ class ApplicationResourceTest extends AbstractResourceTest {
 
         @Test
         void updateApplicationUpdatesCorrectly() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
 
             UpdateApplicationDTO updatePayload = new UpdateApplicationDTO(
                 application.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
                 LocalDate.of(2025, 12, 1),
-                ApplicationState.SENT,
+                true,
                 "Updated projects description",
                 "Java, Kotlin, Spring Boot",
                 "I want to update my motivation",
@@ -358,7 +403,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 application.getApplicationId(),
                 ApplicantDTO.getFromEntity(applicant),
                 null,
-                ApplicationState.SENT,
+                true,
                 null,
                 null,
                 null,
@@ -383,17 +428,73 @@ class ApplicationResourceTest extends AbstractResourceTest {
 
             Void response = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead(
-                    "/api/applications",
-                    submissionWithDegreeStatus(application, ApplicationState.SENT, true, false, explanation),
-                    Void.class,
-                    400
-                );
+                .putAndRead("/api/applications", submissionWithDegreeStatus(application, true, true, false, explanation), Void.class, 400);
 
             assertThat(response).isNull();
             assertThat(applicationRepository.findById(application.getApplicationId()).orElseThrow().getState()).isEqualTo(
                 ApplicationState.SAVED
             );
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "SENT,true", "SENT,false", "IN_REVIEW,false", "REJECTED,true", "JOB_CLOSED_DRAFT,true" })
+        void shouldRejectUpdateWhenApplicationIsNoOpenDraft(ApplicationState current, boolean submit) {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, current);
+            String motivation = application.getMotivation();
+
+            putUpdate(application, submit, "Changed later", true, 400);
+
+            Application unchanged = applicationRepository.findById(application.getApplicationId()).orElseThrow();
+            assertThat(unchanged.getState()).isEqualTo(current);
+            assertThat(unchanged.getMotivation()).isEqualTo(motivation);
+        }
+
+        @Test
+        void shouldRejectSubmissionWhenDeadlineHasPassed() {
+            publishedJob.setEndDate(LocalDate.now().minusDays(1));
+            jobRepository.saveAndFlush(publishedJob);
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+
+            putUpdate(application, true, null, true, 400);
+        }
+
+        @Test
+        void shouldRejectUpdateWhenSubmitDecisionIsMissing() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+
+            putUpdate(application, null, null, true, 400);
+        }
+
+        @Test
+        void shouldKeepReferenceLettersConfidentialWhenRefereeWasAlreadyInvited() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            putUpdate(application, false, null, false, 200);
+            putUpdate(application, false, null, true, 200);
+            ReferenceRequest invited = ReferenceRequestTestData.newReferenceRequest(application, "ada@example.com");
+            invited.setTokenHash("invited");
+            referenceRequestRepository.saveAndFlush(invited);
+
+            putUpdate(application, false, null, false, 400);
+
+            assertThat(
+                applicationRepository.findById(application.getApplicationId()).orElseThrow().isReferenceLettersConfidential()
+            ).isTrue();
+        }
+
+        private void putUpdate(Application application, Boolean submit, String motivation, boolean confidential, int expectedStatus) {
+            UpdateApplicationDTO payload = new UpdateApplicationDTO(
+                application.getApplicationId(),
+                ApplicantDTO.getFromEntity(applicant),
+                null,
+                submit,
+                null,
+                null,
+                motivation,
+                confidential
+            );
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .putAndRead("/api/applications", payload, Void.class, expectedStatus);
         }
 
         @Test
@@ -404,7 +505,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead(
                     "/api/applications",
-                    submissionWithDegreeStatus(application, ApplicationState.SAVED, false, true, null),
+                    submissionWithDegreeStatus(application, false, false, true, null),
                     ApplicationForApplicantDTO.class,
                     200
                 );
@@ -422,7 +523,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead(
                     "/api/applications",
-                    submissionWithDegreeStatus(application, ApplicationState.SENT, true, true, "I studied in a five-year diploma program"),
+                    submissionWithDegreeStatus(application, true, true, true, "I studied in a five-year diploma program"),
                     ApplicationForApplicantDTO.class,
                     200
                 );
@@ -447,16 +548,20 @@ class ApplicationResourceTest extends AbstractResourceTest {
     class DeleteApplicationTests {
 
         @Test
-        void deleteApplicationRemovesIt() {
+        void deleteApplicationRemovesIt() throws Exception {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            Document doc = DocumentTestData.savedMockDocument(
+            Document doc = DocumentTestData.savedDocumentWithFile(
+                storageRootConfig,
                 documentRepository,
                 applicant.getUser(),
                 application,
                 null,
+                "/testdocs/test-doc1.pdf",
+                "delete-app-test-cv.pdf",
                 DocumentType.CV,
                 "delete-app-test-cv.pdf"
             );
+            assertThat(Path.of(doc.getPath())).exists();
             assertThat(applicationRepository.existsById(application.getApplicationId())).isTrue();
             assertThat(documentRepository.existsById(doc.getDocumentId())).isTrue();
 
@@ -466,6 +571,18 @@ class ApplicationResourceTest extends AbstractResourceTest {
 
             assertThat(applicationRepository.existsById(application.getApplicationId())).isFalse();
             assertThat(documentRepository.existsById(doc.getDocumentId())).isFalse();
+            assertThat(Path.of(doc.getPath())).doesNotExist();
+        }
+
+        @Test
+        void shouldRejectDeletionWhenApplicationIsUnderReview() {
+            Application application = ApplicationTestData.savedInReview(applicationRepository, publishedJob, applicant);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .deleteAndRead("/api/applications/" + application.getApplicationId(), null, Void.class, 400);
+
+            assertThat(applicationRepository.existsById(application.getApplicationId())).isTrue();
         }
     }
 
@@ -747,23 +864,31 @@ class ApplicationResourceTest extends AbstractResourceTest {
             assertThat(documentRepository.existsById(doc.getDocumentId())).isFalse();
         }
 
-        @Test
-        void deleteDocumentFromSentApplicationReturnsBadRequest() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
+        @ParameterizedTest
+        @CsvSource(
+            {
+                "/api/applications/documents/,SENT,CV",
+                "/api/documents/,SENT,CV",
+                "/api/documents/,SAVED,REFERENCE_LETTER",
+                "/api/applications/documents/,SAVED,REFERENCE_LETTER",
+            }
+        )
+        void shouldRejectDeletionWhenDocumentIsNotEditable(String url, ApplicationState state, DocumentType type) {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, state);
             Document doc = DocumentTestData.savedMockDocument(
                 documentRepository,
                 applicant.getUser(),
                 application,
                 null,
-                DocumentType.CV,
+                type,
                 "test_cv.pdf"
             );
 
-            Void response = api
+            api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .deleteAndRead("/api/applications/documents/" + doc.getDocumentId(), null, Void.class, 400);
+                .deleteAndRead(url + doc.getDocumentId(), null, Void.class, 400);
 
-            assertThat(response).isNull();
+            assertThat(documentRepository.existsById(doc.getDocumentId())).isTrue();
         }
     }
 
@@ -792,21 +917,22 @@ class ApplicationResourceTest extends AbstractResourceTest {
             assertThat(updated.getName()).isEqualTo("new_cv_name.pdf");
         }
 
-        @Test
-        void renameDocumentForSentApplicationReturnsBadRequest() {
-            Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
+        @ParameterizedTest
+        @CsvSource({ "SENT,CV,renamed.pdf", "SAVED,REFERENCE_LETTER,renamed.pdf", "SAVED,CV,' '" })
+        void shouldRejectRenamingWhenDocumentOrNameIsNotAllowed(ApplicationState state, DocumentType type, String newName) {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, state);
             Document doc = DocumentTestData.savedMockDocument(
                 documentRepository,
                 applicant.getUser(),
                 application,
                 null,
-                DocumentType.CV,
+                type,
                 "test_cv.pdf"
             );
 
             Void response = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .putAndRead("/api/applications/documents/" + doc.getDocumentId() + "/name?newName=renamed.pdf", null, Void.class, 400);
+                .putAndRead("/api/applications/documents/" + doc.getDocumentId() + "/name?newName=" + newName, null, Void.class, 400);
 
             assertThat(response).isNull();
         }
@@ -819,7 +945,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
         void uploadDocumentsUploadsSuccessfully() {
             Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
 
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "bachelor_transcript.pdf", "PDF content here");
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "bachelor_transcript.pdf", "%PDF-1.4 content here");
 
             Set<DocumentInformationHolderDTO> uploadedDocs = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
@@ -834,13 +960,75 @@ class ApplicationResourceTest extends AbstractResourceTest {
             DocumentInformationHolderDTO uploadedDoc = uploadedDocs.iterator().next();
             assertThat(uploadedDoc.getId()).isNotNull();
             assertThat(uploadedDoc.getName()).isEqualTo("bachelor_transcript.pdf");
-            assertThat(uploadedDoc.getSize()).isEqualTo("PDF content here".getBytes().length);
+            assertThat(uploadedDoc.getSize()).isEqualTo("%PDF-1.4 content here".getBytes().length);
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "cv.pdf,<html></html>", "cv.html,%PDF-1.4" })
+        void shouldRejectUploadWhenFileIsNoPdf(String filename, String content) {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", filename, content);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .multipartPostAndRead(
+                    "/api/applications/" + application.getApplicationId() + "/documents/" + DocumentType.CV,
+                    List.of(file),
+                    new TypeReference<Void>() {},
+                    400
+                );
+        }
+
+        @Test
+        void shouldRejectUploadWhenTypeHasTooManyDocuments() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf");
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .multipartPostAndRead(
+                    "/api/applications/" + application.getApplicationId() + "/documents/" + DocumentType.REFERENCE,
+                    Collections.nCopies(21, file),
+                    new TypeReference<Void>() {},
+                    400
+                );
+        }
+
+        @Test
+        void shouldReplaceCvAndServeItAsPdfAttachmentWhenUploadedAgain() {
+            Application application = ApplicationTestData.saved(applicationRepository, publishedJob, applicant, ApplicationState.SAVED);
+            MvcTestClient asApplicant = api.with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"));
+            String url = "/api/applications/" + application.getApplicationId() + "/documents/" + DocumentType.CV;
+            MockMultipartFile second = new MockMultipartFile("files", "second.pdf", "text/html", "%PDF-1.4 second".getBytes());
+
+            asApplicant.multipartPostAndRead(
+                url,
+                List.of(DocumentTestData.createMockPdfFile("files", "first.pdf")),
+                new TypeReference<Object>() {},
+                200
+            );
+            asApplicant.multipartPostAndRead(url, List.of(second), new TypeReference<Object>() {}, 200);
+
+            assertThat(documentRepository.findAllApplicationDocuments(application.getApplicationId()))
+                .singleElement()
+                .satisfies(document -> {
+                    assertThat(document.getName()).isEqualTo("second.pdf");
+                    assertThat(document.getMimeType()).isEqualTo("application/pdf");
+                    MockHttpServletResponse response = asApplicant.getAndReturnResponse(
+                        "/api/documents/" + document.getDocumentId(),
+                        null,
+                        200,
+                        MediaType.TEXT_HTML
+                    );
+                    assertThat(response.getContentType()).isEqualTo("application/pdf");
+                    assertThat(response.getHeader("Content-Disposition")).startsWith("attachment");
+                });
         }
 
         @Test
         void uploadDocumentsForSentApplicationReturnsBadRequest() {
             Application application = ApplicationTestData.savedSent(applicationRepository, publishedJob, applicant);
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf", "PDF content");
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "transcript.pdf", "%PDF-1.4 content");
 
             Void response = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
@@ -897,7 +1085,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
      * Builds an update of the given application with the applicant's profile data and the given degree status.
      *
      * @param application      the application to update
-     * @param state            the state the update moves the application to
+     * @param submit           whether the update submits the application
      * @param noBachelorDegree whether the applicant ticks that they have no Bachelor's degree
      * @param noMasterDegree   whether the applicant ticks that they have no Master's degree
      * @param explanation      the explanation of the degree status
@@ -905,7 +1093,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
      */
     private UpdateApplicationDTO submissionWithDegreeStatus(
         Application application,
-        ApplicationState state,
+        boolean submit,
         boolean noBachelorDegree,
         boolean noMasterDegree,
         String explanation
@@ -914,7 +1102,7 @@ class ApplicationResourceTest extends AbstractResourceTest {
             application.getApplicationId(),
             ApplicantTestData.dtoWithDegreeStatus(applicant, noBachelorDegree, noMasterDegree, explanation),
             null,
-            state,
+            submit,
             null,
             null,
             null,

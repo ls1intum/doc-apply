@@ -1,8 +1,10 @@
 package de.tum.cit.aet.usermanagement.web;
 
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.core.exception.UnauthorizedException;
 import de.tum.cit.aet.core.security.annotations.Authenticated;
 import de.tum.cit.aet.core.security.annotations.Public;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.core.util.HttpUtils;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.usermanagement.service.TokenRefreshDispatcher;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -46,26 +49,34 @@ public class AuthenticationResource {
     private final LocalAuthenticationService localAuthenticationService;
     private final TokenRefreshDispatcher tokenRefreshDispatcher;
     private final OtpFlowService otpFlowService;
+    private final RequestRateLimiter requestRateLimiter;
 
     /**
      * Authenticates a user via email and password and sets an access token as an HttpOnly cookie.
      *
      * @param loginRequest the DTO containing the user's email and password
+     * @param request      the HTTP servlet request, used to determine the client IP
      * @param response     the HTTP servlet response used to set the authentication cookie
      * @return HTTP 200 OK if login is successful and the cookie is set
      * @throws UnauthorizedException if login credentials are invalid
      */
     @Public
     @PostMapping("/login")
-    public AuthSessionInfoDTO login(@Valid @RequestBody LoginRequestDTO loginRequest, HttpServletResponse response) {
-        log.info("POST /api/auth/login - Authenticating {}", loginRequest.email());
+    public AuthSessionInfoDTO login(
+        @Valid @RequestBody LoginRequestDTO loginRequest,
+        HttpServletRequest request,
+        HttpServletResponse response
+    ) {
+        log.info("POST /api/auth/login - Authenticating with email and password");
+        requestRateLimiter.acquire(RateLimit.LOGIN_PER_CLIENT, HttpUtils.getClientIp(request));
         AuthResponseDTO tokens = localAuthenticationService.loginWithCredentials(loginRequest.email(), loginRequest.password());
         CookieUtils.setAuthCookies(response, tokens);
         return new AuthSessionInfoDTO(tokens.expiresIn(), tokens.refreshExpiresIn());
     }
 
     /**
-     * Logs out the user by revoking the refresh token and clearing authentication cookies.
+     * Logs out the user by revoking the refresh token, ending the passkey ceremony session and clearing
+     * authentication cookies.
      *
      * Public on purpose: it operates on the refresh-token cookie directly and must still succeed when the
      * short-lived access token has already expired (the client calls this exactly on session expiry).
@@ -82,9 +93,9 @@ public class AuthenticationResource {
         String refreshToken = null;
         if (request.getCookies() != null) {
             for (Cookie c : request.getCookies()) {
-                if ("access_token".equals(c.getName())) {
+                if (CookieUtils.ACCESS_TOKEN_COOKIE.equals(c.getName())) {
                     accessToken = c.getValue();
-                } else if ("refresh_token".equals(c.getName())) {
+                } else if (CookieUtils.REFRESH_TOKEN_COOKIE.equals(c.getName())) {
                     refreshToken = c.getValue();
                 }
             }
@@ -93,6 +104,10 @@ public class AuthenticationResource {
             tokenRefreshDispatcher.logout(accessToken, refreshToken);
         }
 
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
         CookieUtils.setAuthCookies(response, null);
         return ResponseEntity.ok().build();
     }
@@ -118,9 +133,9 @@ public class AuthenticationResource {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if ("access_token".equals(cookie.getName())) {
+                if (CookieUtils.ACCESS_TOKEN_COOKIE.equals(cookie.getName())) {
                     accessToken = cookie.getValue();
-                } else if ("refresh_token".equals(cookie.getName())) {
+                } else if (CookieUtils.REFRESH_TOKEN_COOKIE.equals(cookie.getName())) {
                     refreshToken = cookie.getValue();
                 }
             }
@@ -160,8 +175,10 @@ public class AuthenticationResource {
         HttpServletRequest request,
         HttpServletResponse response
     ) {
-        log.info("POST /api/auth/otp-complete - Completing {} for {}", body.purpose(), body.email());
-        return otpFlowService.otpComplete(body, HttpUtils.getClientIp(request), response);
+        log.info("POST /api/auth/otp-complete - Completing {}", body.purpose());
+        String clientIp = HttpUtils.getClientIp(request);
+        requestRateLimiter.acquire(RateLimit.OTP_COMPLETE_PER_CLIENT, clientIp);
+        return otpFlowService.otpComplete(body, clientIp, response);
     }
 
     @Authenticated

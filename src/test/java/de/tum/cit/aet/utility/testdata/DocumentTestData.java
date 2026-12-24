@@ -285,7 +285,7 @@ public final class DocumentTestData {
      * @return a {@link MockMultipartFile} instance with PDF MIME type and default content
      */
     public static MockMultipartFile createMockPdfFile(String fieldName, String filename) {
-        return createMockMultipartFile(fieldName, filename, "application/pdf", "PDF content here".getBytes());
+        return createMockMultipartFile(fieldName, filename, "application/pdf", "%PDF-1.4 content here".getBytes());
     }
 
     /**

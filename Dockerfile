@@ -105,6 +105,13 @@ COPY --from=builder /opt/doc-apply/build.gradle build.gradle
 COPY --from=builder /opt/doc-apply/gradle.properties gradle.properties
 COPY --from=builder /opt/doc-apply/package.json package.json
 
+# Run without root rights. The mounted data directories have to belong to this user id.
+RUN groupadd --gid 10001 docapply \
+  && useradd --uid 10001 --gid docapply --no-create-home --shell /usr/sbin/nologin docapply \
+  && mkdir -p /data/docs /data/images storage \
+  && chown -R docapply:docapply /data storage
+USER 10001:10001
+
 EXPOSE 8080
 
 # use exec format (square brackets) as otherwise the shell fromat will not forward signals

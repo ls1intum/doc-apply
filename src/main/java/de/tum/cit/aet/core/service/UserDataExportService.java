@@ -37,6 +37,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,6 +47,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class UserDataExportService {
+
+    private static final Duration MAX_CREATION_TIME = Duration.ofHours(1);
 
     private final DataExportRequestRepository dataExportRequestRepository;
     private final UserRepository userRepository;
@@ -109,7 +112,70 @@ public class UserDataExportService {
         request.setUser(user);
         request.setStatus(DataExportState.REQUESTED);
         request.setLastRequestedAt(now);
-        dataExportRequestRepository.save(request);
+        try {
+            dataExportRequestRepository.saveAndFlush(request);
+        } catch (DataIntegrityViolationException e) {
+            throw new TimeConflictException("A data export request is already in progress");
+        }
+    }
+
+    /**
+     * Deletes every export of the user, the files as well as the requests. Runs in the caller's transaction.
+     *
+     * @param userId the user whose exports should be deleted
+     * @throws UserDataExportException if a file cannot be deleted, so that no archive is left without its request
+     */
+    public void deleteAllForUser(@NonNull UUID userId) {
+        for (DataExportRequest request : dataExportRequestRepository.findAllByUserUserId(userId)) {
+            try {
+                deleteExportFile(request);
+            } catch (IOException e) {
+                throw new UserDataExportException("Failed to delete a data export file", e);
+            }
+        }
+        dataExportRequestRepository.deleteAllByUserId(userId);
+    }
+
+    /**
+     * Deletes the files of expired exports and marks their requests as deleted. A file that cannot be deleted is
+     * tried again on the next run.
+     */
+    @Scheduled(cron = "${aet.data-export.cleanup-cron:0 0 * * * *}")
+    public void deleteExpiredDataExports() {
+        List<DataExportRequest> expired = dataExportRequestRepository.findAllByStatusInAndExpiresAtBefore(
+            Set.of(DataExportState.EMAIL_SENT, DataExportState.DOWNLOADED),
+            LocalDateTime.now(ZoneOffset.UTC)
+        );
+        for (DataExportRequest request : expired) {
+            try {
+                deleteExportFile(request);
+                request.setStatus(request.getStatus().hasBeenDownloaded() ? DataExportState.DOWNLOADED_DELETED : DataExportState.DELETED);
+                request.setFilePath(null);
+                dataExportRequestRepository.save(request);
+            } catch (Exception e) {
+                log.error("Failed to delete expired data export {}", request.getExportRequestId(), e);
+            }
+        }
+    }
+
+    private void deleteExportFile(DataExportRequest request) throws IOException {
+        if (request.getFilePath() != null && !request.getFilePath().isBlank()) {
+            Files.deleteIfExists(Path.of(request.getFilePath()));
+        }
+    }
+
+    /**
+     * Queues exports again that a stopped server left half finished. They would otherwise block every later
+     * request of the same user.
+     */
+    private void requeueInterruptedExports() {
+        LocalDateTime cutoff = LocalDateTime.now(ZoneOffset.UTC).minus(MAX_CREATION_TIME);
+        List<DataExportRequest> interrupted = dataExportRequestRepository.findAllByStatusAndLastModifiedAtBefore(
+            DataExportState.IN_CREATION,
+            cutoff
+        );
+        interrupted.forEach(request -> request.setStatus(DataExportState.REQUESTED));
+        dataExportRequestRepository.saveAll(interrupted);
     }
 
     /**
@@ -127,28 +193,7 @@ public class UserDataExportService {
      */
     public Path getExportPathForToken(@NonNull UUID userId, @NonNull String token) {
         DataExportRequest request = findRequestByToken(token);
-        validateRequestBelongsToUser(request, userId, token);
-        validateRequestNotExpired(request);
-        validateRequestDownloadable(request);
-        Path path = validateAndGetFilePath(request);
-        updateStatusIfNeeded(request);
-        return path;
-    }
-
-    /**
-     * Retrieves the file path for a data export based on the provided download token.
-     * This method is for public downloads and validates the token without requiring user authentication.
-     * It checks expiration and downloadability, and updates the export status to DOWNLOADED
-     * if it was previously EMAIL_SENT.
-     *
-     * @param token the download token associated with the export request
-     * @return the {@link Path} to the export file
-     * @throws EntityNotFoundException if the token is invalid
-     * @throws TimeConflictException if the export link has expired or is not ready for download
-     * @throws UserDataExportException if the export file is missing or not found
-     */
-    public Path getExportPathForToken(@NonNull String token) {
-        DataExportRequest request = findRequestByToken(token);
+        validateRequestBelongsToUser(request, userId);
         validateRequestNotExpired(request);
         validateRequestDownloadable(request);
         Path path = validateAndGetFilePath(request);
@@ -159,12 +204,12 @@ public class UserDataExportService {
     private DataExportRequest findRequestByToken(String token) {
         return dataExportRequestRepository
             .findByDownloadToken(token)
-            .orElseThrow(() -> EntityNotFoundException.forId("DataExportRequest", token));
+            .orElseThrow(() -> new EntityNotFoundException("The data export does not exist"));
     }
 
-    private void validateRequestBelongsToUser(DataExportRequest request, UUID userId, String token) {
+    private void validateRequestBelongsToUser(DataExportRequest request, UUID userId) {
         if (request.getUser() == null || !request.getUser().getUserId().equals(userId)) {
-            throw EntityNotFoundException.forId("DataExportRequest", token);
+            throw new EntityNotFoundException("The data export does not exist");
         }
     }
 
@@ -209,6 +254,7 @@ public class UserDataExportService {
      */
     @Scheduled(cron = "${aet.data-export.cron:0 0 2 * * *}")
     public void processPendingDataExports() {
+        requeueInterruptedExports();
         List<DataExportRequest> pending = dataExportRequestRepository.findAllByStatusOrderByCreatedAtAsc(DataExportState.REQUESTED);
 
         for (DataExportRequest request : pending) {

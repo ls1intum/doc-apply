@@ -33,7 +33,7 @@ public class InternalCommentService {
      */
     public List<InternalCommentDTO> getComments(UUID applicationId) {
         Application application = getApplication(applicationId);
-        authorizeReview(application);
+        currentUserService.assertCanReview(application);
         List<InternalComment> comments = internalCommentRepository.findAllByApplicationApplicationIdOrderByCreatedAtAsc(applicationId);
 
         User currentUser = currentUserService.getUser();
@@ -45,18 +45,6 @@ public class InternalCommentService {
     }
 
     /**
-     * Retrieves the raw {@link InternalComment} entities for the specified application,
-     * ordered by creation date ascending. Intended for callers that need the
-     * full domain entity (e.g. data export) rather than a DTO.
-     *
-     * @param applicationId the UUID of the application
-     * @return a list of {@link InternalComment} entities
-     */
-    public List<InternalComment> findAllByApplicationIdOrdered(UUID applicationId) {
-        return internalCommentRepository.findAllByApplicationApplicationIdOrderByCreatedAtAsc(applicationId);
-    }
-
-    /**
      * Creates and persists a new internal comment for the specified application.
      *
      * @param applicationId the UUID of the application
@@ -65,7 +53,7 @@ public class InternalCommentService {
      */
     public InternalCommentDTO createComment(UUID applicationId, InternalCommentUpdateDTO internalCommentUpdateDTO) {
         Application application = getApplication(applicationId);
-        authorizeReview(application);
+        currentUserService.assertCanReview(application);
 
         User currentUser = currentUserService.getUser();
         InternalComment comment = new InternalComment();
@@ -115,23 +103,15 @@ public class InternalCommentService {
     }
 
     /**
-     * Verifies that the current user is the creator of the given comment.
+     * Verifies that the current user is the creator of the given comment and still has access to its research group.
      *
      * @param comment the {@link InternalComment} to check ownership for
      */
     private void checkOwnership(InternalComment comment) {
+        currentUserService.assertAccessTo(comment);
         if (!currentUserService.isCurrentUser(comment.getCreatedBy().getUserId())) {
             throw new AccessDeniedException("Access denied to this comment");
         }
-    }
-
-    /**
-     * Ensures that the current user has review permissions for the given application.
-     *
-     * @param application the {@link Application} to check
-     */
-    private void authorizeReview(Application application) {
-        currentUserService.assertAccessTo(application.getJob().getResearchGroup());
     }
 
     /**

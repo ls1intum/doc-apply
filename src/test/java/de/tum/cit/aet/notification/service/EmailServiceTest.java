@@ -67,7 +67,7 @@ class EmailServiceTest {
     void shouldRenderResolvedTemplateWhenNoCustomBodyOrSubjectIsSet(EmailType emailType, boolean userConfigurable) {
         ReflectionTestUtils.setField(emailService, "emailEnabled", false);
         when(emailTemplateService.resolveContent(any(ResearchGroup.class), eq(emailType), eq(Language.ENGLISH))).thenReturn(
-            new EmailContent("Hello", "<p>body</p>")
+            new EmailContent("Hello", "<p>body</p>", false)
         );
         when(templateProcessingService.renderSubject(eq("Hello"), any())).thenReturn("rendered-subject");
         when(
@@ -85,7 +85,7 @@ class EmailServiceTest {
     @Test
     void send_skipsTemplateLookup_whenCustomSubjectAndBodyAreSet() {
         ReflectionTestUtils.setField(emailService, "emailEnabled", false);
-        when(templateProcessingService.renderSubject(eq("Custom"), any())).thenReturn("Custom");
+        when(templateProcessingService.prefixSubject("Custom")).thenReturn("Custom");
         when(templateProcessingService.renderRawTemplate(eq(Language.ENGLISH), anyString(), any(), eq(true))).thenReturn("body");
         lenient().when(emailSettingService.canNotify(any(), any())).thenReturn(true);
 
@@ -102,7 +102,7 @@ class EmailServiceTest {
         MimeMessage message = new JavaMailSenderImpl().createMimeMessage();
         when(mailSender.createMimeMessage()).thenReturn(message);
         lenient().when(emailSettingService.canNotify(any(), any())).thenReturn(false);
-        when(emailTemplateService.resolveContent(any(), any(), any())).thenReturn(new EmailContent("s", "b"));
+        when(emailTemplateService.resolveContent(any(), any(), any())).thenReturn(new EmailContent("s", "b", false));
         when(templateProcessingService.renderSubject(eq("s"), any())).thenReturn("s");
         when(templateProcessingService.renderTemplate(eq(Language.ENGLISH), eq("b"), any(), any(), eq(true))).thenReturn("b");
 

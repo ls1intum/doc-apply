@@ -1,6 +1,7 @@
 package de.tum.cit.aet.core.web;
 
 import de.tum.cit.aet.core.dto.PublicConfigDTO;
+import de.tum.cit.aet.core.security.annotations.Public;
 import de.tum.cit.aet.core.service.SiteSettingService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
@@ -26,6 +27,7 @@ public class PublicConfigResource {
      *
      * @return a DTO containing Keycloak and OTP configuration details
      */
+    @Public
     @GetMapping("/config")
     public PublicConfigDTO config() {
         log.info("GET /api/public/config - Retrieving public configuration");

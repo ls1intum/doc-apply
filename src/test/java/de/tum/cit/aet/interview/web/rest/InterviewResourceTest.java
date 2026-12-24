@@ -15,6 +15,7 @@ import de.tum.cit.aet.interview.domain.InterviewSlot;
 import de.tum.cit.aet.interview.domain.Interviewee;
 import de.tum.cit.aet.interview.dto.AddIntervieweesDTO;
 import de.tum.cit.aet.interview.dto.AssignSlotRequestDTO;
+import de.tum.cit.aet.interview.dto.CancelInterviewDTO;
 import de.tum.cit.aet.interview.dto.CreateSlotsDTO;
 import de.tum.cit.aet.interview.dto.InterviewOverviewDTO;
 import de.tum.cit.aet.interview.dto.InterviewSlotDTO;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.ApplicantTestData;
 import de.tum.cit.aet.utility.testdata.ApplicationTestData;
+import de.tum.cit.aet.utility.testdata.InterviewTestData;
 import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
@@ -890,7 +892,146 @@ class InterviewResourceTest extends AbstractResourceTest {
     }
 
     @Nested
+    class CancelInterview {
+
+        @Test
+        void shouldKeepApplicationWithItsJobWhenReinviting() {
+            Job otherJob = JobTestData.saved(jobRepository, professor, researchGroup, "Other Job", JobState.PUBLISHED, LocalDate.now());
+            Applicant applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
+            Application otherApplication = ApplicationTestData.savedSent(applicationRepository, otherJob, applicant);
+            InterviewSlot slot = createTestSlot();
+            slot.setInterviewee(createInterviewee(otherApplication));
+            slot.setIsBooked(true);
+            interviewSlotRepository.save(slot);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(
+                    "/api/interviews/processes/" + interviewProcess.getId() + "/slots/" + slot.getId() + "/cancel",
+                    new CancelInterviewDTO(true, false),
+                    Void.class,
+                    200
+                );
+
+            assertThat(applicationRepository.findById(otherApplication.getApplicationId()).orElseThrow().getJob().getJobId()).isEqualTo(
+                otherJob.getJobId()
+            );
+            assertThat(interviewSlotRepository.findById(slot.getId()).orElseThrow().getIsBooked()).isFalse();
+        }
+
+        @Test
+        void shouldRejectCancellationWhenBodyIsIncomplete() {
+            InterviewSlot slot = createTestSlot();
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(
+                    "/api/interviews/processes/" + interviewProcess.getId() + "/slots/" + slot.getId() + "/cancel",
+                    Map.of(),
+                    Void.class,
+                    400
+                );
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "https://zoom.us/j/1\r\nATTENDEE:x", "Room\u0000" })
+    void shouldRejectSlotsWhenTextContainsControlCharacters(String streamLink) {
+        CreateSlotsDTO.SlotInput slotInput = new CreateSlotsDTO.SlotInput(
+            LocalDate.now().plusDays(1),
+            LocalTime.of(10, 0),
+            LocalTime.of(11, 0),
+            "Room 101",
+            streamLink
+        );
+
+        api
+            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+            .postAndRead(
+                "/api/interviews/processes/" + interviewProcess.getId() + "/slots/create",
+                new CreateSlotsDTO(List.of(slotInput)),
+                Void.class,
+                400
+            );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "year=2026&month=13", "year=2026", "size=0", "size=100000" })
+    void shouldRejectSlotListWhenPagingOrMonthIsInvalid(String query) {
+        api
+            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+            .getAndRead("/api/interviews/processes/" + interviewProcess.getId() + "/slots?" + query, null, Void.class, 400);
+    }
+
+    @Test
+    void shouldKeepSlotOfOtherGroupWhenSlotIsAssigned() {
+        ResearchGroup otherGroup = ResearchGroupTestData.saved(researchGroupRepository);
+        Job otherJob = JobTestData.saved(jobRepository, professor, otherGroup, "Other Job", JobState.PUBLISHED, LocalDate.now());
+        InterviewProcess otherProcess = InterviewTestData.savedProcess(interviewProcessRepository, otherJob);
+        InterviewSlot otherSlot = new InterviewSlot();
+        otherSlot.setInterviewProcess(otherProcess);
+        otherSlot.setStartDateTime(java.time.Instant.now().plusSeconds(86400));
+        otherSlot.setEndDateTime(java.time.Instant.now().plusSeconds(90000));
+        otherSlot.setLocation("Room 202");
+        otherSlot = interviewSlotRepository.save(otherSlot);
+        InterviewSlot slot = createTestSlot();
+
+        api
+            .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
+            .postAndRead(
+                "/api/interviews/slots/" + slot.getId() + "/assign",
+                new AssignSlotRequestDTO(testApplication.getApplicationId()),
+                InterviewSlotDTO.class,
+                200
+            );
+
+        assertThat(interviewSlotRepository.findById(otherSlot.getId())).isPresent();
+    }
+
+    @Nested
     class AddApplicantsToInterview {
+
+        @Test
+        void shouldChangeNothingWhenOneApplicationBelongsToOtherJob() {
+            Job otherJob = JobTestData.saved(jobRepository, professor, researchGroup, "Other Job", JobState.PUBLISHED, LocalDate.now());
+            Applicant applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
+            Application own = ApplicationTestData.savedSent(applicationRepository, job, applicant);
+            Application foreign = ApplicationTestData.savedSent(applicationRepository, otherJob, applicant);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(
+                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees",
+                    new AddIntervieweesDTO(List.of(own.getApplicationId(), foreign.getApplicationId())),
+                    Void.class,
+                    404
+                );
+
+            assertThat(applicationRepository.findAllById(List.of(own.getApplicationId(), foreign.getApplicationId())))
+                .extracting(Application::getState)
+                .containsOnly(ApplicationState.SENT);
+            assertThat(intervieweeRepository.findAll()).hasSize(1);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ApplicationState.class, names = { "SAVED", "JOB_CLOSED_DRAFT", "ACCEPTED", "REJECTED", "JOB_CLOSED" })
+        void shouldRejectRequestWhenApplicationIsNotUnderReview(ApplicationState state) {
+            Applicant applicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
+            Application application = ApplicationTestData.savedSent(applicationRepository, job, applicant);
+            application.setState(state);
+            applicationRepository.save(application);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(
+                    "/api/interviews/processes/" + interviewProcess.getId() + "/interviewees",
+                    new AddIntervieweesDTO(List.of(application.getApplicationId())),
+                    Void.class,
+                    400
+                );
+
+            assertThat(applicationRepository.findById(application.getApplicationId()).orElseThrow().getState()).isEqualTo(state);
+        }
 
         @ParameterizedTest
         @ValueSource(strings = { "ROLE_PROFESSOR", "ROLE_EMPLOYEE" })

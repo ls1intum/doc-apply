@@ -10,7 +10,7 @@ import {
   ReferenceRequestResourceApiMock,
 } from 'util/reference-request-resource-api.service.mock';
 import ApplicationCreationReferencesComponent from 'app/application/application-creation/application-creation-references/application-creation-references.component';
-import { ReferenceRequestDTO } from 'app/generated/model/reference-request-dto';
+import { ReferenceRequestDTO, ReferenceRequestDTOStatusEnum } from 'app/generated/model/reference-request-dto';
 import { throwError } from 'rxjs';
 
 describe('ApplicationCreationReferencesComponent', () => {
@@ -207,6 +207,16 @@ describe('ApplicationCreationReferencesComponent', () => {
   });
 
   describe('confidentiality waiver', () => {
+    it.each([
+      [ReferenceRequestDTOStatusEnum.Added, false],
+      [ReferenceRequestDTOStatusEnum.Cancelled, true],
+    ])('should lock the waiver once a referee was invited (%s)', async (status, locked) => {
+      await setupFixture([createMockReferenceRequestDTO({ referenceRequestId: 'a', status })]);
+      fixture.detectChanges();
+
+      expect(component.confidentialControl.disabled).toBe(locked);
+    });
+
     it('should emit the waiver when toggled', async () => {
       await setupFixture([createMockReferenceRequestDTO({ referenceRequestId: 'a' })]);
       const emitSpy = vi.spyOn(component.referenceLettersConfidentialChanged, 'emit');

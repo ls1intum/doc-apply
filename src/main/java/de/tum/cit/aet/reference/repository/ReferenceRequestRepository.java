@@ -1,11 +1,13 @@
 package de.tum.cit.aet.reference.repository;
 
 import de.tum.cit.aet.reference.domain.ReferenceRequest;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -57,6 +59,25 @@ public interface ReferenceRequestRepository extends JpaRepository<ReferenceReque
         """
     )
     Optional<ReferenceRequest> findByTokenHashWithApplication(@Param("tokenHash") String tokenHash);
+
+    /**
+     * Looks up a request by the hash of its token and locks the row until the transaction ends, so that
+     * two parallel answers to the same invitation are handled one after the other.
+     *
+     * @param tokenHash hash of the raw token presented by the referee
+     * @return the matching request, or empty if none
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM ReferenceRequest r WHERE r.tokenHash = :tokenHash")
+    Optional<ReferenceRequest> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);
+
+    /**
+     * Checks whether any referee of the application has ever been sent an invitation.
+     *
+     * @param applicationId the owning application
+     * @return true if at least one reference request of the application carries a token
+     */
+    boolean existsByApplicationApplicationIdAndTokenHashIsNotNull(UUID applicationId);
 
     /**
      * Loads all reference requests linked to any of the given applications. Used to batch-attach

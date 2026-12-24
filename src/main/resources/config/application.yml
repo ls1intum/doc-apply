@@ -152,6 +152,9 @@ spring:
     hikari:
       pool-name: Hikari
       auto-commit: false
+      data-source-properties:
+        # Keeps the values of a row out of exception messages and the log
+        logServerErrorDetail: false
   liquibase:
     # JDBC URL used by Liquibase for database migrations
     url: ${SPRING_LIQUIBASE_URL:${spring.datasource.url}}
@@ -196,6 +199,7 @@ spring:
 server:
   servlet:
     session:
+      timeout: 5m
       cookie:
         http-only: true
         secure: true
@@ -270,12 +274,17 @@ jhipster:
 aet:
   email:
     enabled: ${AET_EMAIL_ENABLED:false}
+    # Writes the complete email to the log while sending is disabled; only for local development
+    log-body: ${AET_EMAIL_LOG_BODY:false}
     from: ${AET_EMAIL_FROM:docapply.aet@xcit.tum.de}
     from-name: ${AET_EMAIL_FROM_NAME:DocApply}
   data-export:
-    root: /tmp/doc-apply-exports
+    root: ${aet.storage.root}/exports
     expires-days: 1
     cron: '*/15 * * * * *'
+    cleanup-cron: '0 0 * * * *'
+  admin-export:
+    storage-dir: ${aet.storage.root}/admin-exports
   storage:
     root: ${AET_STORAGE_ROOT:storage/docs}
     max-size-bytes: 26214400
@@ -359,6 +368,7 @@ applicant:
 # - length: number of digits/characters for the generated OTP code
 # - ttl-seconds: validity period of the OTP in seconds
 # - max-attempts: how many verification attempts are allowed before invalidation
+# - max-failed-attempts-per-hour: how many wrong codes one email may collect per hour, across all of its codes
 # - resend-cooldown-seconds: minimum time in seconds before another code can be requested
 # - hmac-secret: Base64 encoded secret used for secure HMAC hashing of the OTP
 # ===================================================================
@@ -368,6 +378,7 @@ security:
     length: ${OTP_LENGTH:6}
     ttl-seconds: ${OTP_TTL_SECONDS:900}
     max-attempts: ${OTP_MAX_ATTEMPTS:6}
+    max-failed-attempts-per-hour: ${OTP_MAX_FAILED_ATTEMPTS_PER_HOUR:10}
     resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
     hmac-secret: ${OTP_HMAC_SECRET:3vWK1lE1FnrjAovOmWwn8O9xqq5WTtNOY/NUdSAKmoQ=}
 

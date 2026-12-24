@@ -6,6 +6,7 @@ import de.tum.cit.aet.application.domain.dto.AdminApplicationOverviewDTO;
 import de.tum.cit.aet.application.domain.dto.ApplicationForApplicantDTO;
 import de.tum.cit.aet.application.domain.dto.ApplicationOverviewDTO;
 import de.tum.cit.aet.core.repository.DocApplyJpaRepository;
+import de.tum.cit.aet.job.domain.Job;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Repository
 public interface ApplicationRepository extends DocApplyJpaRepository<Application, UUID> {
+    /**
+     * Finds the given applications as far as they belong to a job.
+     *
+     * @param applicationIds the application IDs to load
+     * @param job            the job the applications must belong to
+     * @return the matching applications; IDs of other jobs are left out
+     */
+    List<Application> findAllByApplicationIdInAndJob(List<UUID> applicationIds, Job job);
+
     @Query(
         """
             SELECT new de.tum.cit.aet.application.domain.dto.ApplicationForApplicantDTO(
@@ -95,77 +105,6 @@ public interface ApplicationRepository extends DocApplyJpaRepository<Application
         """
     )
     ApplicationForApplicantDTO findDtoById(@Param("id") UUID id);
-
-    @Query(
-        """
-            SELECT new de.tum.cit.aet.application.domain.dto.ApplicationForApplicantDTO(
-                a.applicationId,
-                new de.tum.cit.aet.usermanagement.dto.ApplicantDTO(
-                    new de.tum.cit.aet.usermanagement.dto.UserDTO(
-                        ap.user.userId,
-                        a.applicantEmail,
-                        ap.user.avatar,
-                        a.applicantFirstName,
-                        a.applicantLastName,
-                        a.applicantGender,
-                        a.applicantNationality,
-                        a.applicantBirthday,
-                        a.applicantPhoneNumber,
-                        a.applicantWebsite,
-                        a.applicantLinkedinUrl,
-                        ap.user.selectedLanguage,
-                        NULL
-                    ),
-                    a.applicantStreet,
-                    a.applicantPostalCode,
-                    a.applicantCity,
-                    a.applicantCountry,
-                    a.applicantBachelorDegreeName,
-                    a.applicantBachelorGradeUpperLimit,
-                    a.applicantBachelorGradeLowerLimit,
-                    a.applicantBachelorGrade,
-                    a.applicantBachelorUniversity,
-                    a.applicantMasterDegreeName,
-                    a.applicantMasterGradeUpperLimit,
-                    a.applicantMasterGradeLowerLimit,
-                    a.applicantMasterGrade,
-                    a.applicantMasterUniversity,
-                    a.applicantNoBachelorDegree,
-                    a.applicantNoMasterDegree,
-                    a.applicantDegreeStatusExplanation
-                ),
-                new de.tum.cit.aet.job.dto.JobCardDTO(
-                    j.jobId,
-                    j.title,
-                    j.location,
-                    CONCAT(j.supervisingProfessor.firstName, ' ', j.supervisingProfessor.lastName),
-                    j.subjectArea,
-                    j.supervisingProfessor.avatar,
-                    a.applicationId,
-                    a.state,
-                    j.workload,
-                    j.startDate,
-                    j.endDate,
-                    j.contractDuration,
-                    j.referenceLettersRequired,
-                    j.recommendationType,
-                    i.url
-                ),
-                a.state,
-                a.desiredStartDate,
-                a.projects,
-                a.specialSkills,
-                a.motivation,
-                a.referenceLettersConfidential
-            )
-            FROM Application a
-            LEFT JOIN a.job j
-            LEFT JOIN a.applicant ap
-            LEFT JOIN j.image i
-            WHERE ap.user.userId = :userId AND j.jobId = :jobId
-        """
-    )
-    ApplicationForApplicantDTO getApplicationDtoByApplicantUserIdAndJobJobId(@Param("userId") UUID userId, @Param("jobId") UUID jobId);
 
     @Modifying
     @Query("UPDATE Application a SET a.state = 'WITHDRAWN' WHERE a.applicationId = :applicationId")

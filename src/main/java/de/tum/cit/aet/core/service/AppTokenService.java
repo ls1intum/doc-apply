@@ -7,9 +7,11 @@ import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
 import de.tum.cit.aet.usermanagement.repository.AppRefreshTokenRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.service.UserService;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -20,6 +22,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -64,6 +67,7 @@ public class AppTokenService {
     private final JwtDecoder appRefreshTokenDecoder;
     private final AppRefreshTokenRepository refreshTokenRepository;
     private final UserRepository userRepository;
+    private final UserService userService;
     private final ConcurrentMap<String, CompletableFuture<AuthResponseDTO>> inFlightRefreshes = new ConcurrentHashMap<>();
     private final ScheduledExecutorService rotationCacheEvictor = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "app-token-rotation-evictor");
@@ -83,6 +87,7 @@ public class AppTokenService {
         @Qualifier("appRefreshTokenDecoder") JwtDecoder appRefreshTokenDecoder,
         AppRefreshTokenRepository refreshTokenRepository,
         UserRepository userRepository,
+        UserService userService,
         PlatformTransactionManager transactionManager,
         AppTokenProperties properties
     ) {
@@ -90,6 +95,7 @@ public class AppTokenService {
         this.appRefreshTokenDecoder = appRefreshTokenDecoder;
         this.refreshTokenRepository = refreshTokenRepository;
         this.userRepository = userRepository;
+        this.userService = userService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.issuer = properties.issuer();
         this.kid = properties.kid();
@@ -104,8 +110,13 @@ public class AppTokenService {
      *
      * @param user the local user to authenticate; must have a {@code userId}
      * @return tokens and their lifetimes, shaped for {@code CookieUtils.setAuthCookies}
+     * @throws UnauthorizedException if the user is a TUM member or holds a staff role and must use Keycloak
      */
     public AuthResponseDTO issueFor(User user) {
+        if (!userService.isAppAccount(user)) {
+            log.warn("Refusing an app session for user {}, who signs in through Keycloak", user.getUserId());
+            throw new UnauthorizedException("Please sign in with your TUM account");
+        }
         Instant now = Instant.now();
         String accessToken = mintAccessToken(user, now);
         String refreshJti = UUID.randomUUID().toString();
@@ -143,7 +154,9 @@ public class AppTokenService {
             return awaitInFlight(inFlight);
         }
         try {
-            AuthResponseDTO result = transactionTemplate.execute(status -> rotate(refreshToken));
+            AuthResponseDTO result = transactionTemplate
+                .execute(status -> rotate(refreshToken))
+                .orElseThrow(() -> refuseReplay(refreshToken));
             pending.complete(result);
             rotationCacheEvictor.schedule(
                 () -> inFlightRefreshes.remove(refreshToken, pending),
@@ -163,7 +176,27 @@ public class AppTokenService {
         rotationCacheEvictor.shutdownNow();
     }
 
-    private AuthResponseDTO rotate(String refreshToken) {
+    /**
+     * Revokes every session of the user behind a replayed refresh token. This runs after the rotation has
+     * finished, in a transaction of its own, so the refusal that follows cannot roll the revocation back.
+     *
+     * @param refreshToken the token that was used again
+     * @return the refusal to throw
+     */
+    private UnauthorizedException refuseReplay(String refreshToken) {
+        UUID userId = parseSubject(decodeRefreshToken(refreshToken));
+        transactionTemplate.executeWithoutResult(status -> refreshTokenRepository.revokeAllForUser(userId));
+        log.warn("Refresh token replay detected for user {}; revoked all sessions", userId);
+        return new UnauthorizedException("Refresh token already used");
+    }
+
+    /**
+     * Revokes the presented refresh token and issues its successor.
+     *
+     * @param refreshToken the token to rotate
+     * @return the new token pair, or empty when the token had already been used
+     */
+    private Optional<AuthResponseDTO> rotate(String refreshToken) {
         Jwt jwt = decodeRefreshToken(refreshToken);
         String jti = jwt.getId();
         UUID userId = parseSubject(jwt);
@@ -171,13 +204,11 @@ public class AppTokenService {
         AppRefreshToken record = refreshTokenRepository.findById(jti).orElseThrow(() -> new UnauthorizedException("Unknown refresh token"));
 
         if (record.isRevoked() || refreshTokenRepository.revokeIfActive(jti) == 0) {
-            refreshTokenRepository.revokeAllForUser(userId);
-            log.warn("Refresh token replay detected for user {}; revoked all sessions", userId);
-            throw new UnauthorizedException("Refresh token already used");
+            return Optional.empty();
         }
 
         User user = userRepository.findById(userId).orElseThrow(() -> new UnauthorizedException("User no longer exists"));
-        return issueFor(user);
+        return Optional.of(issueFor(user));
     }
 
     private AuthResponseDTO awaitInFlight(CompletableFuture<AuthResponseDTO> inFlight) {
@@ -208,13 +239,22 @@ public class AppTokenService {
     }
 
     /**
-     * Revokes every active refresh token for a user (e.g. global sign-out).
+     * Ends every session of a user, for example before a new one is issued after the credentials changed.
      *
-     * @param userId the user whose tokens should be revoked
+     * @param userId the user whose sessions should end
      */
     @Transactional
-    public void revokeAllForUser(UUID userId) {
-        refreshTokenRepository.revokeAllForUser(userId);
+    public void endAllSessions(UUID userId) {
+        refreshTokenRepository.deleteAllForUser(userId);
+    }
+
+    /**
+     * Removes the records of expired refresh tokens once a day.
+     */
+    @Scheduled(cron = "${app.token.cleanup-cron:0 47 3 * * *}", zone = "UTC")
+    @Transactional
+    public void deleteExpiredRefreshTokens() {
+        log.info("Removed {} expired refresh tokens", refreshTokenRepository.deleteExpired(Instant.now()));
     }
 
     /**

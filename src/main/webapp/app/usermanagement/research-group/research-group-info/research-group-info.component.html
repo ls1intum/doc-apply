@@ -27,6 +27,7 @@
                   label="researchGroup.groupInfo.fields.name"
                   [required]="true"
                   [control]="form.controls.name"
+                  [disabled]="!canEditName()"
                   [model]="form.controls.name.value || ''"
                   placeholder="researchGroup.groupInfo.placeholders.name"
                 />
@@ -49,6 +50,7 @@
                   label="researchGroup.groupInfo.fields.head"
                   [required]="true"
                   [control]="form.controls.head"
+                  [disabled]="!canEditHead()"
                   [model]="form.controls.head.value || ''"
                   placeholder="researchGroup.groupInfo.placeholders.head"
                 />

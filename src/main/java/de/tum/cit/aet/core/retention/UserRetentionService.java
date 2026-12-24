@@ -7,6 +7,7 @@ import de.tum.cit.aet.core.constants.Language;
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.core.repository.ImageRepository;
 import de.tum.cit.aet.core.service.ImageService;
+import de.tum.cit.aet.core.service.UserDataExportService;
 import de.tum.cit.aet.evaluation.repository.ApplicationReviewRepository;
 import de.tum.cit.aet.evaluation.repository.InternalCommentRepository;
 import de.tum.cit.aet.evaluation.repository.RatingRepository;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.usermanagement.constants.UserRole;
 import de.tum.cit.aet.usermanagement.domain.DeletedUser;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
+import de.tum.cit.aet.usermanagement.repository.AppRefreshTokenRepository;
 import de.tum.cit.aet.usermanagement.repository.ApplicantRepository;
 import de.tum.cit.aet.usermanagement.repository.DeletedUserRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
@@ -35,8 +37,13 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialUserEntity;
+import org.springframework.security.web.webauthn.management.PublicKeyCredentialUserEntityRepository;
+import org.springframework.security.web.webauthn.management.UserCredentialRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -65,6 +72,11 @@ public class UserRetentionService {
     private final RatingRepository ratingRepository;
     private final UserResearchGroupRoleRepository userResearchGroupRoleRepository;
     private final UserSettingRepository userSettingRepository;
+    private final UserDataExportService userDataExportService;
+    private final AppRefreshTokenRepository appRefreshTokenRepository;
+    private final UserCredentialRepository passkeyRepository;
+    private final PublicKeyCredentialUserEntityRepository passkeyOwnerRepository;
+    private final PlatformTransactionManager transactionManager;
 
     public enum RetentionCategory {
         SKIP_ADMIN,
@@ -76,50 +88,65 @@ public class UserRetentionService {
     /**
      * Processes a list of candidate user IDs for retention handling.
      *
-     * Admins are skipped as a safety net, even though the repository query already excludes them.
+     * Admins are skipped as a safety net, even though the repository query already excludes them. Every user is
+     * handled in an own transaction, so a user who cannot be deleted does not keep the others from being deleted.
      *
      * @param userIds list of candidate user IDs
      * @param cutoff inactivity cutoff timestamp used for logging
      * @param dryRun whether to only log without applying changes
+     * @return how many of the users were deleted
      */
-    @Transactional
-    public void processUserIdsList(List<UUID> userIds, LocalDateTime cutoff, boolean dryRun) {
+    public int processUserIdsList(List<UUID> userIds, LocalDateTime cutoff, boolean dryRun) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        int deleted = 0;
         for (UUID userId : userIds) {
-            Optional<User> userOpt = userRepository.findWithResearchGroupRolesByUserId(userId);
-            if (userOpt.isEmpty()) {
-                log.debug("User retention: candidate userId={} no longer exists (cutoff={})", userId, cutoff);
-                continue;
+            try {
+                if (Boolean.TRUE.equals(transaction.execute(status -> processUser(userId, cutoff, dryRun)))) {
+                    deleted++;
+                }
+            } catch (RuntimeException e) {
+                log.error("User retention: processing userId={} failed", userId, e);
             }
-
-            User user = userOpt.get();
-            UUID resolvedUserId = user.getUserId();
-            RetentionCategory category = classify(user);
-
-            log.info(
-                "User retention preview: userId={} category={} rolesCount={} dryRun={} cutoff={}",
-                resolvedUserId,
-                category,
-                user.getResearchGroupRoles() == null ? 0 : user.getResearchGroupRoles().size(),
-                dryRun,
-                cutoff
-            );
-
-            if (category == RetentionCategory.SKIP_ADMIN) {
-                log.warn("User retention preview: userId={} classified as ADMIN - skipping", resolvedUserId);
-                continue;
-            }
-
-            if (category == RetentionCategory.PROFESSOR_OR_EMPLOYEE) {
-                handleProfessorOrEmployee(user, dryRun);
-            } else if (category == RetentionCategory.APPLICANT) {
-                handleApplicant(user, dryRun);
-            } else if (category == RetentionCategory.UNKNOWN) {
-                log.info("User retention: processing UNKNOWN userId={}", resolvedUserId);
-                log.info("No specific handling for UNKNOWN users.");
-                continue;
-            }
-            handleGeneralData(user, dryRun);
         }
+        return deleted;
+    }
+
+    private boolean processUser(UUID userId, LocalDateTime cutoff, boolean dryRun) {
+        Optional<User> userOpt = userRepository.findWithResearchGroupRolesByUserId(userId);
+        if (userOpt.isEmpty()) {
+            log.debug("User retention: candidate userId={} no longer exists (cutoff={})", userId, cutoff);
+            return false;
+        }
+
+        User user = userOpt.get();
+        UUID resolvedUserId = user.getUserId();
+        RetentionCategory category = classify(user);
+
+        log.info(
+            "User retention preview: userId={} category={} rolesCount={} dryRun={} cutoff={}",
+            resolvedUserId,
+            category,
+            user.getResearchGroupRoles() == null ? 0 : user.getResearchGroupRoles().size(),
+            dryRun,
+            cutoff
+        );
+
+        if (category == RetentionCategory.SKIP_ADMIN) {
+            log.warn("User retention preview: userId={} classified as ADMIN - skipping", resolvedUserId);
+            return false;
+        }
+
+        if (category == RetentionCategory.PROFESSOR_OR_EMPLOYEE) {
+            handleProfessorOrEmployee(user, dryRun);
+        } else if (category == RetentionCategory.APPLICANT) {
+            handleApplicant(user, dryRun);
+        } else if (category == RetentionCategory.UNKNOWN) {
+            log.info("User retention: processing UNKNOWN userId={}", resolvedUserId);
+            log.info("No specific handling for UNKNOWN users.");
+            return false;
+        }
+        handleGeneralData(user, dryRun);
+        return !dryRun;
     }
 
     /**
@@ -272,8 +299,26 @@ public class UserRetentionService {
         imageService.deleteProfilePictureByUserId(resolvedUserId);
         userSettingRepository.deleteByUser(user);
         userResearchGroupRoleRepository.deleteByUserId(resolvedUserId);
+        userDataExportService.deleteAllForUser(resolvedUserId);
+        deleteCredentials(resolvedUserId);
         userRepository.deleteByUserId(resolvedUserId);
         recordDeletion(resolvedUserId);
+    }
+
+    /**
+     * Deletes the sessions and passkeys of a user. Both are stored by user id only, so they would work again if an
+     * account with the same id came back.
+     *
+     * @param userId the id of the account that is being removed
+     */
+    private void deleteCredentials(UUID userId) {
+        appRefreshTokenRepository.deleteAllForUser(userId);
+        PublicKeyCredentialUserEntity passkeyOwner = passkeyOwnerRepository.findByUsername(userId.toString());
+        if (passkeyOwner == null) {
+            return;
+        }
+        passkeyRepository.findByUserId(passkeyOwner.getId()).forEach(passkey -> passkeyRepository.delete(passkey.getCredentialId()));
+        passkeyOwnerRepository.delete(passkeyOwner.getId());
     }
 
     /**

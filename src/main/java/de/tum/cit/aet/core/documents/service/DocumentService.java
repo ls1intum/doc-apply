@@ -10,6 +10,7 @@ import de.tum.cit.aet.core.documents.domain.Document;
 import de.tum.cit.aet.core.documents.repository.DocumentRepository;
 import de.tum.cit.aet.core.exception.AccessDeniedException;
 import de.tum.cit.aet.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.core.exception.OperationNotAllowedException;
 import de.tum.cit.aet.core.exception.UploadException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.util.OptionalUtils;
@@ -20,13 +21,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -38,6 +42,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -52,13 +57,16 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class DocumentService {
 
+    private static final int MAX_DOCUMENTS_PER_TYPE = 20;
+    private static final int MAX_NAME_LENGTH = 255;
+    private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
+
     private static final EnumSet<FileExtension> ALLOWED_EXTENSIONS = EnumSet.allOf(FileExtension.class);
 
     private final DocumentRepository documentRepository;
     private final CurrentUserService currentUserService;
     private final Path root;
     private final long maxFileSize;
-    private final MessageDigest sha256;
 
     /**
      * Initialises the service and ensures the storage root directory exists on disk.
@@ -67,20 +75,18 @@ public class DocumentService {
      * @param currentUserService the authenticated-user service used for ownership checks
      * @param rootDir            the storage root directory for uploaded documents
      * @param maxFileSize        the maximum allowed upload size in bytes
-     * @throws NoSuchAlgorithmException if SHA-256 is unavailable on the JVM
-     * @throws IllegalStateException    if the storage root cannot be created
+     * @throws IllegalStateException if the storage root cannot be created
      */
     public DocumentService(
         DocumentRepository documentRepository,
         CurrentUserService currentUserService,
         @Value("${aet.storage.root:storage/docs}") String rootDir,
         @Value("${aet.storage.max-size-bytes:26214400}") long maxFileSize
-    ) throws NoSuchAlgorithmException {
+    ) {
         this.documentRepository = documentRepository;
         this.currentUserService = currentUserService;
         this.root = Paths.get(rootDir).toAbsolutePath().normalize();
         this.maxFileSize = maxFileSize;
-        this.sha256 = MessageDigest.getInstance("SHA-256");
 
         try {
             Files.createDirectories(root);
@@ -318,13 +324,21 @@ public class DocumentService {
     }
 
     /**
-     * Returns the {@link ApplicationState} of the application owning an {@link ApplicationDocument}.
+     * Asserts that the applicant may still change or remove a document of their application. The documents are fixed
+     * once the application is sent, and a reference letter belongs to the referee who wrote it.
      *
-     * @param documentId the document id
-     * @return the state of the owning application, if the document is application-scoped
+     * @param document the application document to change
+     * @throws OperationNotAllowedException if the application is no longer a draft or the document is a reference letter
+     * @throws EntityNotFoundException      if no application is associated with the document
      */
-    public Optional<ApplicationState> findApplicationStateForDocument(UUID documentId) {
-        return documentRepository.findApplicationStateForDocument(documentId);
+    public void assertApplicationDocumentEditable(ApplicationDocument document) {
+        ApplicationState state = OptionalUtils.getOrThrow(
+            documentRepository.findApplicationStateForDocument(document.getDocumentId()),
+            () -> EntityNotFoundException.forId("ApplicationDocument", document.getDocumentId())
+        );
+        if (state != ApplicationState.SAVED || document.getDocumentType() == DocumentType.REFERENCE_LETTER) {
+            throw new OperationNotAllowedException("Only the applicant's own documents of a draft application can be modified.");
+        }
     }
 
     /**
@@ -427,7 +441,26 @@ public class DocumentService {
     }
 
     /**
+     * Checks that an upload brings at least one file and keeps the owner within the number of documents per type.
+     *
+     * @param files         the uploaded files
+     * @param existingCount how many documents of the same type the owner already has
+     * @throws UploadException if there is no file or the limit would be exceeded
+     */
+    public void assertUploadAllowed(List<MultipartFile> files, int existingCount) {
+        if (files.isEmpty()) {
+            throw new UploadException("No file was uploaded");
+        }
+        if (existingCount + files.size() > MAX_DOCUMENTS_PER_TYPE) {
+            throw new UploadException("At most " + MAX_DOCUMENTS_PER_TYPE + " documents of each type are allowed");
+        }
+    }
+
+    /**
      * Loads a document by id or throws if it does not exist.
+     *
+     * @param documentId the ID of the document
+     * @return the document
      */
     private Document findOrThrow(UUID documentId) {
         return OptionalUtils.getOrThrow(documentRepository.findById(documentId), () ->
@@ -480,11 +513,15 @@ public class DocumentService {
 
         // 1) Application-scoped document: staff with job access OR the owning applicant / admin
         if (document instanceof ApplicationDocument) {
-            if (currentUserService.isProfessor() || currentUserService.isEmployee()) {
+            UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicationOwnerUserId(documentId), () ->
+                EntityNotFoundException.forId("ApplicationDocument", documentId)
+            );
+            boolean isOwner = currentUserService.isCurrentUser(ownerUserId);
+            if (!isOwner && (currentUserService.isProfessor() || currentUserService.isEmployee())) {
                 Job job = OptionalUtils.getOrThrow(documentRepository.findJobForApplicationDocument(documentId), () ->
                     EntityNotFoundException.forId("Job", documentId)
                 );
-                currentUserService.verifyJobAccess(job);
+                currentUserService.isAdminOrMemberOf(job.getResearchGroup());
                 if (documentRepository.findApplicationStateForDocument(documentId).map(ApplicationState::isDraft).orElse(false)) {
                     throw new AccessDeniedException("Documents of draft applications are only visible to the applicant.");
                 }
@@ -493,9 +530,6 @@ public class DocumentService {
             if (!currentUserService.isAdmin() && documentRepository.findReferenceLetterConfidentialByDocumentId(documentId).orElse(false)) {
                 throw new AccessDeniedException("This reference letter is confidential and cannot be accessed by the applicant.");
             }
-            UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicationOwnerUserId(documentId), () ->
-                EntityNotFoundException.forId("ApplicationDocument", documentId)
-            );
             currentUserService.isCurrentUserOrAdmin(ownerUserId);
             return;
         }
@@ -515,16 +549,20 @@ public class DocumentService {
 
     /**
      * Verifies the current user is allowed to delete the given document.
-     * Both subtypes require the owning applicant or an admin. Uses scalar repository queries
-     * so the method does not require an open transaction.
+     * Both subtypes require the owning applicant or an admin, and an application document must still be editable.
+     * Uses scalar repository queries so the method does not require an open transaction.
+     *
+     * @param document the document to delete
+     * @throws AccessDeniedException if the user may not delete the document
      */
     private void verifyDeletePermission(Document document) {
         UUID documentId = document.getDocumentId();
-        if (document instanceof ApplicationDocument) {
+        if (document instanceof ApplicationDocument applicationDocument) {
             UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicationOwnerUserId(documentId), () ->
                 EntityNotFoundException.forId("ApplicationDocument", documentId)
             );
             currentUserService.isCurrentUserOrAdmin(ownerUserId);
+            assertApplicationDocumentEditable(applicationDocument);
         } else if (document instanceof ApplicantDocument) {
             UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicantOwnerUserId(documentId), () ->
                 EntityNotFoundException.forId("ApplicantDocument", documentId)
@@ -594,20 +632,28 @@ public class DocumentService {
         try {
             FileExtension ext = parseExtension(file);
 
+            if (!hasPdfSignature(file)) {
+                throw new UploadException("The file is not a PDF document");
+            }
+
             // 2) Hash the content to derive a deterministic filename, deduplicating identical bytes on disk
             String hash = computeFileHash(file);
             String storageFilename = hash + '.' + ext.getExtension();
             Path target = root.resolve(storageFilename);
 
-            // 3) Only write if the target does not already exist (content hashes match means same bytes)
+            // 3) Only write if the target does not already exist (content hashes match means same bytes); the file
+            //    gets its final name once it is complete, so a parallel upload never sees a partial one
             if (Files.notExists(target)) {
-                try (InputStream in = file.getInputStream()) {
-                    Files.copy(in, target);
+                Path partial = Files.createTempFile(root, "upload-", ".part");
+                try {
+                    file.transferTo(partial);
+                    Files.move(partial, target, StandardCopyOption.ATOMIC_MOVE);
+                } finally {
+                    Files.deleteIfExists(partial);
                 }
             }
 
-            String mime = Optional.ofNullable(file.getContentType()).orElse("application/octet-stream");
-            return new StoredFile(target.toString(), mime, file.getSize());
+            return new StoredFile(target.toString(), MediaType.APPLICATION_PDF_VALUE, file.getSize());
         } catch (IOException ioe) {
             throw new UploadException("Cannot store file", ioe);
         }
@@ -670,14 +716,32 @@ public class DocumentService {
         if (file.isEmpty() || !StringUtils.hasText(file.getOriginalFilename())) {
             throw new UploadException("Empty file or missing filename");
         }
+        if (file.getOriginalFilename().length() > MAX_NAME_LENGTH) {
+            throw new UploadException("File name exceeds " + MAX_NAME_LENGTH + " characters");
+        }
         if (file.getSize() > maxFileSize) {
             throw new UploadException("File exceeds maximum size of " + maxFileSize + " bytes");
         }
     }
 
     /**
+     * Checks whether the content of an upload starts like a PDF, whatever its name says.
+     *
+     * @param file the uploaded file
+     * @return whether the file starts with the PDF signature
+     * @throws IOException if the file cannot be read
+     */
+    private static boolean hasPdfSignature(MultipartFile file) throws IOException {
+        try (InputStream in = file.getInputStream()) {
+            return Arrays.equals(in.readNBytes(PDF_SIGNATURE.length), PDF_SIGNATURE);
+        }
+    }
+
+    /**
      * Parses the file extension from the upload's original filename and verifies it is allowed.
      *
+     * @param file the uploaded file
+     * @return the extension of the file
      * @throws UploadException if the extension is missing, unparseable, or not in the allow-list
      */
     private FileExtension parseExtension(MultipartFile file) {
@@ -700,11 +764,19 @@ public class DocumentService {
      * Streams the file through SHA-256 to compute its content hash without loading it fully into memory.
      */
     private String computeFileHash(MultipartFile file) throws IOException {
-        sha256.reset();
+        MessageDigest sha256 = sha256Digest();
         try (DigestInputStream in = new DigestInputStream(file.getInputStream(), sha256)) {
             in.transferTo(OutputStream.nullOutputStream());
         }
         return HexFormat.of().withLowerCase().formatHex(sha256.digest());
+    }
+
+    private static MessageDigest sha256Digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 
     /** Snapshot of an upload after it has been validated, hashed, and written to disk. */

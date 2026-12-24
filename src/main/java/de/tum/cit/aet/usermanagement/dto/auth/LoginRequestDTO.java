@@ -2,6 +2,7 @@ package de.tum.cit.aet.usermanagement.dto.auth;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 /**
  * Request DTO for a login attempt using email and password.
@@ -10,6 +11,6 @@ import jakarta.validation.constraints.NotBlank;
  * @param password the password of the user, must not be blank
  */
 public record LoginRequestDTO(
-    @Email(message = "Invalid email format") @NotBlank(message = "Email is required") String email,
-    @NotBlank(message = "Password is required") String password
+    @Email(message = "Invalid email format") @NotBlank(message = "Email is required") @Size(max = 320) String email,
+    @NotBlank(message = "Password is required") @Size(max = 1000) String password
 ) {}

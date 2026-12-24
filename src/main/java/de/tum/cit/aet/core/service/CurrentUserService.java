@@ -11,6 +11,7 @@ import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.notification.domain.EmailTemplate;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.User;
+import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.usermanagement.service.UserService;
@@ -98,6 +99,7 @@ public class CurrentUserService {
         List<ResearchGroupRole> roles = user
             .getResearchGroupRoles()
             .stream()
+            .filter(UserResearchGroupRole::isEffective)
             .map(r -> new ResearchGroupRole(r.getRole(), r.getResearchGroup() != null ? r.getResearchGroup().getResearchGroupId() : null))
             .toList();
 
@@ -287,32 +289,17 @@ public class CurrentUserService {
     }
 
     /**
-     * Checks if the current user is the supervising professor of the given job.
+     * Asserts that the current user may review an application, which admins and members of the job's research
+     * group may do once the application has been submitted.
      *
-     * @param job the job to check
-     * @return true if the user is the supervising professor, false otherwise
+     * @param application the application to review
+     * @throws AccessDeniedException if the user has no access to the job or the application is a draft
      */
-    public boolean isSupervisingProfessorOf(Job job) {
-        if (job == null || job.getSupervisingProfessor() == null) {
-            return false;
+    public void assertCanReview(Application application) {
+        isAdminOrMemberOf(application.getJob().getResearchGroup());
+        if (application.getState().isDraft()) {
+            throw new AccessDeniedException("Draft applications are only visible to the applicant.");
         }
-        return job.getSupervisingProfessor().getUserId().equals(getUserId());
-    }
-
-    /**
-     * Verifies that the current user has access to the given job.
-     * Access is granted if the user is:
-     * - The supervising professor of the job, OR
-     * - A member (professor/employee) of the job's research group
-     *
-     * @param job the job to check access for
-     * @throws AccessDeniedException if the user has no access
-     */
-    public void verifyJobAccess(Job job) {
-        if (isSupervisingProfessorOf(job)) {
-            return;
-        }
-        isAdminOrMemberOf(job.getResearchGroup());
     }
 
     /**
@@ -331,43 +318,30 @@ public class CurrentUserService {
     }
 
     /**
-     * Checks whether the current user is either an admin or is a professor of the
-     * given research group.
+     * Asserts that the current user is an admin or a professor of the given research group. Being a professor
+     * of another group is not enough.
      *
-     * @param researchGroup the research group to check
+     * @param researchGroupId the ID of the research group
+     * @throws AccessDeniedException if the current user is neither an admin nor a professor of the group
      */
-    public void isAdminOrMemberOf(ResearchGroup researchGroup) {
-        if (researchGroup == null) {
-            return;
+    public void assertAdminOrProfessorOf(UUID researchGroupId) {
+        if (!isAdmin() && !getCurrentUser().isProfessorOf(researchGroupId)) {
+            throw new AccessDeniedException("Only admins and professors of the research group can do this.");
         }
-        isAdminOrMemberOf(researchGroup.getResearchGroupId());
     }
 
     /**
-     * Checks whether the current user is either an admin or is a professor of the
-     * same research group
-     * as the given professor identified by their user ID.
+     * Checks whether the current user is either an admin or is a member of the
+     * given research group.
      *
-     * @param professor the professor of whom the research group is to be checked
-     * @throws AccessDeniedException if the professor cannot be found or has no
-     *                               research group
+     * @param researchGroup the research group to check
+     * @throws AccessDeniedException if the group is missing or the current user does not belong to it
      */
-    public void isAdminOrMemberOfResearchGroupOfProfessor(User professor) {
-        if (professor == null) {
-            throw new AccessDeniedException("Professor not found");
+    public void isAdminOrMemberOf(ResearchGroup researchGroup) {
+        if (researchGroup == null) {
+            throw new AccessDeniedException("User has no access to the research group");
         }
-        if (isAdmin()) {
-            return;
-        }
-        boolean sharesGroup = professor
-            .getResearchGroupRoles()
-            .stream()
-            .map(r -> r.getResearchGroup())
-            .filter(rg -> rg != null)
-            .anyMatch(rg -> getCurrentUser().isMemberOf(rg.getResearchGroupId()));
-        if (!sharesGroup) {
-            throw new AccessDeniedException("Professor does not share a research group with the current user");
-        }
+        isAdminOrMemberOf(researchGroup.getResearchGroupId());
     }
 
     /**
@@ -465,13 +439,5 @@ public class CurrentUserService {
      */
     private void hasAccessTo(EmailTemplate emailTemplate) {
         isAdminOrMemberOf(emailTemplate.getResearchGroup().getResearchGroupId());
-    }
-
-    /**
-     * Records the AI consent timestamp for the current user on first AI usage.
-     * Only sets aiConsentedAt if not already set.
-     */
-    public void markAiConsentForCurrentUser() {
-        userService.markAiConsentIfMissing(getUser());
     }
 }

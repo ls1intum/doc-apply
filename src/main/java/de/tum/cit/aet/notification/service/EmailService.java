@@ -43,6 +43,9 @@ public class EmailService {
     @Value("${aet.email.enabled:false}")
     private boolean emailEnabled;
 
+    @Value("${aet.email.log-body:false}")
+    private boolean logBody;
+
     @Value("${aet.email.from:test}")
     private String from;
 
@@ -75,7 +78,7 @@ public class EmailService {
         email.validate();
 
         EmailContent content = null;
-        if (StringUtils.isEmpty(email.getCustomSubject()) && StringUtils.isEmpty(email.getCustomBody())) {
+        if (StringUtils.isEmpty(email.getCustomSubject())) {
             content = resolveContent(email);
         }
         String subject = renderSubject(email, content);
@@ -102,7 +105,7 @@ public class EmailService {
 
     /**
      * Renders the email subject using the template processor.
-     * If a custom subject is set it will be rendered as-is
+     * If a custom subject is set it is used as plain text
      * Otherwise, the subject of the template will be used
      *
      * @param email   the email
@@ -111,7 +114,7 @@ public class EmailService {
      */
     private String renderSubject(Email email, EmailContent content) {
         if (StringUtils.isNotEmpty(email.getCustomSubject()) || content == null) {
-            return templateProcessingService.renderSubject(email.getCustomSubject(), email.getContent());
+            return templateProcessingService.prefixSubject(StringUtils.defaultString(email.getCustomSubject()));
         }
         return templateProcessingService.renderSubject(content.subject(), email.getContent());
     }
@@ -132,36 +135,47 @@ public class EmailService {
         if (StringUtils.isNotEmpty(email.getCustomBody()) || content == null) {
             return templateProcessingService.renderRawTemplate(email.getLanguage(), email.getCustomBody(), signoff, settingsLink);
         }
+        if (content.custom()) {
+            return templateProcessingService.renderCustomTemplate(
+                email.getLanguage(),
+                content.bodyHtml(),
+                email.getContent(),
+                signoff,
+                settingsLink
+            );
+        }
         return templateProcessingService.renderTemplate(email.getLanguage(), content.bodyHtml(), email.getContent(), signoff, settingsLink);
     }
 
     /**
-     * Logs the email instead of sending it. Used for local testing or when sending
-     * is disabled.
+     * Logs the email instead of sending it. The recipients, the body and its links can hold sign-in codes and personal
+     * tokens, so they are only logged where a developer has switched this on.
      *
      * @param email   the email
      * @param subject the rendered subject
      * @param body    the rendered HTML body
      */
     private void simulateEmail(Email email, String subject, String body) {
-        org.jsoup.nodes.Document parsedBody = Jsoup.parse(body);
-        log.info(
-            """
-            >>>> Sending Simulated Email <<<<
-              To: {}
-              CC: {}
-              BCC: {}
-              Subject: {}
-              Anchor Hrefs: {}
-              Body HTML: {}
-            """,
-            getRecipientsToNotify(email.getTo(), email),
-            getRecipientsToNotify(email.getCc(), email),
-            getRecipientsToNotify(email.getBcc(), email),
-            subject,
-            parsedBody.select("a[href]").eachAttr("href"),
-            body
-        );
+        log.info("Email sending is disabled. Type: {}, recipients: {}", email.getEmailType(), email.getTo().size());
+        if (logBody) {
+            log.info(
+                """
+                >>>> Sending Simulated Email <<<<
+                  To: {}
+                  CC: {}
+                  BCC: {}
+                  Subject: {}
+                  Anchor Hrefs: {}
+                  Body HTML: {}
+                """,
+                getRecipientsToNotify(email.getTo(), email),
+                getRecipientsToNotify(email.getCc(), email),
+                getRecipientsToNotify(email.getBcc(), email),
+                subject,
+                Jsoup.parse(body).select("a[href]").eachAttr("href"),
+                body
+            );
+        }
     }
 
     /**

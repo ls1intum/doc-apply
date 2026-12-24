@@ -6,6 +6,7 @@ import com.nimbusds.jose.jwk.JWKSelector;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
+import de.tum.cit.aet.core.security.annotations.Public;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +31,7 @@ public class JwksResource {
      * @return the JWK set containing only public key parameters
      * @throws KeySourceException if the key set cannot be read
      */
+    @Public
     @GetMapping("/.well-known/jwks.json")
     public Map<String, Object> jwks() throws KeySourceException {
         log.info("GET /.well-known/jwks.json - Publishing app JWK set");

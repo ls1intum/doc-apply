@@ -1,10 +1,17 @@
 package de.tum.cit.aet.ai.service;
 
+import com.azure.core.exception.HttpResponseException;
 import de.tum.cit.aet.ai.dto.AiFeatureStatusDTO;
 import de.tum.cit.aet.core.domain.SystemSetting;
 import de.tum.cit.aet.core.repository.SystemSettingRepository;
 import jakarta.annotation.PostConstruct;
+import java.io.IOException;
+import java.net.SocketTimeoutException;
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.springframework.ai.retry.TransientAiException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * Manages the system-wide AI feature toggle (Fehlerstrategie).
@@ -27,6 +34,7 @@ public class AiFeatureToggleService {
     private static final String SETTING_KEY = "ai.enabled";
     private static final int FAILURE_THRESHOLD = 5;
     private static final long COOLDOWN_SECONDS = 7200;
+    private static final long PROBE_TIMEOUT_SECONDS = 120;
 
     private enum CircuitState {
         CLOSED,
@@ -42,6 +50,7 @@ public class AiFeatureToggleService {
     private CircuitState circuitState = CircuitState.CLOSED;
     private int consecutiveFailures = 0;
     private long openedAt = 0;
+    private long probeStartedAt = 0;
 
     public AiFeatureToggleService(SystemSettingRepository systemSettingRepository) {
         this.systemSettingRepository = systemSettingRepository;
@@ -77,7 +86,8 @@ public class AiFeatureToggleService {
      * After the cooldown elapses, the first call transitions {@link CircuitState#OPEN} to
      * {@link CircuitState#HALF_OPEN} and returns {@code false} so that caller can probe.
      * Subsequent callers see {@code true} until the probe resolves via {@link #recordSuccess()}
-     * or {@link #recordFailure()}.
+     * or {@link #recordFailure(Throwable)}. A probe that says nothing about the provider, for example because the
+     * request was refused or cancelled, gives way to the next one after {@value #PROBE_TIMEOUT_SECONDS} seconds.
      *
      * @return {@code true} if the circuit breaker is currently open
      */
@@ -86,11 +96,16 @@ public class AiFeatureToggleService {
             if (circuitState == CircuitState.CLOSED) {
                 return false;
             }
-            if (circuitState == CircuitState.OPEN && System.currentTimeMillis() - openedAt > COOLDOWN_SECONDS * 1000) {
+            long now = System.currentTimeMillis();
+            boolean mayProbe =
+                circuitState == CircuitState.OPEN
+                    ? now - openedAt > COOLDOWN_SECONDS * 1000
+                    : now - probeStartedAt > PROBE_TIMEOUT_SECONDS * 1000;
+            if (mayProbe) {
                 circuitState = CircuitState.HALF_OPEN;
-                return false;
+                probeStartedAt = now;
             }
-            return true;
+            return !mayProbe;
         }
     }
 
@@ -113,9 +128,16 @@ public class AiFeatureToggleService {
 
     /**
      * Record a failed LLM call. Opens the circuit breaker after {@value #FAILURE_THRESHOLD}
-     * consecutive failures, or immediately if a half-open probe fails.
+     * consecutive failures, or immediately if a half-open probe fails. Failures that depend on the request, such as an
+     * answer that cannot be read or content the provider refuses, do not count, so one user cannot switch AI off for
+     * everyone.
+     *
+     * @param error the error the call ended with
      */
-    public void recordFailure() {
+    public void recordFailure(Throwable error) {
+        if (!isProviderFailure(error)) {
+            return;
+        }
         synchronized (circuitLock) {
             if (
                 circuitState == CircuitState.HALF_OPEN ||
@@ -125,6 +147,27 @@ public class AiFeatureToggleService {
                 openedAt = System.currentTimeMillis();
             }
         }
+    }
+
+    private static boolean isProviderFailure(Throwable error) {
+        return ExceptionUtils.getThrowableList(error)
+            .stream()
+            .anyMatch(cause ->
+                switch (cause) {
+                    case SocketTimeoutException timeout -> false;
+                    case IOException connection -> true;
+                    case TransientAiException unavailable -> true;
+                    case HttpResponseException response -> response.getResponse() != null &&
+                    isProviderStatus(response.getResponse().getStatusCode());
+                    case RestClientResponseException response -> isProviderStatus(response.getStatusCode().value());
+                    case WebClientResponseException response -> isProviderStatus(response.getStatusCode().value());
+                    default -> false;
+                }
+            );
+    }
+
+    private static boolean isProviderStatus(int status) {
+        return status == 401 || status == 429 || status >= 500;
     }
 
     /**

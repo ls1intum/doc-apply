@@ -38,6 +38,7 @@ import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.*;
 import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -52,7 +53,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.core.type.TypeReference;
 
@@ -171,6 +175,59 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                     assertThat(application.applicationDetailDTO().applicant().bachelorGradeLowerLimit()).isNull();
                     assertThat(application.applicationDetailDTO().applicant().masterDegreeName()).isEqualTo("MSc Informatics");
                 });
+        }
+
+        @Test
+        void shouldRejectListsWhenRequestedSizeIsTooLarge() {
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(
+                    "/api/evaluation/application-details/window",
+                    Map.of("applicationId", inReviewApp.getApplicationId().toString(), "windowSize", "100001"),
+                    Void.class,
+                    400
+                );
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead("/api/evaluation/applications", Map.of("offset", "0", "limit", "100000"), Void.class, 400);
+        }
+
+        @Test
+        void shouldReturnNotFoundWhenWindowIsRequestedForApplicationOfOtherGroup() {
+            api
+                .with(JwtPostProcessors.jwtUser(professorUnauthorized.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(
+                    "/api/evaluation/application-details/window",
+                    Map.of("applicationId", inReviewApp.getApplicationId().toString(), "windowSize", "3"),
+                    Void.class,
+                    404
+                );
+        }
+
+        @Test
+        void shouldCentreWindowOnRequestedApplicationWhenListIsFilteredByJob() {
+            Job otherJob = JobTestData.saved(jobRepository, professor, researchGroup, "Other Role", JobState.PUBLISHED, LocalDate.now());
+            for (LocalDateTime appliedAt : List.of(LocalDateTime.now().minusYears(1), LocalDateTime.now().plusYears(1))) {
+                Applicant otherApplicant = ApplicantTestData.savedWithNewUser(applicantRepository, userRepository);
+                Application other = ApplicationTestData.savedSent(applicationRepository, otherJob, otherApplicant);
+                other.setAppliedAt(appliedAt);
+                applicationRepository.save(other);
+            }
+
+            ApplicationEvaluationDetailListDTO win = api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(
+                    "/api/evaluation/application-details/window",
+                    Map.of("applicationId", inReviewApp.getApplicationId().toString(), "windowSize", "1", "job", "Published Role"),
+                    ApplicationEvaluationDetailListDTO.class,
+                    200
+                );
+
+            assertThat(win.applications())
+                .singleElement()
+                .satisfies(application ->
+                    assertThat(application.applicationDetailDTO().applicationId()).isEqualTo(inReviewApp.getApplicationId())
+                );
         }
 
         @Test
@@ -313,7 +370,7 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
         @Test
         void sentBecomesAcceptedAndMayCloseJob() {
-            AcceptDTO payload = new AcceptDTO("Accepted!", true, true);
+            AcceptDTO payload = new AcceptDTO("<p>Accepted!</p><script>x</script>", true, true);
 
             Void result = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
@@ -323,6 +380,7 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
             Application updated = applicationRepository.findById(sentApp.getApplicationId()).orElseThrow();
             assertThat(updated.getState()).isEqualTo(ApplicationState.ACCEPTED);
+            assertThat(updated.getApplicationReview().getReason()).isEqualTo("<p>Accepted!</p>");
 
             Job job = jobRepository.findById(publishedJob.getJobId()).orElseThrow();
             assertThat(job.getState()).isEqualTo(JobState.APPLICANT_FOUND);
@@ -422,6 +480,25 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                     403,
                     MediaType.ALL
                 );
+        }
+
+        @Test
+        void shouldNameDownloadAfterApplicantWhenNameContainsInvisibleCharacters() {
+            User user = applicant.getUser();
+            user.setLastName("\u0141uk\u202Efdp");
+            userRepository.save(user);
+
+            MockHttpServletResponse response = api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndReturnResponse(
+                    "/api/evaluation/applications/" + sentApp.getApplicationId() + "/documents-download",
+                    Map.of(),
+                    200,
+                    MediaType.valueOf("application/zip")
+                );
+
+            String filename = ContentDisposition.parse(response.getHeader(HttpHeaders.CONTENT_DISPOSITION)).getFilename();
+            assertThat(filename).contains("\u0141uk_fdp").endsWith(".zip");
         }
 
         @Test

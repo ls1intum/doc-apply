@@ -28,14 +28,41 @@ public interface EmailVerificationOtpRepository extends DocApplyJpaRepository<Em
     Optional<EmailVerificationOtp> findTop1ByEmailAndUsedFalseAndExpiresAtAfterOrderByCreatedAtDesc(String email, Instant now);
 
     /**
-     * Returns the most recently created still-unused OTP for the given email. Used to enforce the server-side
-     * resend cooldown without blocking a legitimate new request after a previous code was already consumed
-     * (e.g. log out then OTP-login again, or registration → login).
+     * Checks whether a code issued after the given time still blocks a new one. That is the case for an unused code
+     * and for a code that was burned by wrong attempts. A code that was entered correctly does not block, so signing
+     * out and requesting a new code right away keeps working.
      *
-     * @param email normalized email to search for (trimmed, lower-cased)
-     * @return the newest unused OTP for the email, if any
+     * @param email  normalized email to search for (trimmed, lower-cased)
+     * @param cutoff only codes created after this time are considered
+     * @return whether such a code exists
      */
-    Optional<EmailVerificationOtp> findTop1ByEmailAndUsedFalseOrderByCreatedAtDesc(String email);
+    @Query(
+        """
+            SELECT COUNT(e) > 0
+            FROM EmailVerificationOtp e
+            WHERE e.email = :email
+            AND e.createdAt > :cutoff
+            AND (e.used = FALSE OR e.attempts >= e.maxAttempts)
+        """
+    )
+    boolean existsUnusedOrBurnedSince(@Param("email") String email, @Param("cutoff") Instant cutoff);
+
+    /**
+     * Sums up the wrong attempts across all codes issued for the email after the given time.
+     *
+     * @param email  normalized email to search for (trimmed, lower-cased)
+     * @param cutoff only codes created after this time are considered
+     * @return the number of wrong attempts
+     */
+    @Query(
+        """
+            SELECT COALESCE(SUM(e.attempts), 0)
+            FROM EmailVerificationOtp e
+            WHERE e.email = :email
+            AND e.createdAt > :cutoff
+        """
+    )
+    long countFailedAttemptsSince(@Param("email") String email, @Param("cutoff") Instant cutoff);
 
     /**
      * Invalidates all unused OTPs for the given email by setting {@code used=true}.

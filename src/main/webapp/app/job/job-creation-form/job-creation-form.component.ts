@@ -106,7 +106,7 @@ const BASIC_INFO_FIELD_LABELS: FieldLabels = {
 
 /** Identifies the same compliance issue across mapping responses, falling back to its text for issues without an ID. */
 function issueKey(issue: ComplianceIssue): string {
-  return `${issue.language ?? ''}|${issue.id ?? issue.text ?? ''}`;
+  return `${issue.language ?? ''}|${issue.id ?? issue.text}`;
 }
 
 /**
@@ -1067,7 +1067,7 @@ export class JobCreationFormComponent {
     const lang = this.currentDescriptionLanguage();
     const match =
       this.complianceIssues().find(i => issueKey(i) === event.key) ??
-      this.complianceIssues().find(i => i.language === lang && i.text?.toLowerCase() === event.text.toLowerCase());
+      this.complianceIssues().find(i => i.language === lang && i.text.toLowerCase() === event.text.toLowerCase());
     this.activePopoverIssue.set(match);
     this.popoverX.set(Math.min(event.x, window.innerWidth - this.POPOVER_WIDTH));
     this.popoverY.set(event.y);
@@ -1553,9 +1553,7 @@ export class JobCreationFormComponent {
     const supervisingProfessorId =
       (typeof supervisingProfessorRaw === 'object' && supervisingProfessorRaw !== null
         ? (supervisingProfessorRaw as { value?: string }).value
-        : supervisingProfessorRaw) ??
-      this.preferredSupervisingProfessorId() ??
-      this.userId();
+        : supervisingProfessorRaw) ?? this.preferredSupervisingProfessorId();
 
     const jobDescriptionEN = !isViewingTranslationTarget && lang === 'en' ? currentText : this.jobDescriptionEN();
     const jobDescriptionDE = !isViewingTranslationTarget && lang === 'de' ? currentText : this.jobDescriptionDE();

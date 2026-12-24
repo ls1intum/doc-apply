@@ -9,7 +9,10 @@ import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.util.HtmlSanitizer;
 import de.tum.cit.aet.job.constants.*;
 import de.tum.cit.aet.job.domain.Job;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -18,16 +21,16 @@ import java.util.UUID;
 /**
  * The job data edited in the job creation form. The banner image is optional, suitableForDisabled marks a
  * position suitable for persons with severe disabilities, and startDateByArrangement means the start date is
- * agreed upon individually.
+ * agreed upon individually. A draft may still lack its subject area and location, publishing requires both.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record JobFormDTO(
     UUID jobId,
-    @NotNull String title,
-    String researchArea,
-    @NotNull SubjectArea subjectArea,
+    @NotNull @Size(max = 255) @Pattern(regexp = "[^<>]*") String title,
+    @Size(max = 255) String researchArea,
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SubjectArea subjectArea,
     @NotNull UUID supervisingProfessor,
-    @NotNull Campus location,
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Campus location,
     LocalDate startDate,
     LocalDate endDate,
     Integer workload,
@@ -36,8 +39,8 @@ public record JobFormDTO(
     TvlGrade tvlGrade,
     Integer referenceLettersRequired,
     RecommendationType recommendationType,
-    String jobDescriptionEN,
-    String jobDescriptionDE,
+    @Size(max = 50000) String jobDescriptionEN,
+    @Size(max = 50000) String jobDescriptionDE,
     @NotNull JobState state,
     UUID imageId,
     Boolean suitableForDisabled,

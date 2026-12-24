@@ -1,3 +1,4 @@
+import { getDownloadFilename } from 'app/shared/util/document.util';
 import { hasText } from 'app/shared/util/text.util';
 import { Component, Signal, computed, effect, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -398,8 +399,7 @@ export class JobDetailComponent {
 
       try {
         const response = await firstValueFrom(this.pdfExportApi.exportJobPreviewToPDF(req));
-        const contentDisposition = response.headers.get('Content-Disposition');
-        const filename = /filename="([^"]+)"/.exec(contentDisposition ?? '')?.[1] ?? 'job.pdf';
+        const filename = getDownloadFilename(response, 'job.pdf');
         const blob = response.body;
         if (blob) {
           const url = window.URL.createObjectURL(blob);
@@ -419,8 +419,7 @@ export class JobDetailComponent {
 
     try {
       const response = await firstValueFrom(this.pdfExportApi.exportJobToPDF(jobId, labels));
-      const contentDisposition = response.headers.get('Content-Disposition');
-      const filename = /filename="([^"]+)"/.exec(contentDisposition ?? '')?.[1] ?? 'job.pdf';
+      const filename = getDownloadFilename(response, 'job.pdf');
       const blob = response.body;
       if (blob) {
         const url = window.URL.createObjectURL(blob);

@@ -249,10 +249,16 @@ export class ResearchGroupResourceApi {
      * 
      * 
      * @param userId 
+     * @param researchGroupId 
      */
-    removeMemberFromResearchGroup(userId: string): Observable<void> {
+    removeMemberFromResearchGroup(userId: string, researchGroupId?: string): Observable<void> {
         const userIdPath = encodeURIComponent(String(userId));
-        const url = `${this.basePath}/api/research-groups/members/${userIdPath}`;
+        const queryParams = new URLSearchParams();
+        if (researchGroupId !== undefined && researchGroupId !== null) {
+            queryParams.set('researchGroupId', String(researchGroupId));
+        }
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/research-groups/members/${userIdPath}${queryString ? `?${queryString}` : ''}`;
         return this.http.delete<void>(url);
     }
 

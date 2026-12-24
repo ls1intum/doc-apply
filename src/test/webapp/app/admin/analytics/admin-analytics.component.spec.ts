@@ -71,6 +71,7 @@ describe('AdminAnalyticsComponent', () => {
       'analytics.feature.translation',
       'analytics.feature.documentExtraction',
       'analytics.feature.emailTemplateTranslation',
+      'analytics.feature.jobDescriptionAnalysis',
     ]);
     expect(datasets[0].data).toEqual([3, 5, 4]);
     expect(component.calls()).toBe(12);

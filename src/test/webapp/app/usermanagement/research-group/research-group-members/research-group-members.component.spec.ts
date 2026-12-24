@@ -114,16 +114,17 @@ describe('ResearchGroupMembersComponent', () => {
   });
 
   it('should remove member and reload', async () => {
+    component.researchGroupId.set('group-1');
     mockResearchGroupApi.removeMemberFromResearchGroup.mockReturnValue(of(void 0));
-    mockResearchGroupApi.getResearchGroupMembers.mockReturnValue(of(mockPageResponse));
+    mockResearchGroupApi.getResearchGroupMembersById.mockReturnValue(of(mockPageResponse));
 
     await component.removeMember(mockUserData);
 
-    expect(mockResearchGroupApi.removeMemberFromResearchGroup).toHaveBeenCalledWith('user-1');
+    expect(mockResearchGroupApi.removeMemberFromResearchGroup).toHaveBeenCalledWith('user-1', 'group-1');
     expect(mockToastService.showSuccessKey).toHaveBeenCalledWith('researchGroup.members.toastMessages.removeSuccess', {
       memberName: 'John Doe',
     });
-    expect(mockResearchGroupApi.getResearchGroupMembers).toHaveBeenCalledWith(10, 0);
+    expect(mockResearchGroupApi.getResearchGroupMembersById).toHaveBeenCalledWith('group-1', 10, 0);
   });
 
   it('should show error toast and not reload when remove fails', async () => {

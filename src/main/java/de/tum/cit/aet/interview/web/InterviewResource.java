@@ -23,6 +23,8 @@ import de.tum.cit.aet.interview.dto.UpdateAssessmentDTO;
 import de.tum.cit.aet.interview.dto.UpdateSlotLocationDTO;
 import de.tum.cit.aet.interview.service.InterviewService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -31,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -38,6 +41,7 @@ import org.springframework.web.bind.annotation.*;
  * Provides endpoints for interview overview and management.
  */
 @Slf4j
+@Validated
 @RestController
 @RequestMapping("/api/interviews")
 public class InterviewResource {
@@ -169,12 +173,12 @@ public class InterviewResource {
     @GetMapping("/processes/{processId}/slots")
     public ResponseEntity<PageResponseDTO<InterviewSlotDTO>> getSlotsByProcessId(
         @PathVariable UUID processId,
-        @RequestParam(required = false) Integer year,
-        @RequestParam(required = false) Integer month,
+        @RequestParam(required = false) @Min(1970) @Max(9999) Integer year,
+        @RequestParam(required = false) @Min(1) @Max(12) Integer month,
         @RequestParam(required = false) Instant afterDateTime,
         @RequestParam(required = false) Instant beforeDateTime,
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "20") int size
+        @RequestParam(defaultValue = "0") @Min(0) int page,
+        @RequestParam(defaultValue = "20") @Min(1) @Max(1000) int size
     ) {
         log.info("GET /api/interviews/processes/{}/slots - Fetching slots (year={}, month={}, page={})", processId, year, month, page);
         PageDTO pageDTO = new PageDTO(size, page);
@@ -409,7 +413,7 @@ public class InterviewResource {
     @PostMapping("/processes/{processId}/send-invitations")
     public ResponseEntity<SendInvitationsResultDTO> sendInvitations(
         @PathVariable UUID processId,
-        @RequestBody SendInvitationsRequestDTO dto
+        @Valid @RequestBody SendInvitationsRequestDTO dto
     ) {
         log.info("POST /api/interviews/processes/{}/send-invitations - Sending invitations", processId);
         SendInvitationsResultDTO result = interviewService.sendSelfSchedulingInvitations(processId, dto);
@@ -434,7 +438,7 @@ public class InterviewResource {
     public ResponseEntity<Void> cancelInterview(
         @PathVariable UUID processId,
         @PathVariable UUID slotId,
-        @RequestBody CancelInterviewDTO cancelParams
+        @Valid @RequestBody CancelInterviewDTO cancelParams
     ) {
         log.info("REST request to cancel interview slot {} for process {}", slotId, processId);
         interviewService.cancelInterview(processId, slotId, cancelParams);

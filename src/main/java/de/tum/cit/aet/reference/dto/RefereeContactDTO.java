@@ -3,6 +3,7 @@ package de.tum.cit.aet.reference.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -15,8 +16,10 @@ import jakarta.validation.constraints.Size;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RefereeContactDTO(
-    @Size(max = 32) String title,
-    @NotBlank @Size(max = 255) String firstName,
-    @NotBlank @Size(max = 255) String lastName,
+    @Size(max = 32) @Pattern(regexp = RefereeContactDTO.NAME) String title,
+    @NotBlank @Size(max = 255) @Pattern(regexp = RefereeContactDTO.NAME) String firstName,
+    @NotBlank @Size(max = 255) @Pattern(regexp = RefereeContactDTO.NAME) String lastName,
     @NotBlank @Email @Size(max = 320) String email
-) {}
+) {
+    private static final String NAME = "[^<>/:@]*";
+}

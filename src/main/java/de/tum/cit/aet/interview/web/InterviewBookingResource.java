@@ -7,6 +7,7 @@ import de.tum.cit.aet.interview.dto.BookingDTO;
 import de.tum.cit.aet.interview.dto.InterviewSlotDTO;
 import de.tum.cit.aet.interview.service.InterviewBookingService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.YearMonth;
 import java.util.UUID;
@@ -51,10 +52,10 @@ public class InterviewBookingResource {
     @GetMapping("/{processId}")
     public ResponseEntity<BookingDTO> getBookingData(
         @PathVariable UUID processId,
-        @RequestParam(required = false) Integer year,
-        @RequestParam(required = false) Integer month,
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "20") @Min(1) int size
+        @RequestParam(required = false) @Min(1970) @Max(9999) Integer year,
+        @RequestParam(required = false) @Min(1) @Max(12) Integer month,
+        @RequestParam(defaultValue = "0") @Min(0) int page,
+        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
         YearMonth yearMonth = (year != null && month != null) ? YearMonth.of(year, month) : null;
         PageDTO pageDTO = new PageDTO(size, page);

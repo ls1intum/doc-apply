@@ -5,6 +5,7 @@ import de.tum.cit.aet.core.exception.UserDataExportException;
 import de.tum.cit.aet.core.security.annotations.Authenticated;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.UserDataExportService;
+import de.tum.cit.aet.core.util.FileUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -113,7 +114,7 @@ public class UserDataExportResource {
         String filename = exportPath.getFileName().toString();
 
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename))
             .contentType(MediaType.parseMediaType("application/zip"))
             .body(resource);
     }

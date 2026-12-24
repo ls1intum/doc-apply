@@ -38,6 +38,7 @@ The first Keycloak start can take up to a minute while it imports the realms fro
 - Keycloak admin console: `http://localhost:9080/admin`, `admin` / `admin`.
 - Staff users in the `tumidpldap` realm, e.g. `admin1` / `admin`, `professor1` / `professor`, `employee1` / `employee`. See [test-users.mdx](../../../docs/docs/developer/authentication-and-authorization/keycloak/test-users.mdx).
 - Applicants log in through DocApply itself, not Keycloak. After importing test data, `applicant2@docapply.local` / `applicant` works (the Lighthouse job in `pr-check.yml` uses it).
+- Emails are not sent locally. Start the server with `AET_EMAIL_LOG_BODY=true` to read them, including one-time sign-in codes, in the log.
 
 ## Translations
 

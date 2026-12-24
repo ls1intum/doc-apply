@@ -7,6 +7,7 @@ import de.tum.cit.aet.usermanagement.constants.ResearchGroupState;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 /**
@@ -14,15 +15,15 @@ import java.util.UUID;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ResearchGroupDTO(
-    @NotBlank String name,
-    String abbreviation,
-    @NotBlank String head,
-    @Email String email,
-    String website,
-    String description,
-    String street,
-    String postalCode,
-    String city,
+    @NotBlank @Size(max = 255) String name,
+    @Size(max = 255) String abbreviation,
+    @NotBlank @Size(max = 255) String head,
+    @Email @Size(max = 255) String email,
+    @Size(max = 255) String website,
+    @Size(max = 10000) String description,
+    @Size(max = 255) String street,
+    @Size(max = 10) String postalCode,
+    @Size(max = 255) String city,
     UUID departmentId,
     ResearchGroupState state
 ) {

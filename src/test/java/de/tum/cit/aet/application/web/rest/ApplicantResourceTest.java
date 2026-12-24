@@ -1,6 +1,7 @@
 package de.tum.cit.aet.application.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.application.domain.dto.ApplicationDocumentIdsDTO;
@@ -19,14 +20,25 @@ import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.ApplicantTestData;
 import de.tum.cit.aet.utility.testdata.DocumentTestData;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.core.type.TypeReference;
 
 class ApplicantResourceTest extends AbstractResourceTest {
@@ -45,6 +57,9 @@ class ApplicantResourceTest extends AbstractResourceTest {
 
     @Autowired
     MvcTestClient api;
+
+    @Autowired
+    MockMvc mockMvc;
 
     Applicant applicant;
 
@@ -79,7 +94,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void updateApplicantProfileUpdatesPersonalInformation() {
+        void shouldUpdateProfileButKeepAccountEmailWhenRequestCarriesAnotherEmail() {
             UserDTO updatedUserDTO = new UserDTO(
                 applicant.getUserId(),
                 "updated.email@example.com",
@@ -122,7 +137,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
                 .putAndRead("/api/applicants/profile", updatePayload, ApplicantDTO.class, 200);
 
             assertThat(updatedProfile).isNotNull();
-            assertThat(updatedProfile.user().email()).isEqualTo("updated.email@example.com");
+            assertThat(updatedProfile.user().email()).isEqualTo(applicant.getUser().getEmail());
             assertThat(updatedProfile.user().firstName()).isEqualTo("UpdatedFirstName");
             assertThat(updatedProfile.user().lastName()).isEqualTo("UpdatedLastName");
             assertThat(updatedProfile.user().gender()).isEqualTo("Other");
@@ -137,7 +152,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(updatedProfile.masterGrade()).isEqualTo("1.3");
 
             Applicant persistedApplicant = applicantRepository.findById(applicant.getUserId()).orElseThrow();
-            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo("updated.email@example.com");
+            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo(applicant.getUser().getEmail());
             assertThat(persistedApplicant.getUser().getFirstName()).isEqualTo("UpdatedFirstName");
             assertThat(persistedApplicant.getUser().getLastName()).isEqualTo("UpdatedLastName");
             assertThat(persistedApplicant.getStreet()).isEqualTo("Updated Street 123");
@@ -221,7 +236,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .putAndRead("/api/applicants/profile/personal-information", updatePayload, ApplicantDTO.class, 200);
 
-            assertThat(updated.user().email()).isEqualTo("personal.updated@example.com");
+            assertThat(updated.user().email()).isEqualTo(applicant.getUser().getEmail());
             assertThat(updated.user().firstName()).isEqualTo("UpdatedFirstName");
             assertThat(updated.user().lastName()).isEqualTo("UpdatedLastName");
             assertThat(updated.street()).isEqualTo("Updated Street 99");
@@ -234,7 +249,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(updated.masterGrade()).isEqualTo(applicant.getMasterGrade());
 
             Applicant persistedApplicant = applicantRepository.findById(applicant.getUserId()).orElseThrow();
-            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo("personal.updated@example.com");
+            assertThat(persistedApplicant.getUser().getEmail()).isEqualTo(applicant.getUser().getEmail());
             assertThat(persistedApplicant.getStreet()).isEqualTo("Updated Street 99");
             assertThat(persistedApplicant.getBachelorDegreeName()).isEqualTo(applicant.getBachelorDegreeName());
             assertThat(persistedApplicant.getMasterDegreeName()).isEqualTo(applicant.getMasterDegreeName());
@@ -301,6 +316,16 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(persistedApplicant.getStreet()).isEqualTo(applicant.getStreet());
             assertThat(persistedApplicant.getBachelorDegreeName()).isEqualTo("Updated Bachelor Degree");
             assertThat(persistedApplicant.getMasterUniversity()).isEqualTo("Updated Master University");
+        }
+
+        @Test
+        void shouldRejectProfileWhenGradeLimitContainsMarkup() {
+            applicant.setMasterGradeUpperLimit("1<i>x</i>");
+            ApplicantDTO payload = ApplicantTestData.dtoWithDegreeStatus(applicant, false, false, null);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .putAndRead("/api/applicants/profile/document-settings", payload, Void.class, 400);
         }
 
         @Test
@@ -427,8 +452,46 @@ class ApplicantResourceTest extends AbstractResourceTest {
     class UploadApplicantProfileDocumentsTests {
 
         @Test
+        void shouldStoreEachFileUnderItsOwnHashWhenUploadsRunInParallel() throws Exception {
+            int uploads = 8;
+            CountDownLatch start = new CountDownLatch(1);
+            Map<String, String> expectedHashes = new HashMap<>();
+            List<Future<Integer>> results = new ArrayList<>();
+            try (ExecutorService executor = Executors.newFixedThreadPool(uploads)) {
+                for (int i = 0; i < uploads; i++) {
+                    byte[] content = ("%PDF-" + i).repeat(200_000).getBytes(StandardCharsets.UTF_8);
+                    String filename = "transcript-" + i + ".pdf";
+                    expectedHashes.put(filename, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)));
+                    MockMultipartFile file = new MockMultipartFile("files", filename, "application/pdf", content);
+                    results.add(
+                        executor.submit(() -> {
+                            start.await();
+                            return mockMvc
+                                .perform(
+                                    multipart("/api/applicants/profile/documents/" + DocumentType.BACHELOR_TRANSCRIPT)
+                                        .file(file)
+                                        .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                                )
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                        })
+                    );
+                }
+                start.countDown();
+                for (Future<Integer> result : results) {
+                    assertThat(result.get()).isEqualTo(200);
+                }
+            }
+
+            assertThat(documentRepository.findAll())
+                .hasSize(uploads)
+                .allSatisfy(document -> assertThat(document.getPath()).endsWith(expectedHashes.get(document.getName()) + ".pdf"));
+        }
+
+        @Test
         void uploadApplicantProfileDocumentsPreservesOriginalFilename() {
-            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "cv_profile.pdf", "PDF profile content");
+            MockMultipartFile file = DocumentTestData.createMockPdfFile("files", "cv_profile.pdf", "%PDF-1.4 profile content");
 
             Set<DocumentInformationHolderDTO> uploadedDocs = api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
@@ -437,7 +500,7 @@ class ApplicantResourceTest extends AbstractResourceTest {
             assertThat(uploadedDocs).hasSize(1);
             DocumentInformationHolderDTO uploadedDoc = uploadedDocs.iterator().next();
             assertThat(uploadedDoc.getName()).isEqualTo("cv_profile.pdf");
-            assertThat(uploadedDoc.getSize()).isEqualTo("PDF profile content".getBytes().length);
+            assertThat(uploadedDoc.getSize()).isEqualTo("%PDF-1.4 profile content".getBytes().length);
         }
     }
 }

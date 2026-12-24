@@ -85,7 +85,7 @@ SKIP_SUFFIXES = (
 #
 # @Component and friends are found by Spring's classpath scan. @Entity and @Converter are found by
 # Hibernate's. @Endpoint / @EndpointWebExtension are found by Actuator. @Aspect is woven by AspectJ.
-# @ConfigurationProperties is bound by name from configuration. @JsonComponent is picked up by
+# @ConfigurationProperties is bound by name from configuration. @JsonComponent and @JacksonComponent are picked up by
 # Jackson's Spring integration.
 #
 # The optional package prefix matches a fully-qualified form such as @org.springframework.stereotype.Service,
@@ -95,7 +95,7 @@ ANNOTATION_WIRED = re.compile(
     r"@(?:[A-Za-z_][A-Za-z0-9_$]*\.)*(RestController|Controller|ControllerAdvice|RestControllerAdvice|Component|Service"
     r"|Configuration|AutoConfiguration|Repository|Entity|Embeddable|MappedSuperclass|Converter"
     r"|Endpoint|EndpointWebExtension|ServletEndpoint|Aspect|SpringBootApplication"
-    r"|ConfigurationProperties|JsonComponent|WebFilter|WebServlet|WebListener)\b"
+    r"|ConfigurationProperties|JsonComponent|JacksonComponent|WebFilter|WebServlet|WebListener)\b"
 )
 
 # Files that are unreferenced by construction and are not classes anybody could call.

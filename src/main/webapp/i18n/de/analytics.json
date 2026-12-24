@@ -15,7 +15,8 @@
       "jobDescriptionGeneration": "Stellenbeschreibung Generierung",
       "translation": "Übersetzung Stellenbeschreibung",
       "documentExtraction": "Dokument Extraktion",
-      "emailTemplateTranslation": "Übersetzung E-Mail-Vorlage"
+      "emailTemplateTranslation": "Übersetzung E-Mail-Vorlage",
+      "jobDescriptionAnalysis": "Prüfung der Stellenbeschreibung"
     },
     "chart": {
       "triggers": "Auslösungen",

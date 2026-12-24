@@ -37,9 +37,13 @@ import org.springframework.stereotype.Service;
 public class EmailTemplateService {
 
     /**
-     * Resolved subject + body for a (group, type, language) lookup.
+     * Subject and body of an email before its placeholders are filled.
+     *
+     * @param subject  the subject with placeholders
+     * @param bodyHtml the body with placeholders
+     * @param custom   whether a research group wrote the text, rather than it being a template of the platform
      */
-    public record EmailContent(String subject, String bodyHtml) {}
+    public record EmailContent(String subject, String bodyHtml, boolean custom) {}
 
     private final EmailTemplateRepository emailTemplateRepository;
     private final DefaultEmailTemplateProvider defaultProvider;
@@ -62,7 +66,7 @@ public class EmailTemplateService {
             }
         }
         DefaultContent def = defaultProvider.load(emailType, language);
-        return new EmailContent(def.subject(), def.bodyHtml());
+        return new EmailContent(def.subject(), def.bodyHtml(), false);
     }
 
     /**
@@ -200,12 +204,13 @@ public class EmailTemplateService {
 
     /**
      * Deletes a custom template. The system default (loaded from resource files) takes its place automatically.
+     * Only professors of the template's research group and admins may do this.
      *
      * @param templateId the ID of the custom template to delete
      */
     public void deleteTemplate(UUID templateId) {
         EmailTemplate toDelete = findById(templateId);
-        currentUserService.assertAccessTo(toDelete);
+        currentUserService.assertAdminOrProfessorOf(toDelete.getResearchGroup().getResearchGroupId());
         emailTemplateRepository.delete(toDelete);
     }
 
@@ -230,14 +235,15 @@ public class EmailTemplateService {
      * @return the resolved {@link EmailContent}
      */
     private EmailContent contentFromCustom(EmailTemplate template, Language language) {
-        EmailContent english = new EmailContent(template.getSubjectEn(), template.getBodyHtmlEn());
-        EmailContent german = new EmailContent(template.getSubjectDe(), template.getBodyHtmlDe());
+        EmailContent english = new EmailContent(template.getSubjectEn(), template.getBodyHtmlEn(), true);
+        EmailContent german = new EmailContent(template.getSubjectDe(), template.getBodyHtmlDe(), true);
         EmailContent preferred = language == Language.GERMAN ? german : english;
         EmailContent other = language == Language.GERMAN ? english : german;
         if (isComplete(preferred) || !isComplete(other)) {
             return new EmailContent(
                 StringUtils.isBlank(preferred.subject()) ? other.subject() : preferred.subject(),
-                isBlankHtml(preferred.bodyHtml()) ? other.bodyHtml() : preferred.bodyHtml()
+                isBlankHtml(preferred.bodyHtml()) ? other.bodyHtml() : preferred.bodyHtml(),
+                true
             );
         }
         return other;
@@ -347,12 +353,12 @@ public class EmailTemplateService {
     }
 
     /**
-     * Converts FreeMarker placeholders back into Quill-mention spans for the editor.
+     * Converts FreeMarker placeholders back into Quill-mention spans for the editor and sanitises the result.
      *
      * @param html the stored HTML with FreeMarker placeholders
      * @return the Quill-mention-ready HTML
      */
     private static String toQuill(String html) {
-        return TemplateUtil.convertFreemarkerToQuillMentions(html);
+        return HtmlSanitizer.sanitizeQuillMentions(TemplateUtil.convertFreemarkerToQuillMentions(html));
     }
 }

@@ -30,6 +30,7 @@ import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.usermanagement.repository.UserResearchGroupRoleRepository;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -44,6 +45,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * Service for managing research groups.
@@ -153,18 +155,19 @@ public class ResearchGroupService {
      * Removes a member from the current user's research group.
      * This operation removes both associated roles and direct research group membership.
      * @param userId the ID of the user to remove from the research group
+     * @param researchGroupId the group to remove the user from; only used for admins, who may leave it out
      * @throws EntityNotFoundException if the user is not found or not in the same research group
      */
     @Transactional
-    public void removeMemberFromResearchGroup(UUID userId) {
+    public void removeMemberFromResearchGroup(UUID userId, UUID researchGroupId) {
         // 1) Load the user to remove
         User userToRemove = userRepository
             .findWithResearchGroupRolesByUserId(userId)
             .orElseThrow(() -> EntityNotFoundException.forId("User", userId));
 
         // 2) Resolve the active research group for the current request; non-admins must
-        //    also be acting in the same group as the target user
-        UUID activeGroupId = currentUserService.isAdmin() ? null : currentUserService.getResearchGroupIdIfMember();
+        //    also be a professor of the group the target user belongs to
+        UUID activeGroupId = currentUserService.isAdmin() ? researchGroupId : currentUserService.getResearchGroupIdIfProfessor();
 
         if (!currentUserService.isAdmin()) {
             boolean sharesGroup = userToRemove
@@ -188,7 +191,7 @@ public class ResearchGroupService {
         }
 
         // 4) Determine which group to detach from: for non-admins it's the active group,
-        //    for admins we fall back to the user's first PROFESSOR/EMPLOYEE membership
+        //    for admins the named group, or without one the user's first PROFESSOR/EMPLOYEE membership
         ResearchGroup groupToRemoveFrom = null;
         if (activeGroupId != null) {
             groupToRemoveFrom = userToRemove
@@ -231,6 +234,7 @@ public class ResearchGroupService {
      */
     public ResearchGroupDTO getResearchGroup(UUID researchGroupId) {
         ResearchGroup researchGroup = researchGroupRepository.findByIdElseThrow(researchGroupId);
+        currentUserService.isAdminOrMemberOf(researchGroupId);
         return ResearchGroupDTO.getFromEntity(researchGroup);
     }
 
@@ -268,7 +272,7 @@ public class ResearchGroupService {
      */
     public PageResponseDTO<ResearchGroupDTO> getAllResearchGroups(PageDTO pageDTO) {
         Pageable pageable = PageRequest.of(pageDTO.pageNumber(), pageDTO.pageSize(), Sort.by(Sort.Direction.ASC, "name"));
-        Page<ResearchGroup> page = researchGroupRepository.findAll(pageable);
+        Page<ResearchGroup> page = researchGroupRepository.findByState(ResearchGroupState.ACTIVE, pageable);
         return new PageResponseDTO<>(page.get().map(ResearchGroupDTO::getFromEntity).toList(), page.getTotalElements());
     }
 
@@ -282,9 +286,37 @@ public class ResearchGroupService {
     public ResearchGroupDTO updateResearchGroup(UUID researchGroupId, ResearchGroupDTO researchGroupDTO) {
         currentUserService.isAdminOrMemberOf(researchGroupId);
         ResearchGroup researchGroup = researchGroupRepository.findByIdElseThrow(researchGroupId);
+        assertCanChangeApprovedFields(researchGroup, researchGroupDTO);
         updateEntityFromDTO(researchGroup, researchGroupDTO);
         ResearchGroup updatedResearchGroup = researchGroupRepository.save(researchGroup);
         return ResearchGroupDTO.getFromEntity(updatedResearchGroup);
+    }
+
+    /**
+     * Protects the fields an admin approved. Only admins may change the head or move the group to a different
+     * department; a new name additionally needs a professor of the group and must not be taken.
+     *
+     * @param researchGroup the group as it is stored
+     * @param dto           the requested values
+     */
+    private void assertCanChangeApprovedFields(ResearchGroup researchGroup, ResearchGroupDTO dto) {
+        boolean nameChanged = !dto.name().equals(researchGroup.getName());
+        boolean headChanged = !dto.head().equals(researchGroup.getHead());
+        boolean departmentChanged =
+            dto.departmentId() != null &&
+            researchGroup.getDepartment() != null &&
+            !dto.departmentId().equals(researchGroup.getDepartment().getDepartmentId());
+
+        if ((headChanged || departmentChanged) && !currentUserService.isAdmin()) {
+            throw new AccessDeniedException("Only admins can change the head or department of a research group.");
+        }
+        if (nameChanged) {
+            currentUserService.assertAdminOrProfessorOf(researchGroup.getResearchGroupId());
+            boolean onlyCaseChanged = dto.name().equalsIgnoreCase(researchGroup.getName());
+            if (!onlyCaseChanged && researchGroupRepository.existsByNameIgnoreCase(dto.name())) {
+                throw new ResourceAlreadyExistsException("Research group with name '" + dto.name() + "' already exists");
+            }
+        }
     }
 
     /**
@@ -365,9 +397,8 @@ public class ResearchGroupService {
             .forEach(role -> {
                 role.setRole(UserRole.PROFESSOR);
                 userResearchGroupRoleRepository.save(role);
+                sendApprovedResearchGroupEmail(role.getUser(), saved);
             });
-
-        userRepository.findByUniversityIdIgnoreCase(saved.getUniversityId()).ifPresent(prof -> sendApprovedResearchGroupEmail(prof, group));
 
         return saved;
     }
@@ -486,12 +517,11 @@ public class ResearchGroupService {
 
         ResearchGroup saved = researchGroupRepository.save(researchGroup);
 
-        currentUser.setUniversityId(request.universityId());
-        userRepository.save(currentUser);
+        boolean universityIdConfirmed = linkUniversityIdFromDirectory(currentUser, request.universityId());
 
         ensureUserRoleInGroup(currentUser, saved, UserRole.APPLICANT);
 
-        notifySupportOfNewResearchGroupRequest(saved);
+        notifySupportOfNewResearchGroupRequest(saved, universityIdConfirmed);
 
         return saved;
     }
@@ -538,7 +568,7 @@ public class ResearchGroupService {
             throw new ResourceAlreadyExistsException("Research group with name '" + request.researchGroupName() + "' already exists");
         }
 
-        User professor = resolveProfessorForAdminCreate(request.universityId());
+        User professor = resolveDirectoryUser(request.universityId());
 
         ResearchGroup existingMembership = professor
             .getResearchGroupRoles()
@@ -574,21 +604,49 @@ public class ResearchGroupService {
         return saved;
     }
 
-    private User resolveProfessorForAdminCreate(String universityId) {
+    /**
+     * Resolves a person from the university directory and returns their local account. The directory decides who
+     * holds a university ID, never the request or the value stored on a local account.
+     *
+     * @param universityId the university ID of the person
+     * @return the managed local user
+     * @throws EntityNotFoundException        if the directory does not know the university ID
+     * @throws ResourceAlreadyExistsException if a different local account carries the university ID
+     */
+    private User resolveDirectoryUser(String universityId) {
+        // 1) Ask the directory for the person
         String normalizedUniversityId = StringUtil.normalize(universityId, false);
+        KeycloakUserDTO directoryUser = keycloakUserService
+            .findUserByUniversityId(normalizedUniversityId)
+            .orElseThrow(() -> new EntityNotFoundException("User with universityId '%s' not found".formatted(normalizedUniversityId)));
 
-        return userRepository
+        // 2) The directory identity must not be claimed by another local account
+        boolean claimedByOtherAccount = userRepository
             .findByUniversityIdIgnoreCase(normalizedUniversityId)
-            .orElseGet(() -> {
-                KeycloakUserDTO resolvedUser = keycloakUserService
-                    .findUserByUniversityId(normalizedUniversityId)
-                    .orElseThrow(() ->
-                        new EntityNotFoundException("User with universityId '%s' not found".formatted(normalizedUniversityId))
-                    );
-                return createLocalUserFromKeycloak(resolvedUser);
-            });
+            .filter(user -> !user.getUserId().equals(directoryUser.id()))
+            .isPresent();
+        if (claimedByOtherAccount) {
+            throw new ResourceAlreadyExistsException("The universityId is linked to a different account");
+        }
+
+        // 3) Reuse the account of that identity and only add the missing university ID, or create it
+        return userRepository
+            .findById(directoryUser.id())
+            .map(user -> {
+                if (user.getUniversityId() == null) {
+                    user.setUniversityId(StringUtil.normalize(directoryUser.universityId(), false));
+                }
+                return userRepository.save(user);
+            })
+            .orElseGet(() -> createLocalUserFromKeycloak(directoryUser));
     }
 
+    /**
+     * Creates the local account of a person who is not known locally yet.
+     *
+     * @param keycloakUser the person as the university directory describes them
+     * @return the created user
+     */
     private User createLocalUserFromKeycloak(KeycloakUserDTO keycloakUser) {
         User user = new User();
         user.setUserId(keycloakUser.id());
@@ -596,9 +654,7 @@ public class ResearchGroupService {
         user.setFirstName(StringUtil.normalize(keycloakUser.firstName(), false));
         user.setLastName(StringUtil.normalize(keycloakUser.lastName(), false));
         user.setUniversityId(StringUtil.normalize(keycloakUser.universityId(), false));
-        if (user.getSelectedLanguage() == null) {
-            user.setSelectedLanguage("en");
-        }
+        user.setSelectedLanguage("en");
         return userRepository.save(user);
     }
 
@@ -638,12 +694,12 @@ public class ResearchGroupService {
             </body>
             </html>
             """,
-            currentUser.getFirstName() != null ? currentUser.getFirstName() : "N/A",
-            currentUser.getLastName() != null ? currentUser.getLastName() : "N/A",
-            currentUser.getEmail(),
+            escapeOrDefault(currentUser.getFirstName(), "N/A"),
+            escapeOrDefault(currentUser.getLastName(), "N/A"),
+            escapeOrDefault(currentUser.getEmail(), "N/A"),
             currentUser.getUserId(),
-            currentUser.getUniversityId() != null ? currentUser.getUniversityId() : "Not provided",
-            request.professorName()
+            escapeOrDefault(currentUser.getUniversityId(), "Not provided"),
+            escapeOrDefault(request.professorName(), "N/A")
         );
 
         User support = new User();
@@ -667,8 +723,8 @@ public class ResearchGroupService {
      * Adds multiple members to a research group.
      *
      * Verifies that the current user is an admin or a professor of the target research group
-     * before proceeding. For each provided Keycloak user, this method ensures they exist in
-     * the local database. If a user does not exist locally, they are created. The user is then
+     * before proceeding. TUM users are resolved through the university directory and created locally when they
+     * are not known yet; all other users must already have a local account. The user is then
      * assigned to the specified research group with the role specified on the DTO (defaulting
      * to {@link UserRole#EMPLOYEE} when none is supplied). An email notification is sent only
      * if the user is newly created or if their research group assignment has changed.
@@ -694,66 +750,44 @@ public class ResearchGroupService {
         UUID researchGroupId = dto.researchGroupId();
         List<KeycloakUserDTO> keycloakUsers = dto.keycloakUsers();
         UUID targetGroupId = researchGroupId != null ? researchGroupId : currentUserService.getResearchGroupIdIfMember();
-        if (!currentUserService.isAdmin() && !currentUserService.getCurrentUser().isProfessorOf(targetGroupId)) {
-            throw new AccessDeniedException("Only admins and professors of the research group can add members.");
-        }
+        currentUserService.assertAdminOrProfessorOf(targetGroupId);
         if (targetRole == UserRole.PROFESSOR && !currentUserService.isAdmin()) {
             throw new AccessDeniedException("Only admins can add professors to a research group.");
         }
         ResearchGroup researchGroup = researchGroupRepository.findByIdElseThrow(targetGroupId);
 
         for (KeycloakUserDTO keycloakUser : keycloakUsers) {
-            // 2) Look up the local user by universityId for TUM users, by userId for everyone else
-            User user;
-            if (keycloakUser.universityId() != null && !keycloakUser.universityId().isBlank()) {
-                user = userRepository.findByUniversityIdIgnoreCase(keycloakUser.universityId()).orElse(null);
-            } else {
-                user = userRepository.findById(keycloakUser.id()).orElse(null);
+            // 2) Resolve the person: TUM users through the university directory, everyone else by their local account.
+            //    Only the identifiers of the request are used, so it cannot change or invent an account
+            boolean isDirectoryUser = keycloakUser.universityId() != null && !keycloakUser.universityId().isBlank();
+            User user = isDirectoryUser
+                ? resolveDirectoryUser(keycloakUser.universityId())
+                : userRepository.findById(keycloakUser.id()).orElseThrow(() -> EntityNotFoundException.forId("User", keycloakUser.id()));
+
+            // 3) Reject admins, users who already belong to this group, and, when adding an employee, professors of
+            //    another group: they keep global PROFESSOR authority, so their permissions would be ambiguous
+            if (userResearchGroupRoleRepository.existsByUserAndRole(user, UserRole.ADMIN)) {
+                throw new AccessDeniedException("Admins cannot be added to a research group.");
+            }
+            if (userResearchGroupRoleRepository.existsByUserAndResearchGroup(user, researchGroup)) {
+                throw new AlreadyMemberOfResearchGroupException(
+                    "User '%s %s' is already a member of this research group.".formatted(user.getFirstName(), user.getLastName())
+                );
+            }
+            if (
+                targetRole == UserRole.EMPLOYEE &&
+                userResearchGroupRoleRepository.existsByUserAndRoleAndResearchGroupIsNotNull(user, UserRole.PROFESSOR)
+            ) {
+                throw new AlreadyMemberOfResearchGroupException(
+                    "User '%s %s' is a professor of another research group.".formatted(user.getFirstName(), user.getLastName())
+                );
             }
 
-            if (user != null) {
-                // 3) Reject a user who already belongs to this group, and — when adding them as an
-                //    employee — one who leads another group: a professor keeps global PROFESSOR authority,
-                //    so an EMPLOYEE role elsewhere would leave their effective permissions ambiguous
-                if (userResearchGroupRoleRepository.existsByUserAndResearchGroup(user, researchGroup)) {
-                    throw new AlreadyMemberOfResearchGroupException(
-                        "User '%s %s' is already a member of this research group.".formatted(
-                            keycloakUser.firstName(),
-                            keycloakUser.lastName()
-                        )
-                    );
-                }
-                if (
-                    targetRole == UserRole.EMPLOYEE &&
-                    userResearchGroupRoleRepository.existsByUserAndRoleAndResearchGroupIsNotNull(user, UserRole.PROFESSOR)
-                ) {
-                    throw new AlreadyMemberOfResearchGroupException(
-                        "User '%s %s' is a professor of another research group.".formatted(
-                            keycloakUser.firstName(),
-                            keycloakUser.lastName()
-                        )
-                    );
-                }
-            } else {
-                // 4) Create a local user from the Keycloak data the first time we see this person
-                user = new User();
-                user.setUserId(keycloakUser.id());
-                user.setEmail(keycloakUser.email());
-                user.setFirstName(keycloakUser.firstName());
-                user.setLastName(keycloakUser.lastName());
-                user.setUniversityId(keycloakUser.universityId());
-            }
-
-            // 5) Persist the user and give them the requested role in the target group, which also settles an open
-            //    employee access request
-            if (user.getSelectedLanguage() == null) {
-                user.setSelectedLanguage("en");
-            }
-            userRepository.save(user);
+            // 4) Give them the requested role in the target group, which also settles an open employee access request
             ensureUserRoleInGroup(user, researchGroup, targetRole);
             userSettingService.setBool(user.getUserId(), EMPLOYEE_ACCESS_REQUESTED, false);
 
-            // 6) Tell the user they were added to the group
+            // 5) Tell the user they were added to the group
             sendWelcomeToResearchGroupEmail(user, researchGroup);
         }
     }
@@ -761,8 +795,8 @@ public class ResearchGroupService {
     /**
      * Ensures a user has a specific role within a research group.
      * If the user already has a role in the group, it will be updated to the new role if different.
-     * If the user has no role in the group, a role without a research group (e.g. the applicant role) is
-     * reused when present; otherwise a new role mapping is created.
+     * If the user has no role in the group, a role without a research group (the applicant role, never the admin
+     * role) is reused when present; otherwise a new role mapping is created.
      *
      * @param user          The user to assign the role to.
      * @param researchGroup The research group for the role.
@@ -795,7 +829,7 @@ public class ResearchGroupService {
             Optional<UserResearchGroupRole> roleWithoutGroup = userResearchGroupRoleRepository
                 .findAllByUser(user)
                 .stream()
-                .filter(role -> role.getResearchGroup() == null)
+                .filter(role -> role.getResearchGroup() == null && role.getRole() != UserRole.ADMIN)
                 .findFirst();
 
             if (roleWithoutGroup.isPresent()) {
@@ -814,7 +848,26 @@ public class ResearchGroupService {
         }
     }
 
-    private void notifySupportOfNewResearchGroupRequest(ResearchGroup rg) {
+    /**
+     * Stores the university ID on the user's account if the directory confirms that it belongs to them.
+     *
+     * @param user         the signed-in user
+     * @param universityId the university ID the user entered
+     * @return whether the directory confirmed the university ID
+     */
+    private boolean linkUniversityIdFromDirectory(User user, String universityId) {
+        boolean confirmed = keycloakUserService
+            .findUserByUniversityId(universityId)
+            .filter(directoryUser -> user.getUserId().equals(directoryUser.id()))
+            .isPresent();
+        if (confirmed && user.getUniversityId() == null) {
+            user.setUniversityId(StringUtil.normalize(universityId, false));
+            userRepository.save(user);
+        }
+        return confirmed;
+    }
+
+    private void notifySupportOfNewResearchGroupRequest(ResearchGroup rg, boolean universityIdConfirmed) {
         String emailBody = String.format(
             """
             <html>
@@ -822,10 +875,15 @@ public class ResearchGroupService {
                 <h2>New Research Group Request</h2>
                 <p>A new research group has been requested and is awaiting approval.</p>
 
+                <p>%s</p>
+
                 <p>Please review and approve or deny this research group request in the admin panel.</p>
             </body>
             </html>
-            """
+            """,
+            universityIdConfirmed
+                ? "The university ID in the request belongs to the account that sent it."
+                : "The university ID in the request could not be confirmed for the account that sent it. Please check who sent it."
         );
 
         User support = new User();
@@ -861,6 +919,10 @@ public class ResearchGroupService {
             .build();
 
         emailSender.sendAsync(email);
+    }
+
+    private static String escapeOrDefault(String value, String fallback) {
+        return value == null ? fallback : HtmlUtils.htmlEscape(value, StandardCharsets.UTF_8.name());
     }
 
     /**

@@ -2,6 +2,7 @@ package de.tum.cit.aet.core.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.net.httpserver.HttpServer;
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
@@ -27,6 +28,9 @@ import de.tum.cit.aet.utility.testdata.ApplicationTestData;
 import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -34,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
@@ -408,6 +413,7 @@ class PDFExportResourceTest extends AbstractResourceTest {
         @ValueSource(booleans = { true, false })
         void shouldIncludeTheEqualOpportunitiesAndDataProtectionStatementsWhenExportingAJob(boolean suitableForDisabled) {
             job.setSuitableForDisabled(suitableForDisabled);
+            job.setState(JobState.PUBLISHED);
             jobRepository.saveAndFlush(job);
             Map<String, String> labels = createCompleteLabelsMap();
             labels.put("equalOpportunities", "Equal Opportunities Statement");
@@ -430,6 +436,20 @@ class PDFExportResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldRejectExportWhenLabelsAreTooLong() {
+            api
+                .withoutPostProcessors()
+                .postAndRead(
+                    BASE_URL + "/job/" + job.getJobId() + "/pdf",
+                    Map.of("overview", "a".repeat(1001)),
+                    Void.class,
+                    400,
+                    MediaType.APPLICATION_JSON,
+                    MediaType.APPLICATION_PDF
+                );
+        }
+
+        @Test
         void shouldHandleJobWithNullFields() {
             ResearchGroup groupWithNoContact = ResearchGroupTestData.newRgOptional();
             groupWithNoContact = researchGroupRepository.save(groupWithNoContact);
@@ -437,16 +457,14 @@ class PDFExportResourceTest extends AbstractResourceTest {
             User prof = UserTestData.savedProfessor(userRepository, groupWithNoContact);
             Job jobWithEmptyContact = JobTestData.savedNull(jobRepository, prof, groupWithNoContact);
 
+            String url = BASE_URL + "/job/" + jobWithEmptyContact.getJobId() + "/pdf";
+
             byte[] result = api
-                .withoutPostProcessors()
-                .postAndReturnBytes(
-                    BASE_URL + "/job/" + jobWithEmptyContact.getJobId() + "/pdf",
-                    createCompleteLabelsMap(),
-                    200,
-                    MediaType.APPLICATION_PDF
-                );
+                .with(JwtPostProcessors.jwtUser(prof.getUserId(), "ROLE_PROFESSOR"))
+                .postAndReturnBytes(url, createCompleteLabelsMap(), 200, MediaType.APPLICATION_PDF);
 
             assertValidPdf(result);
+            api.withoutPostProcessors().postAndRead(url, createCompleteLabelsMap(), Void.class, 404, MediaType.APPLICATION_PDF);
         }
 
         @ParameterizedTest
@@ -624,6 +642,61 @@ class PDFExportResourceTest extends AbstractResourceTest {
             );
 
             assertValidPdf(result);
+        }
+
+        @Test
+        void shouldNotLoadExternalResourcesWhenDescriptionRefersToThem() throws IOException {
+            AtomicInteger requests = new AtomicInteger();
+            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            server.createContext("/", exchange -> {
+                requests.incrementAndGet();
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+            });
+            server.start();
+            try {
+                String origin = "http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort();
+                JobFormDTO jobFormDTO = new JobFormDTO(
+                    UUID.randomUUID(),
+                    "Software Engineer",
+                    "AI Research",
+                    SubjectArea.COMPUTER_SCIENCE,
+                    professor.getUserId(),
+                    Campus.GARCHING,
+                    null,
+                    null,
+                    20,
+                    null,
+                    null,
+                    null,
+                    0,
+                    null,
+                    "<p>Job <img src=\"" + origin + "/a.png\"></p>",
+                    "Stellenbeschreibung",
+                    JobState.DRAFT,
+                    null,
+                    true,
+                    false,
+                    null,
+                    null,
+                    null
+                );
+                Map<String, String> labels = createCompleteLabelsMap();
+                JobPreviewRequest request = new JobPreviewRequest(jobFormDTO, labels);
+
+                byte[] result = asProfessor(professor).postAndReturnBytes(
+                    BASE_URL + "/job/preview/pdf",
+                    request,
+                    200,
+                    MediaType.APPLICATION_PDF
+                );
+
+                assertValidPdf(result);
+            } finally {
+                server.stop(0);
+            }
+
+            assertThat(requests).hasValue(0);
         }
 
         @Test

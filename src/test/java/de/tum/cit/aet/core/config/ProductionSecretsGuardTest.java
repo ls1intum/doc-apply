@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.mock.env.MockEnvironment;
 
 class ProductionSecretsGuardTest {
 
@@ -29,7 +30,7 @@ class ProductionSecretsGuardTest {
     }
 
     private static ProductionSecretsGuard guard(Environment environment, String otp, String rpId, String kcSecret) {
-        return new ProductionSecretsGuard(environment, otp, rpId, kcSecret);
+        return new ProductionSecretsGuard(environment, otp, rpId, kcSecret, true, false);
     }
 
     @Nested
@@ -44,6 +45,21 @@ class ProductionSecretsGuardTest {
     }
 
     @Nested
+    class WithSocialLogin {
+
+        @Test
+        void shouldThrowWhenOnlySocialLoginIsActiveAndOtpSecretIsBuiltIn() {
+            MockEnvironment environment = new MockEnvironment();
+            environment.setActiveProfiles("dev", "social-login");
+
+            assertThatThrownBy(() -> guard(environment, DEFAULT_OTP_SECRET, "localhost", DEFAULT_KEYCLOAK_ADMIN_CLIENT_SECRET))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("OTP_HMAC_SECRET")
+                .hasMessageNotContaining("APP_WEBAUTHN_RP_ID");
+        }
+    }
+
+    @Nested
     class InProduction {
 
         @Test
@@ -51,6 +67,23 @@ class ProductionSecretsGuardTest {
             assertThatCode(() ->
                 guard(environment(true), GOOD_OTP_SECRET, GOOD_RP_ID, GOOD_KEYCLOAK_CLIENT_SECRET)
             ).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "false, false", "true, true" })
+        void shouldThrowWhenEmailsAreNotSentOrAreLogged(boolean emailEnabled, boolean emailBodyLogged) {
+            assertThatThrownBy(() ->
+                new ProductionSecretsGuard(
+                    environment(true),
+                    GOOD_OTP_SECRET,
+                    GOOD_RP_ID,
+                    GOOD_KEYCLOAK_CLIENT_SECRET,
+                    emailEnabled,
+                    emailBodyLogged
+                )
+            )
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("aet.email");
         }
 
         @ParameterizedTest(name = "should name {3}")

@@ -1,24 +1,27 @@
 package de.tum.cit.aet.core.config;
 
+import de.tum.cit.aet.core.security.CookieRequestOriginFilter;
 import de.tum.cit.aet.core.security.CustomJwtAuthenticationConverter;
 import de.tum.cit.aet.core.security.SpaWebFilter;
 import de.tum.cit.aet.core.security.UnrecoverableTokenCookieClearingEntryPoint;
-import jakarta.servlet.http.Cookie;
+import de.tum.cit.aet.core.util.CookieUtils;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
-import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.filter.CorsFilter;
-import org.springframework.web.util.WebUtils;
+import org.springframework.web.util.UriComponents;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Configuration
 @EnableMethodSecurity(securedEnabled = true)
@@ -26,23 +29,64 @@ public class SecurityConfiguration {
 
     private final CustomJwtAuthenticationConverter customJwtAuthenticationConverter;
     private final CorsFilter corsFilter;
+    private final Set<String> allowedOrigins;
+    private final String contentSecurityPolicy;
+    private final boolean apiDocsEnabled;
 
-    public SecurityConfiguration(CustomJwtAuthenticationConverter customJwtAuthenticationConverter, CorsFilter corsFilter) {
+    public SecurityConfiguration(
+        CustomJwtAuthenticationConverter customJwtAuthenticationConverter,
+        CorsFilter corsFilter,
+        @Value("${app.webauthn.allowed-origins:http://localhost:4200,http://localhost:8080}") Set<String> allowedOrigins,
+        @Value("${keycloak.url}") String keycloakUrl,
+        @Value("${springdoc.api-docs.enabled:false}") boolean apiDocsEnabled
+    ) {
         this.customJwtAuthenticationConverter = customJwtAuthenticationConverter;
         this.corsFilter = corsFilter;
+        this.allowedOrigins = allowedOrigins;
+        this.contentSecurityPolicy = contentSecurityPolicy(keycloakUrl);
+        this.apiDocsEnabled = apiDocsEnabled;
+    }
+
+    /**
+     * Builds the policy the client runs under. It loads everything from its own origin, except that staff sign in
+     * through Keycloak and uploaded files are shown from memory. Styles stay inline because Angular and the
+     * editor set them at runtime.
+     *
+     * @param keycloakUrl base URL of the Keycloak instance
+     * @return the policy directives
+     */
+    private static String contentSecurityPolicy(String keycloakUrl) {
+        UriComponents keycloak = UriComponentsBuilder.fromUriString(keycloakUrl).build();
+        String keycloakOrigin =
+            keycloak.getScheme() + "://" + keycloak.getHost() + (keycloak.getPort() == -1 ? "" : ":" + keycloak.getPort());
+        return String.join(
+            "; ",
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob:",
+            "font-src 'self' data:",
+            "connect-src 'self' " + keycloakOrigin,
+            "frame-src 'self' blob: " + keycloakOrigin,
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'self'"
+        );
     }
 
     /**
      * Spring Security configuration.
      *
-     * CSRF protection is off because the API is stateless and authenticated per request by a token rather
-     * than by an ambient session cookie. HTTP Strict Transport Security is off because the reverse proxy,
+     * Spring's CSRF tokens are off. Staff authenticate by a header that no foreign page can set, and for
+     * applicants, whose session is a cookie, {@link CookieRequestOriginFilter} refuses state-changing requests
+     * from another origin. HTTP Strict Transport Security is off because the reverse proxy,
      * typically nginx, sets that header itself.
      *
-     * The authorization rules are evaluated in the order they are declared. Two of the endpoints opened
-     * there are not actually public and are guarded elsewhere: a reference letter authenticates by the
-     * token in its own path, and the Prometheus endpoint is restricted by IP address. Which URLs reach
-     * the client rather than a controller is decided by {@link SpaWebFilter}, worth reading alongside
+     * The authorization rules are evaluated in the order they are declared. The reference letter endpoint is
+     * opened there but not actually public, because it authenticates by the token in its own path. The
+     * management endpoints, Prometheus included, need the admin role. Which URLs reach the client rather than
+     * a controller is decided by {@link SpaWebFilter}, worth reading alongside
      * these rules.
      *
      * @param http the {@link HttpSecurity} to modify
@@ -54,10 +98,11 @@ public class SecurityConfiguration {
         http
             .csrf(CsrfConfigurer::disable)
             .addFilterBefore(corsFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(new CookieRequestOriginFilter(allowedOrigins), CorsFilter.class)
             .addFilterAfter(new SpaWebFilter(), BasicAuthenticationFilter.class)
             .headers(headers ->
                 headers
-                    .contentSecurityPolicy(csp -> csp.policyDirectives("script-src 'self' 'unsafe-inline'"))
+                    .contentSecurityPolicy(csp -> csp.policyDirectives(contentSecurityPolicy))
                     .frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)
                     .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                     .httpStrictTransportSecurity((HeadersConfigurer.HstsConfig::disable))
@@ -92,10 +137,8 @@ public class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers("/management/info", "/management/health")
                     .permitAll()
-                    .requestMatchers("/api/*/admin/**")
+                    .requestMatchers("/api/admin/**", "/api/*/admin/**")
                     .hasRole("ADMIN")
-                    .requestMatchers("/api/*/public/**")
-                    .permitAll()
                     .requestMatchers("/api/public/config")
                     .permitAll()
                     .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/public/address-suggestions")
@@ -112,7 +155,9 @@ public class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers("/api/auth/refresh")
                     .permitAll()
-                    .requestMatchers("/api/export/job/**")
+                    .requestMatchers("/api/export/job/preview/pdf")
+                    .authenticated()
+                    .requestMatchers("/api/export/job/*/pdf")
                     .permitAll()
                     .requestMatchers("/api/reference-letters/**")
                     .permitAll()
@@ -129,49 +174,23 @@ public class SecurityConfiguration {
                     .authenticated()
                     .requestMatchers("/login/webauthn")
                     .permitAll()
-                    .requestMatchers("/websocket/**")
-                    .permitAll()
                     .requestMatchers("/.well-known/jwks.json")
                     .permitAll()
                     .requestMatchers("/.well-known/assetlinks.json")
                     .permitAll()
-                    .requestMatchers("/management/prometheus/**")
-                    .permitAll()
-                    .requestMatchers(("/api-docs"))
-                    .permitAll()
-                    .requestMatchers(("/api-docs.yaml"))
-                    .permitAll()
-                    .requestMatchers("/swagger-ui/**")
-                    .permitAll()
+                    .requestMatchers("/management/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers("/api-docs/**", "/api-docs.yaml", "/swagger-ui/**")
+                    .access((authentication, context) -> new AuthorizationDecision(apiDocsEnabled))
+                    .anyRequest()
+                    .denyAll()
             )
             .oauth2ResourceServer(oauth2 ->
                 oauth2
                     .authenticationEntryPoint(new UnrecoverableTokenCookieClearingEntryPoint())
-                    .bearerTokenResolver(bearerTokenResolver())
+                    .bearerTokenResolver(CookieUtils.bearerTokenResolver())
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(customJwtAuthenticationConverter))
             );
         return http.build();
-    }
-
-    /**
-     * Resolves the bearer token read-only: it returns the 'access_token' cookie value (app-issued applicant
-     * sessions) and otherwise falls back to the Authorization header (TUM staff Keycloak tokens).
-     *
-     * It intentionally never refreshes here. Refresh-token rotation is single-use with replay detection, so
-     * performing it during request resolution races the concurrent requests a page reload fires and trips
-     * replay detection, revoking the whole session. Refreshing an expired app session is handled solely by
-     * POST /api/auth/refresh.
-     *
-     * @return a read-only BearerTokenResolver
-     */
-    private BearerTokenResolver bearerTokenResolver() {
-        DefaultBearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
-        return request -> {
-            Cookie accessCookie = WebUtils.getCookie(request, "access_token");
-            if (accessCookie != null && accessCookie.getValue() != null && !accessCookie.getValue().isBlank()) {
-                return accessCookie.getValue();
-            }
-            return defaultResolver.resolve(request);
-        };
     }
 }

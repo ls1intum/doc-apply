@@ -23,11 +23,18 @@ import freemarker.template.TemplateException;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 @Service
 public class TemplateProcessingService {
@@ -36,6 +43,9 @@ public class TemplateProcessingService {
     private static final String EMAIL_COMPONENTS_IMPORT = "<#import \"base/email-components.ftl\" as ui>" + System.lineSeparator();
     private final Configuration freemarkerConfig;
     private final SiteSettingService siteSettingService;
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{\\s*(\\w+)!?\\s*}");
+    private static final Pattern LINE_BREAKS = Pattern.compile("[\\r\\n]+");
+    private static final Set<String> KNOWN_VARIABLES = TemplateVariable.getTemplateVariables();
     private static final String BASE_RAW_TEMPLATE = "base/raw.ftl";
     private static final String NOTIFICATION_SETTINGS_LINK = "NOTIFICATION_SETTINGS_LINK";
     private static final String NOTIFICATION_SETTINGS_PATH = "/settings?tab=notifications";
@@ -58,22 +68,70 @@ public class TemplateProcessingService {
     }
 
     /**
-     * Renders a raw subject string using FreeMarker variables.
+     * Fills the placeholders of a subject. The subject is never compiled, because research groups can write it.
      *
-     * @param rawSubject the raw subject string
+     * @param rawSubject the subject with placeholders
      * @param content    the domain object for variable binding
      * @return the rendered and prefixed subject line
      */
     public String renderSubject(String rawSubject, Object content) {
-        try {
-            Map<String, Object> dataModel = content == null ? new HashMap<>() : createDataModel(content);
-            dataModel.put(TemplateVariable.SITE_NAME.getValue(), siteSettingService.getSiteName());
-            Template subjectTemplate = new Template("subject", new StringReader(rawSubject), freemarkerConfig);
-            String renderedSubject = render(subjectTemplate, dataModel);
-            return siteSettingService.getSiteName() + " - " + renderedSubject;
-        } catch (IOException ex) {
-            throw new TemplateProcessingException("Failed to render subject template", ex);
-        }
+        Map<String, Object> dataModel = content == null ? new HashMap<>() : createDataModel(content);
+        dataModel.put(TemplateVariable.SITE_NAME.getValue(), siteSettingService.getSiteName());
+        return prefixSubject(fillPlaceholders(rawSubject, dataModel, UnaryOperator.identity()));
+    }
+
+    /**
+     * Puts the site name in front of a subject and keeps the result on one line.
+     *
+     * @param subject the plain subject text
+     * @return the prefixed subject line
+     */
+    public String prefixSubject(String subject) {
+        return siteSettingService.getSiteName() + " - " + LINE_BREAKS.matcher(subject).replaceAll(" ");
+    }
+
+    /**
+     * Replaces the known placeholders in a text with their values. Everything else stays as written, and a
+     * placeholder without a value becomes empty.
+     *
+     * @param text      the text with placeholders
+     * @param dataModel the values by variable name
+     * @param encoder   prepares a value for the place it is inserted at
+     * @return the text with its placeholders replaced
+     */
+    private static String fillPlaceholders(String text, Map<String, Object> dataModel, UnaryOperator<String> encoder) {
+        return PLACEHOLDER.matcher(text).replaceAll(match -> {
+            String variable = match.group(1);
+            if (!KNOWN_VARIABLES.contains(variable)) {
+                return Matcher.quoteReplacement(match.group());
+            }
+            return Matcher.quoteReplacement(encoder.apply(Objects.toString(dataModel.get(variable), "")));
+        });
+    }
+
+    /**
+     * Renders an email body that a research group wrote. Its placeholders are filled with escaped values and
+     * the text is never compiled.
+     *
+     * @param language                 the email language
+     * @param bodyHtml                 the sanitized body with placeholders
+     * @param content                  the domain object (e.g. Application, Job) for variable binding
+     * @param signoff                  which sign-off the layout should append after the body
+     * @param notificationSettingsLink whether the footer links to the notification settings page
+     * @return the fully rendered HTML email body
+     * @throws TemplateProcessingException if the layout cannot be rendered
+     */
+    public String renderCustomTemplate(
+        @NonNull Language language,
+        @NonNull String bodyHtml,
+        @NonNull Object content,
+        @NonNull SignoffType signoff,
+        boolean notificationSettingsLink
+    ) {
+        Map<String, Object> dataModel = createDataModel(content);
+        addMetaData(language, dataModel);
+        String htmlBody = fillPlaceholders(bodyHtml, dataModel, value -> HtmlUtils.htmlEscape(value, StandardCharsets.UTF_8.name()));
+        return renderLayout(language, htmlBody, false, signoff, notificationSettingsLink, dataModel);
     }
 
     /**

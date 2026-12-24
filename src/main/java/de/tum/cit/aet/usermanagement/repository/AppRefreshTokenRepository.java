@@ -25,7 +25,7 @@ public interface AppRefreshTokenRepository extends JpaRepository<AppRefreshToken
     int revokeIfActive(@Param("jti") String jti);
 
     /**
-     * Revokes every active refresh token belonging to the given user (used on logout and on replay detection).
+     * Revokes every active refresh token belonging to the given user (used on replay detection).
      *
      * @param userId the user whose tokens should be revoked
      * @return the number of rows updated
@@ -33,6 +33,16 @@ public interface AppRefreshTokenRepository extends JpaRepository<AppRefreshToken
     @Modifying
     @Query("update AppRefreshToken t set t.revoked = true where t.userId = :userId and t.revoked = false")
     int revokeAllForUser(@Param("userId") UUID userId);
+
+    /**
+     * Deletes every refresh token of the given user. Unlike a revoked token, a deleted one is simply unknown
+     * when another device presents it later, so it does not count as a replay that ends newer sessions.
+     *
+     * @param userId the user whose tokens should be deleted
+     */
+    @Modifying
+    @Query("DELETE FROM AppRefreshToken t WHERE t.userId = :userId")
+    void deleteAllForUser(@Param("userId") UUID userId);
 
     /**
      * Deletes all refresh-token records that expired before the given instant (scheduled cleanup).

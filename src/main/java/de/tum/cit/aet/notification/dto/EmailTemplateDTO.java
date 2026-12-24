@@ -2,6 +2,7 @@ package de.tum.cit.aet.notification.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.notification.constants.EmailType;
+import jakarta.validation.Valid;
 import java.util.UUID;
 
 /**
@@ -12,6 +13,6 @@ import java.util.UUID;
 public record EmailTemplateDTO(
     UUID emailTemplateId,
     EmailType emailType,
-    EmailTemplateTranslationDTO english,
-    EmailTemplateTranslationDTO german
+    @Valid EmailTemplateTranslationDTO english,
+    @Valid EmailTemplateTranslationDTO german
 ) {}

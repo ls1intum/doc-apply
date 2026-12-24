@@ -1,9 +1,9 @@
 package de.tum.cit.aet.core.security.oauth2;
 
+import de.tum.cit.aet.core.exception.UnauthorizedException;
 import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.usermanagement.domain.User;
-import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
 import de.tum.cit.aet.usermanagement.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,7 +45,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         OAuth2User principal = token.getPrincipal();
 
         String email = principal.getAttribute("email");
-        if (email == null || email.isBlank() || !isEmailVerified(registrationId, principal)) {
+        if (email == null || email.isBlank() || !isTrue(principal.getAttribute("email_verified"))) {
             log.warn("Rejecting {} login: missing or unverified email", registrationId);
             response.sendRedirect(clientUrl + "/?login_error=email");
             return;
@@ -56,19 +56,13 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             firstName(registrationId, principal, request),
             lastName(registrationId, principal, request)
         );
-        AuthResponseDTO tokens = appTokenService.issueFor(user);
-        CookieUtils.setAuthCookies(response, tokens);
-        response.sendRedirect(clientUrl + "/");
-    }
-
-    /**
-     * Apple only returns verified emails. For Google we require the {@code email_verified} claim to be true.
-     */
-    private boolean isEmailVerified(String registrationId, OAuth2User principal) {
-        if (APPLE.equals(registrationId)) {
-            return true;
+        try {
+            CookieUtils.setAuthCookies(response, appTokenService.issueFor(user));
+        } catch (UnauthorizedException ex) {
+            response.sendRedirect(clientUrl + "/?login_error=account");
+            return;
         }
-        return isTrue(principal.getAttribute("email_verified"));
+        response.sendRedirect(clientUrl + "/");
     }
 
     /**

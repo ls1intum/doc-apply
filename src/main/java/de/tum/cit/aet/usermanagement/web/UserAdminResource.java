@@ -87,7 +87,7 @@ public class UserAdminResource {
     @Admin
     @PostMapping
     public ResponseEntity<AdminUserDetailDTO> createUser(@RequestBody @Valid CreateUserDTO dto) {
-        log.info("POST /api/admin/users - Creating user email={}", dto.email());
+        log.info("POST /api/admin/users - Creating user");
         UUID userId = userAdminService.create(dto);
         return ResponseEntity.status(201).body(userAdminService.getUserDetail(userId));
     }
