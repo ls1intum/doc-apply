@@ -1,8 +1,10 @@
 package de.tum.cit.aet.usermanagement.web;
 
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.core.exception.UnauthorizedException;
 import de.tum.cit.aet.core.security.annotations.Authenticated;
 import de.tum.cit.aet.core.security.annotations.Public;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.core.util.CookieUtils;
 import de.tum.cit.aet.core.util.HttpUtils;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
@@ -46,19 +48,26 @@ public class AuthenticationResource {
     private final LocalAuthenticationService localAuthenticationService;
     private final TokenRefreshDispatcher tokenRefreshDispatcher;
     private final OtpFlowService otpFlowService;
+    private final RequestRateLimiter requestRateLimiter;
 
     /**
      * Authenticates a user via email and password and sets an access token as an HttpOnly cookie.
      *
      * @param loginRequest the DTO containing the user's email and password
+     * @param request      the HTTP servlet request, used to determine the client IP
      * @param response     the HTTP servlet response used to set the authentication cookie
      * @return HTTP 200 OK if login is successful and the cookie is set
      * @throws UnauthorizedException if login credentials are invalid
      */
     @Public
     @PostMapping("/login")
-    public AuthSessionInfoDTO login(@Valid @RequestBody LoginRequestDTO loginRequest, HttpServletResponse response) {
-        log.info("POST /api/auth/login - Authenticating {}", loginRequest.email());
+    public AuthSessionInfoDTO login(
+        @Valid @RequestBody LoginRequestDTO loginRequest,
+        HttpServletRequest request,
+        HttpServletResponse response
+    ) {
+        log.info("POST /api/auth/login - Authenticating with email and password");
+        requestRateLimiter.acquire(RateLimit.LOGIN_PER_CLIENT, HttpUtils.getClientIp(request));
         AuthResponseDTO tokens = localAuthenticationService.loginWithCredentials(loginRequest.email(), loginRequest.password());
         CookieUtils.setAuthCookies(response, tokens);
         return new AuthSessionInfoDTO(tokens.expiresIn(), tokens.refreshExpiresIn());
@@ -160,8 +169,10 @@ public class AuthenticationResource {
         HttpServletRequest request,
         HttpServletResponse response
     ) {
-        log.info("POST /api/auth/otp-complete - Completing {} for {}", body.purpose(), body.email());
-        return otpFlowService.otpComplete(body, HttpUtils.getClientIp(request), response);
+        log.info("POST /api/auth/otp-complete - Completing {}", body.purpose());
+        String clientIp = HttpUtils.getClientIp(request);
+        requestRateLimiter.acquire(RateLimit.OTP_COMPLETE_PER_CLIENT, clientIp);
+        return otpFlowService.otpComplete(body, clientIp, response);
     }
 
     @Authenticated

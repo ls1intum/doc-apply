@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.AbstractResourceTest;
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.usermanagement.constants.OtpPurpose;
+import de.tum.cit.aet.usermanagement.domain.EmailVerificationOtp;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthSessionInfoDTO;
 import de.tum.cit.aet.usermanagement.dto.auth.LoginRequestDTO;
@@ -105,6 +107,28 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
         doReturn(Optional.of(user)).when(userService).findByEmail(EMAIL);
 
         api.postAndRead(LOGIN_PATH, new LoginRequestDTO(EMAIL, PASSWORD), Void.class, 401);
+    }
+
+    @Test
+    void shouldRefuseValidCredentialsWhenAccountCollectedTooManyFailures() {
+        doReturn(Optional.of(user)).when(userService).findByEmail(EMAIL);
+        for (int i = 0; i < RateLimit.LOGIN_FAILURES_PER_ACCOUNT.getMaxRequests(); i++) {
+            api.postAndRead(LOGIN_PATH, new LoginRequestDTO(EMAIL, "wrong-password"), Void.class, 401);
+        }
+
+        api.postAndRead(LOGIN_PATH, new LoginRequestDTO(EMAIL, PASSWORD), Void.class, 429);
+    }
+
+    @Test
+    void shouldRejectValidCodeWhenEmailCollectedTooManyWrongAttempts() {
+        UserTestData.savedUserAll(userRepository, UUID.randomUUID(), EMAIL, "Max", "Applicant");
+        EmailVerificationOtp burned = EmailVerificationOtpTestData.savedActiveOtp(otpRepository, EMAIL, "87654321", otpHmacSecret);
+        burned.setAttempts(10);
+        burned.setUsed(true);
+        otpRepository.saveAndFlush(burned);
+        EmailVerificationOtpTestData.savedActiveOtp(otpRepository, EMAIL, OTP_CODE, otpHmacSecret);
+
+        api.postAndRead(OTP_COMPLETE_PATH, new OtpCompleteDTO(EMAIL, OTP_CODE, OtpPurpose.LOGIN, null), Void.class, 401);
     }
 
     @Nested

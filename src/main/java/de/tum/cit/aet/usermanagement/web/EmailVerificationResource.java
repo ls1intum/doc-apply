@@ -1,6 +1,10 @@
 package de.tum.cit.aet.usermanagement.web;
 
+import de.tum.cit.aet.core.constants.RateLimit;
+import de.tum.cit.aet.core.security.annotations.Authenticated;
 import de.tum.cit.aet.core.security.annotations.Public;
+import de.tum.cit.aet.core.service.CurrentUserService;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.core.util.HttpUtils;
 import de.tum.cit.aet.usermanagement.service.EmailVerificationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,22 +28,30 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmailVerificationResource {
 
     private final EmailVerificationService service;
+    private final CurrentUserService currentUserService;
+    private final RequestRateLimiter requestRateLimiter;
 
-    public EmailVerificationResource(EmailVerificationService service) {
+    public EmailVerificationResource(
+        EmailVerificationService service,
+        CurrentUserService currentUserService,
+        RequestRateLimiter requestRateLimiter
+    ) {
         this.service = service;
+        this.currentUserService = currentUserService;
+        this.requestRateLimiter = requestRateLimiter;
     }
 
     /**
-     * Sends a welcome/confirmation email after successful registration.
+     * Sends a welcome/confirmation email to the current user after successful registration.
      *
-     * @param body the request body containing the email address and optional registration flag
      * @return HTTP 202 Accepted if the email was queued for sending
      */
+    @Authenticated
     @PostMapping("/send-registration-email")
-    public ResponseEntity<Void> sendRegistrationEmail(@Valid @RequestBody SendCodeRequest body) {
-        String email = body.email();
-        log.info("POST /api/auth/send-registration-email - Sending registration confirmation to {}", email);
-        service.sendRegistrationConfirmationEmail(email);
+    public ResponseEntity<Void> sendRegistrationEmail() {
+        log.info("POST /api/auth/send-registration-email - Sending registration confirmation to the current user");
+        requestRateLimiter.acquire(RateLimit.REGISTRATION_MAIL_PER_USER, currentUserService.getUserId());
+        service.sendRegistrationConfirmationEmail(currentUserService.getUser().getEmail());
         return ResponseEntity.accepted().build();
     }
 
@@ -56,9 +68,10 @@ public class EmailVerificationResource {
     @Public
     @PostMapping("/send-code")
     public ResponseEntity<Void> send(@Valid @RequestBody SendCodeRequest body, HttpServletRequest request) {
-        String email = body.email();
-        log.info("POST /api/auth/send-code - Sending verification code to {} (registration={})", email, body.registration());
-        service.sendCode(email, HttpUtils.getClientIp(request), body.registration);
+        log.info("POST /api/auth/send-code - Sending verification code (registration={})", body.registration());
+        String clientIp = HttpUtils.getClientIp(request);
+        requestRateLimiter.acquire(RateLimit.SEND_CODE_PER_CLIENT, clientIp);
+        service.sendCode(body.email(), clientIp, body.registration());
         return ResponseEntity.accepted().build();
     }
 

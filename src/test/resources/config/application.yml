@@ -120,6 +120,7 @@ security:
     length: 8
     ttl-seconds: 900
     max-attempts: 6
+    max-failed-attempts-per-hour: 10
     resend-cooldown-seconds: 60
     hmac-secret: 3vWK1lE1FnrjAovOmWwn8O9xqq5WTtNOY/NUdSAKmoQ=
 

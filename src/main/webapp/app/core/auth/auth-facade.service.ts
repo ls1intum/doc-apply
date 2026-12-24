@@ -483,7 +483,7 @@ export class AuthFacadeService {
    */
   private async sendWelcomeEmail(): Promise<void> {
     try {
-      await this.serverAuthenticationService.sendRegistrationEmail(this.authOrchestrator.email());
+      await this.serverAuthenticationService.sendRegistrationEmail();
     } catch {
       this.toastService.showError({
         summary: this.translate.instant(`${this.translationKey}.registrationEmailSendFailed.summary`),
@@ -502,7 +502,7 @@ export class AuthFacadeService {
       const email = user.email;
       if (email.trim() === '') return;
 
-      await this.serverAuthenticationService.sendRegistrationEmail(email);
+      await this.serverAuthenticationService.sendRegistrationEmail();
     }
   }
 

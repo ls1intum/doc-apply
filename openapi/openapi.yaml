@@ -1054,11 +1054,6 @@ paths:
     post:
       tags: [email-verification-resource]
       operationId: sendRegistrationEmail
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SendCodeRequest'}
-        required: true
       responses:
         '200': {description: OK}
   /api/auth/webauthn/passkeys:

@@ -359,6 +359,7 @@ applicant:
 # - length: number of digits/characters for the generated OTP code
 # - ttl-seconds: validity period of the OTP in seconds
 # - max-attempts: how many verification attempts are allowed before invalidation
+# - max-failed-attempts-per-hour: how many wrong codes one email may collect per hour, across all of its codes
 # - resend-cooldown-seconds: minimum time in seconds before another code can be requested
 # - hmac-secret: Base64 encoded secret used for secure HMAC hashing of the OTP
 # ===================================================================
@@ -368,6 +369,7 @@ security:
     length: ${OTP_LENGTH:6}
     ttl-seconds: ${OTP_TTL_SECONDS:900}
     max-attempts: ${OTP_MAX_ATTEMPTS:6}
+    max-failed-attempts-per-hour: ${OTP_MAX_FAILED_ATTEMPTS_PER_HOUR:10}
     resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
     hmac-secret: ${OTP_HMAC_SECRET:3vWK1lE1FnrjAovOmWwn8O9xqq5WTtNOY/NUdSAKmoQ=}
 

@@ -7,15 +7,20 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.AbstractResourceTest;
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.notification.service.AsyncEmailSender;
 import de.tum.cit.aet.notification.service.mail.Email;
 import de.tum.cit.aet.usermanagement.domain.EmailVerificationOtp;
+import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.repository.EmailVerificationOtpRepository;
+import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.usermanagement.service.EmailVerificationService;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
+import de.tum.cit.aet.utility.testdata.UserTestData;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -49,6 +54,9 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
 
     @Autowired
     EmailVerificationService emailVerificationService;
+
+    @Autowired
+    UserRepository userRepository;
 
     @Autowired
     DatabaseCleaner databaseCleaner;
@@ -90,6 +98,32 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
             assertThat(otpRepository.count()).isEqualTo(2);
         }
 
+        @ParameterizedTest
+        @CsvSource({ "30, 6", "600, 10" })
+        void shouldNotPersistNewCodeWhenWrongAttemptsBlockTheEmail(long ageInSeconds, int attempts) {
+            sendCode(EMAIL, true);
+            EmailVerificationOtp otp = otpRepository.findAll().getFirst();
+            otp.setCreatedAt(Instant.now().minusSeconds(ageInSeconds));
+            otp.setAttempts(attempts);
+            otp.setUsed(true);
+            otpRepository.saveAndFlush(otp);
+
+            sendCode(EMAIL, true);
+
+            assertThat(otpRepository.count()).isEqualTo(1);
+        }
+
+        @Test
+        void shouldRejectRequestWhenClientExceedsLimit() {
+            for (int i = 0; i < RateLimit.SEND_CODE_PER_CLIENT.getMaxRequests(); i++) {
+                sendCode("nobody@example.org", false);
+            }
+
+            api.postAndRead(SEND_CODE_PATH, new EmailVerificationResource.SendCodeRequest(EMAIL, true), Void.class, 429);
+
+            assertThat(otpRepository.count()).isZero();
+        }
+
         @Test
         void shouldNotPersistCodeWhenLoginEmailIsUnknown() {
             sendCode("nobody@example.org", false);
@@ -101,28 +135,18 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
     @Nested
     class SendRegistrationEmail {
 
-        /**
-         * Sends an authenticated registration-email request and captures the single queued email.
-         *
-         * @param email the address submitted in the request body
-         * @return a captor holding the queued {@link Email}
-         */
-        private ArgumentCaptor<Email> sendRegistrationEmail(String email) {
+        @Test
+        void shouldQueueConfirmationEmailOnlyForCurrentUserWhenBodyNamesAnotherAddress() {
+            User user = UserTestData.savedUserAll(userRepository, UUID.randomUUID(), EMAIL, "Max", "Applicant");
+
             api
-                .with(JwtPostProcessors.jwtUser(UUID.randomUUID(), "ROLE_APPLICANT"))
-                .postAndRead(SEND_REGISTRATION_PATH, new EmailVerificationResource.SendCodeRequest(email, true), Void.class, ACCEPTED);
+                .with(JwtPostProcessors.jwtUser(user.getUserId(), "ROLE_APPLICANT"))
+                .postAndRead(SEND_REGISTRATION_PATH, Map.of("email", "someone.else@example.org"), Void.class, ACCEPTED);
 
             ArgumentCaptor<Email> emailCaptor = ArgumentCaptor.forClass(Email.class);
             verify(asyncEmailSenderMock, times(1)).sendAsync(emailCaptor.capture());
-            return emailCaptor;
-        }
-
-        @ParameterizedTest
-        @CsvSource({ "applicant@example.org, applicant@example.org", "Applicant@Example.ORG, applicant@example.org" })
-        void shouldQueueConfirmationEmailWithNormalizedRecipientWhenAddressIsValid(String requestedEmail, String expectedRecipient) {
-            Email actual = sendRegistrationEmail(requestedEmail).getValue();
-
-            assertThat(actual.getRecipients()).isEqualTo(expectedRecipient);
+            Email actual = emailCaptor.getValue();
+            assertThat(actual.getRecipients()).isEqualTo(EMAIL);
             assertThat(actual.getCustomSubject()).isEqualTo("Welcome to DocApply!");
             assertThat(actual.getCustomBody()).contains("Welcome to DocApply");
             assertThat(actual.isSendAlways()).isTrue();
@@ -130,7 +154,7 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldRejectAndNotQueueEmailWhenRequestIsUnauthenticated() {
-            api.postAndRead(SEND_REGISTRATION_PATH, new EmailVerificationResource.SendCodeRequest(EMAIL, true), Void.class, UNAUTHORIZED);
+            api.postAndRead(SEND_REGISTRATION_PATH, null, Void.class, UNAUTHORIZED);
 
             verify(asyncEmailSenderMock, never()).sendAsync(any());
         }

@@ -62,11 +62,10 @@ export class ServerAuthenticationService {
   /**
    * Sends a registration confirmation email to the authenticated user.
    *
-   * @param email - The user's email address.
    * @returns Promise that resolves when the email has been sent.
    */
-  async sendRegistrationEmail(email: string): Promise<void> {
-    await firstValueFrom(this.emailVerificationApi.sendRegistrationEmail({ email, registration: true }));
+  async sendRegistrationEmail(): Promise<void> {
+    await firstValueFrom(this.emailVerificationApi.sendRegistrationEmail());
   }
 
   /**

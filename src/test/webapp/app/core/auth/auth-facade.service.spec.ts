@@ -215,7 +215,7 @@ describe('AuthFacadeService', () => {
 
       await facade.completeRegistration();
 
-      expect(server.sendRegistrationEmail).toHaveBeenCalledExactlyOnceWith('new@user.com');
+      expect(server.sendRegistrationEmail).toHaveBeenCalledOnce();
       expect(toast.showSuccessKey).toHaveBeenCalledExactlyOnceWith('auth.common.toast.accountCreated');
       expect(orchestrator.authSuccess).toHaveBeenCalledOnce();
     });
@@ -245,7 +245,7 @@ describe('AuthFacadeService', () => {
 
       await facade.initAuth();
 
-      expect(server.sendRegistrationEmail).toHaveBeenCalledExactlyOnceWith('idp@user.com');
+      expect(server.sendRegistrationEmail).toHaveBeenCalledOnce();
       expect(localStorage.getItem('pendingIdpRegistration')).toBeNull();
     });
 
