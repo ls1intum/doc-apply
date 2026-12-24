@@ -29,4 +29,15 @@ public record ReferenceLetterUploadContextDTO(
     ReferenceRequestStatus status,
     boolean confidential,
     RecommendationType recommendationType
-) {}
+) {
+    /**
+     * Creates the context of an invitation that can no longer be answered. It names neither the applicant nor the job.
+     *
+     * @param status       the reason why the invitation is closed
+     * @param confidential whether the applicant waived access to the letter
+     * @return the context without personal data
+     */
+    public static ReferenceLetterUploadContextDTO closed(ReferenceRequestStatus status, boolean confidential) {
+        return new ReferenceLetterUploadContextDTO(null, null, null, null, null, status, confidential, null);
+    }
+}

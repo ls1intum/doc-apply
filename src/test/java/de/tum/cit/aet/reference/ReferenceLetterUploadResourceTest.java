@@ -45,6 +45,11 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +57,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
@@ -182,6 +188,27 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
             assertThat(context.recommendationType()).isEqualTo(RecommendationType.LETTER_AND_EVALUATION);
         }
 
+        @ParameterizedTest
+        @EnumSource(value = ReferenceRequestStatus.class, names = { "SUBMITTED", "DECLINED", "CANCELLED", "EXPIRED" })
+        void shouldReturnOnlyStatusWhenInvitationIsClosed(ReferenceRequestStatus status) {
+            ReferenceRequest entry = savedRequestedEntry("closed-token");
+            entry.setStatus(status);
+            referenceRequestRepository.save(entry);
+
+            ReferenceLetterUploadContextDTO context = api.getAndRead(
+                String.format(CONTEXT_URL, "closed-token"),
+                null,
+                new TypeReference<>() {},
+                200
+            );
+
+            assertThat(context.status()).isEqualTo(status);
+            assertThat(context.applicantFirstName()).isNull();
+            assertThat(context.applicantLastName()).isNull();
+            assertThat(context.jobTitle()).isNull();
+            assertThat(context.researchGroupName()).isNull();
+        }
+
         @Test
         void shouldReturn404WhenTokenIsUnknown() {
             api.getAndReturnBytes(String.format(CONTEXT_URL, "no-such-token"), null, 404);
@@ -293,6 +320,40 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
             );
         }
 
+        @Test
+        void shouldAcceptOnlyOneLetterWhenSubmittedInParallel() throws Exception {
+            savedRequestedEntry("parallel-token");
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Boolean> submission = () -> {
+                start.await();
+                try {
+                    api.multipartPostAndRead(
+                        String.format(CONTEXT_URL, "parallel-token"),
+                        List.of(pdf("letter.pdf")),
+                        assessmentParams(),
+                        new TypeReference<ReferenceRequestDTO>() {},
+                        200
+                    );
+                    return true;
+                } catch (AssertionError _) {
+                    return false;
+                }
+            };
+
+            try (ExecutorService executor = Executors.newFixedThreadPool(4)) {
+                List<Future<Boolean>> results = Stream.generate(() -> executor.submit(submission))
+                    .limit(4)
+                    .toList();
+                start.countDown();
+                int accepted = 0;
+                for (Future<Boolean> result : results) {
+                    accepted += result.get() ? 1 : 0;
+                }
+                assertThat(accepted).isOne();
+            }
+            assertThat(documentRepository.findAllApplicationDocuments(application.getApplicationId())).hasSize(1);
+        }
+
         @ParameterizedTest(name = "Should reject 400 when {0}")
         @MethodSource("invalidRequestScenarios")
         void shouldReject400WhenRequestIsInvalid(
@@ -330,6 +391,13 @@ class ReferenceLetterUploadResourceTest extends AbstractResourceTest {
                     "reference was cancelled",
                     (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (_, entry) ->
                         entry.setStatus(ReferenceRequestStatus.CANCELLED)
+                ),
+                Arguments.of(
+                    "application is already decided",
+                    (BiConsumer<ReferenceLetterUploadResourceTest, ReferenceRequest>) (test, entry) ->
+                        entry.setApplication(
+                            ApplicationTestData.savedAccepted(test.applicationRepository, test.jobWithReferences, test.applicant)
+                        )
                 ),
                 Arguments.of(
                     "invalid payload sent for EVALUATION_ONLY job",

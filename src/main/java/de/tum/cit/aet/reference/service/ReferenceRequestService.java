@@ -7,6 +7,7 @@ import de.tum.cit.aet.core.constants.DocumentType;
 import de.tum.cit.aet.core.constants.Language;
 import de.tum.cit.aet.core.documents.domain.ApplicationDocument;
 import de.tum.cit.aet.core.documents.service.DocumentService;
+import de.tum.cit.aet.core.exception.AccessDeniedException;
 import de.tum.cit.aet.core.exception.BadRequestException;
 import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.exception.OperationNotAllowedException;
@@ -39,6 +40,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Manages the referee contacts an applicant attaches to an application and dispatches the
@@ -62,6 +64,15 @@ public class ReferenceRequestService {
      */
     private static final Set<ApplicationState> REFERENCE_MANAGEABLE_STATES = EnumSet.of(
         ApplicationState.SAVED,
+        ApplicationState.SENT,
+        ApplicationState.IN_REVIEW,
+        ApplicationState.INTERVIEW
+    );
+
+    /**
+     * Application states in which a referee may still answer an invitation.
+     */
+    private static final Set<ApplicationState> REFERENCE_ANSWERABLE_STATES = EnumSet.of(
         ApplicationState.SENT,
         ApplicationState.IN_REVIEW,
         ApplicationState.INTERVIEW
@@ -101,6 +112,8 @@ public class ReferenceRequestService {
     /**
      * Lists all referee contacts attached to the given application, ordered by creation time.
      * Checks that the current user owns the application or is an admin or a research group member of the job.
+     * Members of the research group only see references of submitted applications. The applicant gets neither the
+     * letter nor the assessment when they have waived access to them.
      *
      * @param applicationId the owning application
      * @return all reference requests, mapped to DTOs (no token data)
@@ -109,13 +122,19 @@ public class ReferenceRequestService {
         Application application = applicationRepository
             .findByIdWithApplicantAndJob(applicationId)
             .orElseThrow(() -> EntityNotFoundException.forId("Application", applicationId));
-        if (!currentUserService.isAdmin() && !currentUserService.isCurrentUser(application.getApplicant().getUserId())) {
+        boolean isAdmin = currentUserService.isAdmin();
+        boolean isApplicant = currentUserService.isCurrentUser(application.getApplicant().getUserId());
+        if (!isAdmin && !isApplicant) {
             currentUserService.assertAccessTo(application.getJob().getResearchGroup());
+            if (application.getState().isDraft()) {
+                throw new AccessDeniedException("References of draft applications are only visible to the applicant.");
+            }
         }
+        boolean includeConfidentialContent = isAdmin || !isApplicant || !application.isReferenceLettersConfidential();
         return referenceRequestRepository
             .findByApplicationApplicationIdOrderByCreatedAtAsc(application.getApplicationId())
             .stream()
-            .map(ReferenceRequestDTO::fromEntity)
+            .map(entry -> ReferenceRequestDTO.fromEntity(entry, includeConfidentialContent))
             .toList();
     }
 
@@ -133,6 +152,7 @@ public class ReferenceRequestService {
         Application application = assertOwnsApplication(applicationId);
         assertReferencesManageable(application);
         assertReferenceLettersEnabled(application);
+        assertNotOwnEmail(application, payload);
 
         ReferenceRequest entry = new ReferenceRequest();
         entry.setApplication(application);
@@ -147,7 +167,7 @@ public class ReferenceRequestService {
         } else {
             issueInvitation(application, entry);
         }
-        return ReferenceRequestDTO.fromEntity(entry);
+        return ReferenceRequestDTO.fromEntity(entry, false);
     }
 
     /**
@@ -160,12 +180,13 @@ public class ReferenceRequestService {
      * @throws EntityNotFoundException      when the token is unknown
      * @throws OperationNotAllowedException when the request is no longer open for a decision
      */
+    @Transactional
     public ReferenceRequestDTO declineRequest(String rawToken) {
-        ReferenceRequest entry = findByRawToken(rawToken);
+        ReferenceRequest entry = findByRawTokenForUpdate(rawToken);
         assertReferenceActionAllowed(entry);
         entry.setStatus(ReferenceRequestStatus.DECLINED);
         ReferenceRequest saved = referenceRequestRepository.save(entry);
-        return ReferenceRequestDTO.fromEntity(saved);
+        return ReferenceRequestDTO.fromEntity(saved, false);
     }
 
     /**
@@ -182,6 +203,7 @@ public class ReferenceRequestService {
     public ReferenceRequestDTO updateInApplication(UUID applicationId, UUID referenceId, RefereeContactDTO payload) {
         Application application = assertOwnsApplication(applicationId);
         assertReferencesManageable(application);
+        assertNotOwnEmail(application, payload);
 
         ReferenceRequest entry = referenceRequestRepository
             .findByIdWithApplication(referenceId)
@@ -208,7 +230,7 @@ public class ReferenceRequestService {
         } else {
             referenceRequestRepository.save(entry);
         }
-        return ReferenceRequestDTO.fromEntity(entry);
+        return ReferenceRequestDTO.fromEntity(entry, false);
     }
 
     /**
@@ -298,7 +320,8 @@ public class ReferenceRequestService {
     /**
      * Returns the context data the referee needs to see on the upload page, based on the token in their
      * invitation email. The token is resolved to a reference request, and the associated application and job
-     * are loaded to extract the applicant and job details for display.
+     * are loaded to extract the applicant and job details for display. Once the invitation can no longer be answered
+     * only its status is returned, so an old link does not keep revealing who applied for which job.
      *
      * @param rawToken the plaintext token from the invitation email
      * @return the context the referee sees on the upload page
@@ -307,6 +330,11 @@ public class ReferenceRequestService {
     public ReferenceLetterUploadContextDTO getContextByToken(String rawToken) {
         ReferenceRequest entry = findByRawToken(rawToken);
         Application application = entry.getApplication();
+        if (entry.getStatus() != ReferenceRequestStatus.REQUESTED || isTokenExpired(entry)) {
+            ReferenceRequestStatus status =
+                entry.getStatus() == ReferenceRequestStatus.REQUESTED ? ReferenceRequestStatus.EXPIRED : entry.getStatus();
+            return ReferenceLetterUploadContextDTO.closed(status, application.isReferenceLettersConfidential());
+        }
         Job job = application.getJob();
         return new ReferenceLetterUploadContextDTO(
             application.getApplicantFirstName(),
@@ -348,8 +376,9 @@ public class ReferenceRequestService {
      * @param recommendation    the answer the referee submitted
      * @return the updated request as a DTO
      */
+    @Transactional
     public ReferenceRequestDTO uploadLetter(String rawToken, ReferenceLetterSubmissionDTO recommendation) {
-        ReferenceRequest entry = findByRawToken(rawToken);
+        ReferenceRequest entry = findByRawTokenForUpdate(rawToken);
         assertReferenceActionAllowed(entry);
 
         Application application = entry.getApplication();
@@ -375,7 +404,7 @@ public class ReferenceRequestService {
         entry.setStatus(ReferenceRequestStatus.SUBMITTED);
         ReferenceRequest saved = referenceRequestRepository.save(entry);
 
-        return ReferenceRequestDTO.fromEntity(saved);
+        return ReferenceRequestDTO.fromEntity(saved, true);
     }
 
     /**
@@ -509,8 +538,32 @@ public class ReferenceRequestService {
     }
 
     /**
+     * Resolves a raw token like {@link #findByRawToken(String)} and locks the request until the transaction ends.
+     *
+     * @param rawToken the plaintext token from the invitation email
+     * @return the matching reference request
+     * @throws EntityNotFoundException when no request matches the token
+     */
+    private ReferenceRequest findByRawTokenForUpdate(String rawToken) {
+        return referenceRequestRepository
+            .findByTokenHashForUpdate(hashToken(rawToken))
+            .orElseThrow(() -> new EntityNotFoundException("ReferenceRequest"));
+    }
+
+    /**
+     * Checks whether the invitation link of a request has passed its deadline.
+     *
+     * @param entry the reference request to check
+     * @return true if the token has expired
+     */
+    private static boolean isTokenExpired(ReferenceRequest entry) {
+        return entry.getTokenExpiresAt() != null && entry.getTokenExpiresAt().isBefore(LocalDateTime.now());
+    }
+
+    /**
      * Guards token-backed referee actions: only {@code REQUESTED} requests with a non-expired token may
-     * be changed. Already-submitted, expired or already-declined requests are immutable.
+     * be changed, and only while the application is still open. Already-submitted, expired or already-declined
+     * requests are immutable.
      *
      * @param entry the reference request being changed
      */
@@ -518,8 +571,11 @@ public class ReferenceRequestService {
         if (entry.getStatus() != ReferenceRequestStatus.REQUESTED) {
             throw new OperationNotAllowedException("This reference request is no longer accepting changes.");
         }
-        if (entry.getTokenExpiresAt() != null && entry.getTokenExpiresAt().isBefore(LocalDateTime.now())) {
+        if (isTokenExpired(entry)) {
             throw new OperationNotAllowedException("This reference letter upload link has expired.");
+        }
+        if (!REFERENCE_ANSWERABLE_STATES.contains(entry.getApplication().getState())) {
+            throw new OperationNotAllowedException("This application no longer accepts references.");
         }
     }
 
@@ -541,6 +597,23 @@ public class ReferenceRequestService {
         LocalDate jobEndDate = application.getJob().getEndDate();
         if (!REFERENCE_MANAGEABLE_STATES.contains(application.getState()) || (jobEndDate != null && jobEndDate.isBefore(LocalDate.now()))) {
             throw new OperationNotAllowedException("References can no longer be modified for this application.");
+        }
+    }
+
+    /**
+     * Asserts that applicants do not name themselves as referee.
+     *
+     * @param application the owning application
+     * @param payload     the referee contact to check
+     * @throws OperationNotAllowedException if the email address belongs to the applicant
+     */
+    private void assertNotOwnEmail(Application application, RefereeContactDTO payload) {
+        String email = payload.email().trim();
+        if (
+            email.equalsIgnoreCase(application.getApplicantEmail()) ||
+            email.equalsIgnoreCase(application.getApplicant().getUser().getEmail())
+        ) {
+            throw new OperationNotAllowedException("Applicants cannot be their own referee.");
         }
     }
 

@@ -14,10 +14,14 @@ import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.domain.dto.ApplicationForApplicantDTO;
 import de.tum.cit.aet.application.domain.dto.UpdateApplicationDTO;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
+import de.tum.cit.aet.core.constants.DocumentType;
+import de.tum.cit.aet.core.documents.domain.Document;
+import de.tum.cit.aet.core.documents.repository.DocumentRepository;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.job.repository.JobRepository;
 import de.tum.cit.aet.notification.service.AsyncEmailSender;
+import de.tum.cit.aet.reference.constants.OverallRecommendation;
 import de.tum.cit.aet.reference.constants.ReferenceRequestStatus;
 import de.tum.cit.aet.reference.domain.ReferenceRequest;
 import de.tum.cit.aet.reference.dto.RefereeContactDTO;
@@ -36,6 +40,7 @@ import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.ApplicantTestData;
 import de.tum.cit.aet.utility.testdata.ApplicationTestData;
+import de.tum.cit.aet.utility.testdata.DocumentTestData;
 import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ReferenceRequestTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
@@ -46,6 +51,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.core.type.TypeReference;
@@ -75,6 +82,9 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
 
     @Autowired
     ReferenceRequestService referenceRequestService;
+
+    @Autowired
+    DocumentRepository documentRepository;
 
     @Autowired
     DatabaseCleaner databaseCleaner;
@@ -138,6 +148,43 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
                 .hasSize(2)
                 .extracting(ReferenceRequestDTO::email)
                 .containsExactly("first@example.com", "second@example.com");
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = { true, false })
+        void shouldShowAssessmentToApplicantOnlyWhenLettersAreShared(boolean confidential) {
+            Application sent = ApplicationTestData.saved(applicationRepository, jobWithReferences, applicant, ApplicationState.SENT);
+            sent.setReferenceLettersConfidential(confidential);
+            sent = applicationRepository.save(sent);
+            Document letter = DocumentTestData.savedMockDocument(
+                documentRepository,
+                applicant.getUser(),
+                sent,
+                null,
+                DocumentType.REFERENCE_LETTER,
+                "letter.pdf"
+            );
+            ReferenceRequest submitted = ReferenceRequestTestData.newReferenceRequest(sent, "ada@example.com");
+            submitted.setStatus(ReferenceRequestStatus.SUBMITTED);
+            submitted.setDocumentId(letter.getDocumentId());
+            submitted.setOverallRecommendation(OverallRecommendation.STRONGLY_RECOMMEND);
+            referenceRequestRepository.save(submitted);
+
+            ReferenceRequestDTO asApplicant = getReferencesAsApplicant(sent.getApplicationId()).getFirst();
+            List<ReferenceRequestDTO> asProfessor = api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(String.format(REFERENCES_URL, sent.getApplicationId()), null, new TypeReference<>() {}, 200);
+
+            assertThat(asApplicant.documentId()).isEqualTo(confidential ? null : submitted.getDocumentId());
+            assertThat(asApplicant.overallRecommendation()).isEqualTo(confidential ? null : OverallRecommendation.STRONGLY_RECOMMEND);
+            assertThat(asProfessor.getFirst().overallRecommendation()).isEqualTo(OverallRecommendation.STRONGLY_RECOMMEND);
+        }
+
+        @Test
+        void shouldHideReferencesFromProfessorWhenApplicationIsDraft() {
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(String.format(REFERENCES_URL, savedApplication.getApplicationId()), null, Void.class, 403);
         }
     }
 
@@ -204,6 +251,20 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
             api
                 .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
                 .postAndReturnBytes(String.format(REFERENCES_URL, withdrawnApplication.getApplicationId()), defaultPayload(), 400);
+        }
+
+        @Test
+        void shouldRejectWhenApplicantNamesThemselvesAsReferee() {
+            String ownEmail = applicant.getUser().getEmail().toUpperCase();
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .postAndRead(
+                    String.format(REFERENCES_URL, savedApplication.getApplicationId()),
+                    new RefereeContactDTO("Prof.", "Ada", "Lovelace", ownEmail),
+                    Void.class,
+                    400
+                );
         }
 
         @Test
