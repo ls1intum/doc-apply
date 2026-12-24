@@ -8,6 +8,9 @@ import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.notification.dto.EmailTemplateDTO;
 import de.tum.cit.aet.notification.dto.EmailTemplateOverviewDTO;
 import de.tum.cit.aet.notification.service.EmailTemplateService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -33,8 +36,8 @@ public class EmailTemplateResource {
     @ProfessorOrEmployee
     @GetMapping
     public ResponseEntity<PageResponseDTO<EmailTemplateOverviewDTO>> getTemplates(
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "20") int size
+        @RequestParam(defaultValue = "0") @Min(0) int page,
+        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
         PageDTO pageDTO = new PageDTO(size, page);
         return ResponseEntity.ok(emailTemplateService.listMerged(currentUserService.getResearchGroupIfMember(), pageDTO));
@@ -61,7 +64,7 @@ public class EmailTemplateResource {
      */
     @ProfessorOrEmployee
     @PutMapping
-    public ResponseEntity<EmailTemplateDTO> updateTemplate(@RequestBody EmailTemplateDTO emailTemplateDTO) {
+    public ResponseEntity<EmailTemplateDTO> updateTemplate(@Valid @RequestBody EmailTemplateDTO emailTemplateDTO) {
         return ResponseEntity.ok(emailTemplateService.updateTemplate(emailTemplateDTO));
     }
 
@@ -74,7 +77,7 @@ public class EmailTemplateResource {
      */
     @ProfessorOrEmployee
     @PostMapping
-    public ResponseEntity<EmailTemplateDTO> createTemplate(@RequestBody EmailTemplateDTO emailTemplateDTO) {
+    public ResponseEntity<EmailTemplateDTO> createTemplate(@Valid @RequestBody EmailTemplateDTO emailTemplateDTO) {
         EmailTemplateDTO created = emailTemplateService.createTemplate(
             emailTemplateDTO,
             currentUserService.getResearchGroupIfMember(),

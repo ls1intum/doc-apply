@@ -338,6 +338,11 @@ class JobResourceTest extends AbstractResourceTest {
     class GetAvailableJobsTests {
 
         @Test
+        void shouldRejectListWhenPageIsTooLarge() {
+            api.getAndRead("/api/jobs/available", Map.of("pageNumber", "0", "pageSize", "100000"), Void.class, 400);
+        }
+
+        @Test
         void getAvailableJobsOnlyPublishedOnes() {
             PageResponse<JobCardDTO> page = api.getAndRead(
                 "/api/jobs/available",

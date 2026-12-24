@@ -18,6 +18,7 @@ import de.tum.cit.aet.ai.constants.AiUsageFeature;
 import de.tum.cit.aet.ai.constants.ComplianceAction;
 import de.tum.cit.aet.ai.constants.ComplianceCategory;
 import de.tum.cit.aet.ai.domain.ComplianceIssue;
+import de.tum.cit.aet.ai.dto.ExtractedApplicationDataDTO;
 import de.tum.cit.aet.ai.dto.JobAnalysisDTO;
 import de.tum.cit.aet.ai.dto.MapComplianceIssuesRequestDTO;
 import de.tum.cit.aet.ai.dto.TranslateComplianceDTO;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.core.dto.AnalyzeJobDescriptionRequestDTO;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.GenderBiasAnalysisService;
 import de.tum.cit.aet.core.service.GenderBiasAnalyzer;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.job.constants.Campus;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.constants.SubjectArea;
@@ -52,18 +54,27 @@ import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -72,8 +83,11 @@ import org.springframework.ai.chat.client.ResponseEntity;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.converter.StructuredOutputConverter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.util.MimeType;
 import reactor.core.publisher.Flux;
 import tools.jackson.core.type.TypeReference;
 
@@ -135,6 +149,21 @@ class AiResourceTest extends AbstractResourceTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({ "fr, 10", "de, 50001" })
+    void shouldRejectTranslationWhenLanguageOrLengthIsNotAllowed(String toLang, int length) {
+        api
+            .with(JwtPostProcessors.jwtUser(PROFESSOR_USER_ID, "ROLE_PROFESSOR"))
+            .putAndRead(
+                TRANSLATE_STREAM_URL + "?toLang=" + toLang,
+                new TranslateComplianceDTO("a".repeat(length), JOB_ID),
+                Void.class,
+                400,
+                MediaType.APPLICATION_JSON,
+                MediaType.TEXT_EVENT_STREAM
+            );
+    }
+
     @Nested
     class TranslateEmailTemplateTests {
 
@@ -160,7 +189,8 @@ class AiResourceTest extends AbstractResourceTest {
                 mock(GenderBiasAnalysisService.class),
                 mock(AiFeatureToggleService.class),
                 usageEventService,
-                mock(AiPriorityService.class)
+                mock(AiPriorityService.class),
+                mock(RequestRateLimiter.class)
             );
             ReflectionTestUtils.setField(aiResource, "aiService", translationService);
         }
@@ -206,6 +236,59 @@ class AiResourceTest extends AbstractResourceTest {
         }
     }
 
+    @Test
+    void shouldScaleLargePagesDownWhenExtractingPdfData() throws IOException {
+        // 1) Build a document with one page of about 70 by 70 inches
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        try (PDDocument document = new PDDocument()) {
+            document.addPage(new PDPage(new PDRectangle(5000, 5000)));
+            document.save(content);
+        }
+
+        // 2) Record the pages that are handed to the model
+        List<Resource> pages = new ArrayList<>();
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_DEEP_STUBS);
+        ChatClient.PromptUserSpec userSpec = mock(ChatClient.PromptUserSpec.class, Mockito.RETURNS_SELF);
+        when(userSpec.media(any(MimeType.class), any(Resource.class))).thenAnswer(call -> {
+            pages.add(call.getArgument(1));
+            return userSpec;
+        });
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.user(Mockito.<Consumer<ChatClient.PromptUserSpec>>any())).thenAnswer(call -> {
+            Consumer<ChatClient.PromptUserSpec> consumer = call.getArgument(0);
+            consumer.accept(userSpec);
+            return requestSpec;
+        });
+        when(requestSpec.call().responseEntity(ExtractedApplicationDataDTO.class)).thenReturn(new ResponseEntity<>(null, null));
+        ChatClient.Builder chatClientBuilder = mock(ChatClient.Builder.class);
+        when(chatClientBuilder.build()).thenReturn(chatClient);
+        AiService extractionService = new AiService(
+            chatClientBuilder,
+            mock(JobService.class),
+            mock(ApplicationService.class),
+            mock(DocumentService.class),
+            mock(CurrentUserService.class),
+            mock(GenderBiasAnalysisService.class),
+            mock(AiFeatureToggleService.class),
+            mock(AiUsageEventService.class),
+            mock(AiPriorityService.class),
+            mock(RequestRateLimiter.class)
+        );
+
+        extractionService.extractAndPersistPdfData(
+            null,
+            null,
+            List.of(new MockMultipartFile("files", "cv.pdf", "application/pdf", content.toByteArray())),
+            true,
+            false
+        );
+
+        BufferedImage page = ImageIO.read(pages.getFirst().getInputStream());
+        assertThat(page.getWidth()).isEqualTo(2500);
+        assertThat(page.getHeight()).isEqualTo(2500);
+    }
+
     @Nested
     class MapComplianceIssuesTests {
 
@@ -229,7 +312,8 @@ class AiResourceTest extends AbstractResourceTest {
                 mock(GenderBiasAnalysisService.class),
                 mappingFeatureToggleService,
                 mock(AiUsageEventService.class),
-                mock(AiPriorityService.class)
+                mock(AiPriorityService.class),
+                mock(RequestRateLimiter.class)
             );
             ReflectionTestUtils.setField(aiResource, "aiService", mappingService);
         }
@@ -472,6 +556,32 @@ class AiResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldReturnForbiddenWithoutAskingTheModelWhenJobBelongsToAnotherGroup() {
+            User outsider = UserTestData.savedProfessor(userRepository, ResearchGroupTestData.saved(researchGroupRepository));
+            MapComplianceIssuesRequestDTO mapping = new MapComplianceIssuesRequestDTO(
+                "de",
+                job.getJobId(),
+                "text",
+                "Text",
+                List.of(createComplianceIssue("text", "en"))
+            );
+
+            api
+                .with(JwtPostProcessors.jwtUser(outsider.getUserId(), "ROLE_PROFESSOR"))
+                .postAndRead(MAP_COMPLIANCE_URL, mapping, Void.class, 403);
+            api
+                .with(JwtPostProcessors.jwtUser(outsider.getUserId(), "ROLE_PROFESSOR"))
+                .putAndRead(
+                    TRANSLATE_STREAM_URL + "?toLang=de",
+                    new TranslateComplianceDTO(input, job.getJobId()),
+                    Void.class,
+                    403,
+                    MediaType.APPLICATION_JSON,
+                    MediaType.TEXT_EVENT_STREAM
+                );
+        }
+
+        @Test
         void shouldRefuseTheAnalysisWhenTheDescriptionChangedWhileItWasAnalyzed() {
             AnalyzeJobDescriptionRequestDTO request = new AnalyzeJobDescriptionRequestDTO(
                 job.getJobId(),
@@ -581,7 +691,8 @@ class AiResourceTest extends AbstractResourceTest {
             new GenderBiasAnalysisService(new GenderBiasAnalyzer()),
             disabledAiFeatureToggleService,
             Mockito.mock(AiUsageEventService.class),
-            Mockito.mock(AiPriorityService.class)
+            Mockito.mock(AiPriorityService.class),
+            mock(RequestRateLimiter.class)
         );
     }
 

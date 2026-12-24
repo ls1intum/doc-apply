@@ -1,3 +1,5 @@
 package de.tum.cit.aet.notification.dto;
 
-public record EmailTemplateTranslationDTO(String subject, String body) {}
+import jakarta.validation.constraints.Size;
+
+public record EmailTemplateTranslationDTO(@Size(max = 255) String subject, @Size(max = 50000) String body) {}

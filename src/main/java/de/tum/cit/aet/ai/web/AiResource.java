@@ -14,6 +14,7 @@ import de.tum.cit.aet.core.security.annotations.ProfessorOrEmployeeOrAdmin;
 import de.tum.cit.aet.job.dto.JobFormDTO;
 import de.tum.cit.aet.notification.dto.EmailTemplateTranslationDTO;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +36,8 @@ import reactor.core.publisher.Flux;
 @Profile("!openapi")
 public class AiResource {
 
+    private static final String LANGUAGE = "de|en";
+
     private final AiService aiService;
     private final AiFeatureToggleService aiFeatureToggleService;
 
@@ -55,8 +58,8 @@ public class AiResource {
     @ProfessorOrEmployeeOrAdmin
     @PutMapping(value = "generateJobApplicationDraftStream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<String>> generateJobApplicationDraftStream(
-        @RequestBody JobFormDTO jobForm,
-        @RequestParam("lang") String descriptionLanguage
+        @Valid @RequestBody JobFormDTO jobForm,
+        @RequestParam("lang") @Pattern(regexp = LANGUAGE) String descriptionLanguage
     ) {
         if (!aiFeatureToggleService.isAiAvailable()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
@@ -76,7 +79,7 @@ public class AiResource {
     @ProfessorOrEmployeeOrAdmin
     @PutMapping(value = "translateJobDescriptionStream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<String>> translateJobDescriptionStream(
-        @RequestParam("toLang") String toLang,
+        @RequestParam("toLang") @Pattern(regexp = LANGUAGE) String toLang,
         @Valid @RequestBody TranslateComplianceDTO request
     ) {
         if (!aiFeatureToggleService.isAiAvailable()) {
@@ -97,8 +100,8 @@ public class AiResource {
     @ProfessorOrEmployee
     @PostMapping(value = "translate-email-template", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<EmailTemplateTranslationDTO> translateEmailTemplate(
-        @RequestParam("toLang") String toLang,
-        @RequestBody EmailTemplateTranslationDTO request
+        @RequestParam("toLang") @Pattern(regexp = LANGUAGE) String toLang,
+        @Valid @RequestBody EmailTemplateTranslationDTO request
     ) {
         if (!aiFeatureToggleService.isAiAvailable()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
@@ -171,8 +174,8 @@ public class AiResource {
     @PostMapping(value = "analyze-job-description", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<JobAnalysisDTO> analyzeJobDescriptionForCompliance(
         @Valid @RequestBody AnalyzeJobDescriptionRequestDTO jobForm,
-        @RequestParam("lang") String descriptionLanguage,
-        @RequestParam(defaultValue = "en") String userLanguage
+        @RequestParam("lang") @Pattern(regexp = LANGUAGE) String descriptionLanguage,
+        @RequestParam(defaultValue = "en") @Pattern(regexp = LANGUAGE) String userLanguage
     ) {
         log.info("POST /api/ai/analyzeJobDescription - Compliance analysis request received (toLang={})", descriptionLanguage);
         try {

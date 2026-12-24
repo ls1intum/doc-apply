@@ -5,12 +5,15 @@ import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.core.constants.DocumentType;
 import de.tum.cit.aet.core.constants.Language;
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.core.documents.domain.ApplicationDocument;
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.core.exception.BadRequestException;
 import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.exception.OperationNotAllowedException;
+import de.tum.cit.aet.core.exception.TooManyRequestsException;
 import de.tum.cit.aet.core.service.CurrentUserService;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.job.constants.RecommendationType;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.notification.constants.EmailType;
@@ -35,6 +38,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,6 +58,7 @@ public class ReferenceRequestService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final DateTimeFormatter DEADLINE_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm 'UTC'");
     private static final int MAX_REMINDERS = 2;
+    private static final int MAX_ADDITIONAL_REFEREES = 3;
     private static final long FIRST_REMINDER_HOURS = 24L * 7;
     private static final long FINAL_REMINDER_HOURS = 24L;
 
@@ -82,6 +87,7 @@ public class ReferenceRequestService {
     private final CurrentUserService currentUserService;
     private final AsyncEmailSender emailSender;
     private final DocumentService documentService;
+    private final RequestRateLimiter rateLimiter;
 
     @Value("${aet.client.url:}")
     private String clientUrl;
@@ -149,6 +155,7 @@ public class ReferenceRequestService {
         assertReferencesManageable(application);
         assertReferenceLettersEnabled(application);
         assertNotOwnEmail(application, payload);
+        assertCanNameReferee(application, null, payload.email());
 
         ReferenceRequest entry = new ReferenceRequest();
         entry.setApplication(application);
@@ -161,6 +168,7 @@ public class ReferenceRequestService {
         if (application.getState() == ApplicationState.SAVED) {
             referenceRequestRepository.save(entry);
         } else {
+            countInvitation(application, entry);
             issueInvitation(application, entry);
         }
         return ReferenceRequestDTO.fromEntity(entry, false);
@@ -187,7 +195,7 @@ public class ReferenceRequestService {
 
     /**
      * Updates the title, name and email of an existing referee contact. A reference whose letter has
-     * already been submitted is immutable. When the application has already been submitted and the email
+     * already been submitted or declined is immutable. When the application has already been submitted and the email
      * changes, a fresh invitation is issued to the new address (rotating the token so any earlier link
      * stops working).
      *
@@ -207,9 +215,8 @@ public class ReferenceRequestService {
         if (!entry.getApplication().getApplicationId().equals(application.getApplicationId())) {
             throw new OperationNotAllowedException("Reference does not belong to the given application.");
         }
-        if (entry.getStatus() == ReferenceRequestStatus.SUBMITTED) {
-            throw new OperationNotAllowedException("A reference whose letter was already submitted can no longer be edited.");
-        }
+        assertNotAnswered(entry);
+        assertCanNameReferee(application, referenceId, payload.email());
 
         String previousEmail = entry.getEmail() == null ? "" : entry.getEmail().trim();
         entry.setTitle(payload.title());
@@ -222,6 +229,7 @@ public class ReferenceRequestService {
             entry.getStatus() == ReferenceRequestStatus.REQUESTED || entry.getStatus() == ReferenceRequestStatus.EXPIRED;
 
         if (emailChanged && alreadyInvited && application.getJob().getReferenceLettersRequired() > 0) {
+            countInvitation(application, entry);
             issueInvitation(application, entry);
         } else {
             referenceRequestRepository.save(entry);
@@ -231,7 +239,7 @@ public class ReferenceRequestService {
 
     /**
      * Removes a referee contact from the application. Allowed while the application is in a non-terminal
-     * state, except for references whose letter has already been submitted.
+     * state, except for references the referee has already submitted or declined.
      *
      * @param applicationId the owning application
      * @param referenceId   the entry to remove
@@ -246,10 +254,52 @@ public class ReferenceRequestService {
         if (!entry.getApplication().getApplicationId().equals(application.getApplicationId())) {
             throw new OperationNotAllowedException("Reference does not belong to the given application.");
         }
-        if (entry.getStatus() == ReferenceRequestStatus.SUBMITTED) {
-            throw new OperationNotAllowedException("A reference whose letter was already submitted can no longer be removed.");
-        }
+        assertNotAnswered(entry);
         referenceRequestRepository.delete(entry);
+    }
+
+    /**
+     * Asserts that a referee can be named on the application: each address only once, and only a few more referees
+     * than the job asks for.
+     *
+     * @param application the owning application
+     * @param referenceId the entry being changed, or null when a referee is added
+     * @param email       the address of the referee
+     * @throws OperationNotAllowedException if the address is already used or the application has too many referees
+     */
+    private void assertCanNameReferee(Application application, UUID referenceId, String email) {
+        List<ReferenceRequest> entries = referenceRequestRepository.findByApplicationApplicationIdOrderByCreatedAtAsc(
+            application.getApplicationId()
+        );
+        boolean isAddressUsed = entries
+            .stream()
+            .filter(entry -> !entry.getReferenceRequestId().equals(referenceId))
+            .anyMatch(entry -> email.trim().equalsIgnoreCase(entry.getEmail()));
+        if (isAddressUsed) {
+            throw new OperationNotAllowedException("This referee is already named on the application.");
+        }
+        if (referenceId == null && entries.size() >= application.getJob().getReferenceLettersRequired() + MAX_ADDITIONAL_REFEREES) {
+            throw new OperationNotAllowedException("The application already names enough referees.");
+        }
+    }
+
+    private void assertNotAnswered(ReferenceRequest entry) {
+        if (entry.getStatus() == ReferenceRequestStatus.SUBMITTED || entry.getStatus() == ReferenceRequestStatus.DECLINED) {
+            throw new OperationNotAllowedException("A reference the referee has already answered can no longer be changed.");
+        }
+    }
+
+    /**
+     * Counts an invitation the applicant triggers by adding a referee or changing an address.
+     *
+     * @param application the owning application
+     * @param entry       the referee to invite
+     * @throws TooManyRequestsException if the applicant or the address has reached the limit
+     */
+    private void countInvitation(Application application, ReferenceRequest entry) {
+        String address = application.getApplicationId() + ":" + entry.getEmail().toLowerCase(Locale.ROOT);
+        rateLimiter.acquire(RateLimit.REFEREE_INVITATION_PER_ADDRESS, address);
+        rateLimiter.acquire(RateLimit.REFEREE_INVITATION_PER_APPLICANT, application.getApplicant().getUserId());
     }
 
     /**

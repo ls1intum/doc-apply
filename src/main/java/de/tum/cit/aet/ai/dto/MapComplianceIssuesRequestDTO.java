@@ -4,14 +4,16 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.ai.domain.ComplianceIssue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MapComplianceIssuesRequestDTO(
-    String toLang,
+    @NotNull @Pattern(regexp = "de|en") String toLang,
     @NotNull UUID jobId,
-    @NotBlank String text,
-    @NotBlank String translatedText,
-    @NotNull List<ComplianceIssue> complianceIssues
+    @NotBlank @Size(max = 50000) String text,
+    @NotBlank @Size(max = 50000) String translatedText,
+    @NotNull @Size(max = 100) List<ComplianceIssue> complianceIssues
 ) {}

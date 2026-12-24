@@ -583,7 +583,7 @@ public class JobService {
      * @param jobId the ID of the job to check
      * @return the job entity if the user can manage it
      */
-    private Job assertCanManageJob(UUID jobId) {
+    public Job assertCanManageJob(UUID jobId) {
         Job job = jobRepository.findByIdWithDetails(jobId).orElseThrow(() -> EntityNotFoundException.forId("Job", jobId));
         currentUserService.isAdminOrMemberOf(job.getResearchGroup());
         return job;

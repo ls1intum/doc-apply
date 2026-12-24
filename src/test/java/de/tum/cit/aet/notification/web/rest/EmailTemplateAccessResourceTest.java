@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.notification.constants.EmailType;
 import de.tum.cit.aet.notification.domain.EmailTemplate;
+import de.tum.cit.aet.notification.dto.EmailTemplateDTO;
+import de.tum.cit.aet.notification.dto.EmailTemplateTranslationDTO;
 import de.tum.cit.aet.notification.repository.EmailTemplateRepository;
 import de.tum.cit.aet.usermanagement.constants.UserRole;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
@@ -45,6 +47,24 @@ class EmailTemplateAccessResourceTest extends AbstractResourceTest {
     @BeforeEach
     void setup() {
         databaseCleaner.clean();
+    }
+
+    @Test
+    void shouldRejectTemplateWhenBodyIsTooLong() {
+        User professor = UserTestData.savedProfessor(userRepository, ResearchGroupTestData.saved(researchGroupRepository));
+        EmailTemplateTranslationDTO longText = new EmailTemplateTranslationDTO("Subject", "a".repeat(50_001));
+        EmailTemplateTranslationDTO shortText = new EmailTemplateTranslationDTO("Betreff", "Text");
+
+        api
+            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+            .postAndRead(
+                "/api/email-templates",
+                new EmailTemplateDTO(null, EmailType.APPLICATION_ACCEPTED, longText, shortText),
+                Void.class,
+                400
+            );
+
+        assertThat(emailTemplateRepository.count()).isZero();
     }
 
     @Test

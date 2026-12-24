@@ -21,18 +21,21 @@ import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.SchoolRepository;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -44,6 +47,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ImageService {
 
+    private static final Set<String> ALLOWED_FORMATS = Set.of("jpeg", "png");
     private static final List<String> ALLOWED_MIME_TYPES = List.of("image/jpeg", "image/png", "image/jpg");
 
     private final ImageRepository imageRepository;
@@ -311,15 +315,7 @@ public class ImageService {
         validateImage(file);
 
         try {
-            BufferedImage bufferedImage;
-            try (InputStream inputStream = file.getInputStream()) {
-                bufferedImage = ImageIO.read(inputStream);
-            }
-            if (bufferedImage == null) {
-                throw new UploadException("Invalid image file");
-            }
-
-            validateImageDimensions(bufferedImage);
+            validateImageContent(file);
 
             // 2) Build a unique path inside the subdirectory of the image type
             String extension = getExtension(file);
@@ -599,10 +595,35 @@ public class ImageService {
         }
     }
 
-    private void validateImageDimensions(BufferedImage image) {
-        int width = image.getWidth();
-        int height = image.getHeight();
+    /**
+     * Makes sure that the file is a JPEG or PNG image that can be decoded. The dimensions are read from the header and
+     * checked first, because decoding allocates memory for every pixel the header declares.
+     *
+     * @param file the uploaded file
+     * @throws IOException     if the file cannot be read or decoded
+     * @throws UploadException if the file is no supported image or too large
+     */
+    private void validateImageContent(MultipartFile file) throws IOException {
+        try (InputStream inputStream = file.getInputStream(); ImageInputStream imageStream = ImageIO.createImageInputStream(inputStream)) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(imageStream);
+            if (!readers.hasNext()) {
+                throw new UploadException("Invalid image file");
+            }
+            ImageReader reader = readers.next();
+            try {
+                if (!ALLOWED_FORMATS.contains(reader.getFormatName().toLowerCase(Locale.ROOT))) {
+                    throw new UploadException("Invalid image file");
+                }
+                reader.setInput(imageStream, true, true);
+                validateImageDimensions(reader.getWidth(0), reader.getHeight(0));
+                reader.read(0);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
 
+    private void validateImageDimensions(int width, int height) {
         if (width > maxWidth || height > maxHeight) {
             throw new UploadException(
                 String.format("Image dimensions (%dx%d) exceed maximum allowed dimensions (%dx%d)", width, height, maxWidth, maxHeight)

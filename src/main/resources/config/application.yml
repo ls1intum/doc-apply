@@ -196,6 +196,7 @@ spring:
 server:
   servlet:
     session:
+      timeout: 5m
       cookie:
         http-only: true
         secure: true

@@ -15,7 +15,12 @@ public enum RateLimit {
     LOGIN_FAILURES_PER_ACCOUNT(10, Duration.ofMinutes(15)),
     SEND_CODE_PER_CLIENT(50, Duration.ofMinutes(10)),
     OTP_COMPLETE_PER_CLIENT(100, Duration.ofMinutes(10)),
-    REGISTRATION_MAIL_PER_USER(3, Duration.ofDays(1));
+    REGISTRATION_MAIL_PER_USER(3, Duration.ofDays(1)),
+    SUBMISSION_PER_APPLICATION(5, Duration.ofDays(1)),
+    REFEREE_INVITATION_PER_APPLICANT(20, Duration.ofDays(1)),
+    REFEREE_INVITATION_PER_ADDRESS(1, Duration.ofDays(1)),
+    AI_REQUEST_PER_USER(300, Duration.ofHours(1)),
+    AI_EXTRACTION_PER_USER(30, Duration.ofHours(1));
 
     private final int maxRequests;
     private final Duration window;

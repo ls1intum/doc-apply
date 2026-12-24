@@ -174,6 +174,21 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldRejectListsWhenRequestedSizeIsTooLarge() {
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(
+                    "/api/evaluation/application-details/window",
+                    Map.of("applicationId", inReviewApp.getApplicationId().toString(), "windowSize", "100001"),
+                    Void.class,
+                    400
+                );
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead("/api/evaluation/applications", Map.of("offset", "0", "limit", "100000"), Void.class, 400);
+        }
+
+        @Test
         void detailsWindowValidOddSize() {
             ApplicationEvaluationDetailListDTO win = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))

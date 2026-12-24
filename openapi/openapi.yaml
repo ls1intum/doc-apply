@@ -102,7 +102,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -222,11 +222,11 @@ paths:
       - name: lang
         in: query
         required: true
-        schema: {type: string}
+        schema: {type: string, pattern: de|en}
       - name: userLanguage
         in: query
         required: false
-        schema: {type: string, default: en}
+        schema: {type: string, default: en, pattern: de|en}
       requestBody:
         content:
           application/json:
@@ -319,7 +319,7 @@ paths:
       - name: lang
         in: query
         required: true
-        schema: {type: string}
+        schema: {type: string, pattern: de|en}
       requestBody:
         content:
           application/json:
@@ -358,7 +358,7 @@ paths:
       - name: toLang
         in: query
         required: true
-        schema: {type: string}
+        schema: {type: string, pattern: de|en}
       requestBody:
         content:
           application/json:
@@ -378,7 +378,7 @@ paths:
       - name: toLang
         in: query
         required: true
-        schema: {type: string}
+        schema: {type: string, pattern: de|en}
       requestBody:
         content:
           application/json:
@@ -602,7 +602,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -715,7 +715,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -1148,7 +1148,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -1258,11 +1258,11 @@ paths:
       - name: page
         in: query
         required: false
-        schema: {type: integer, format: int32, default: 0}
+        schema: {type: integer, format: int32, default: 0, minimum: 0}
       - name: size
         in: query
         required: false
-        schema: {type: integer, format: int32, default: 20}
+        schema: {type: integer, format: int32, default: 20, maximum: 100, minimum: 1}
       responses:
         '200':
           description: OK
@@ -1334,7 +1334,7 @@ paths:
       - name: limit
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 100, minimum: 1}
       - name: sortBy
         in: query
         required: false
@@ -1379,7 +1379,7 @@ paths:
       - name: windowSize
         in: query
         required: true
-        schema: {type: integer, format: int32}
+        schema: {type: integer, format: int32, maximum: 99, minimum: 1}
       - name: sortBy
         in: query
         required: false
@@ -1424,7 +1424,7 @@ paths:
       - name: limit
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 100, minimum: 1}
       - name: sortBy
         in: query
         required: false
@@ -2124,7 +2124,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2195,7 +2195,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2326,7 +2326,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2540,7 +2540,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2559,7 +2559,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2642,7 +2642,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2672,7 +2672,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2811,7 +2811,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -2871,7 +2871,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -3030,7 +3030,7 @@ paths:
       - name: pageSize
         in: query
         required: false
-        schema: {type: integer, format: int32, minimum: 1}
+        schema: {type: integer, format: int32, maximum: 1000, minimum: 1}
       - name: pageNumber
         in: query
         required: false
@@ -3369,10 +3369,10 @@ components:
     AnalyzeJobDescriptionRequestDTO:
       type: object
       properties:
-        jobDescriptionDE: {type: string}
-        jobDescriptionEN: {type: string}
+        jobDescriptionDE: {type: string, maxLength: 50000, minLength: 0}
+        jobDescriptionEN: {type: string, maxLength: 50000, minLength: 0}
         jobId: {type: string, format: uuid}
-        title: {type: string}
+        title: {type: string, maxLength: 255, minLength: 0}
       required: [jobId]
     ApplicantDTO:
       type: object
@@ -3797,8 +3797,8 @@ components:
     EmailTemplateTranslationDTO:
       type: object
       properties:
-        body: {type: string}
-        subject: {type: string}
+        body: {type: string, maxLength: 50000, minLength: 0}
+        subject: {type: string, maxLength: 255, minLength: 0}
     EmployeeResearchGroupRequestDTO:
       type: object
       properties:
@@ -4135,8 +4135,8 @@ components:
           enum: [FULLY_FUNDED, PARTIALLY_FUNDED, SCHOLARSHIP, SELF_FUNDED, INDUSTRY_SPONSORED,
             GOVERNMENT_FUNDED, RESEARCH_GRANT]
         imageId: {type: string, format: uuid}
-        jobDescriptionDE: {type: string}
-        jobDescriptionEN: {type: string}
+        jobDescriptionDE: {type: string, maxLength: 50000, minLength: 0}
+        jobDescriptionEN: {type: string, maxLength: 50000, minLength: 0}
         jobId: {type: string, format: uuid}
         location:
           type: string
@@ -4144,7 +4144,7 @@ components:
             SINGAPORE]
         recommendationType: {$ref: '#/components/schemas/RecommendationType'}
         referenceLettersRequired: {type: integer, format: int32}
-        researchArea: {type: string}
+        researchArea: {type: string, maxLength: 255, minLength: 0}
         startDate: {type: string, format: date}
         startDateByArrangement: {type: boolean}
         state:
@@ -4206,11 +4206,13 @@ components:
         complianceIssues:
           type: array
           items: {$ref: '#/components/schemas/ComplianceIssue'}
+          maxItems: 100
+          minItems: 0
         jobId: {type: string, format: uuid}
-        text: {type: string, minLength: 1}
-        toLang: {type: string}
-        translatedText: {type: string, minLength: 1}
-      required: [complianceIssues, jobId, text, translatedText]
+        text: {type: string, maxLength: 50000, minLength: 0}
+        toLang: {type: string, pattern: de|en}
+        translatedText: {type: string, maxLength: 50000, minLength: 0}
+      required: [complianceIssues, jobId, text, toLang, translatedText]
     MultipartUploadRequest:
       type: object
       properties:
@@ -4456,9 +4458,9 @@ components:
       type: object
       properties:
         email: {type: string, format: email, maxLength: 320, minLength: 0}
-        firstName: {type: string, maxLength: 255, minLength: 0, pattern: '[^<>]*'}
-        lastName: {type: string, maxLength: 255, minLength: 0, pattern: '[^<>]*'}
-        title: {type: string, maxLength: 32, minLength: 0, pattern: '[^<>]*'}
+        firstName: {type: string, maxLength: 255, minLength: 0, pattern: '[^<>/:@]*'}
+        lastName: {type: string, maxLength: 255, minLength: 0, pattern: '[^<>/:@]*'}
+        title: {type: string, maxLength: 32, minLength: 0, pattern: '[^<>/:@]*'}
       required: [email, firstName, lastName]
     RefereeRelationship:
       type: string
@@ -4664,7 +4666,7 @@ components:
         jobId:
           type: [string, 'null']
           format: uuid
-        text: {type: string, minLength: 1}
+        text: {type: string, maxLength: 50000, minLength: 0}
       required: [text]
     UpcomingInterviewDTO:
       type: object

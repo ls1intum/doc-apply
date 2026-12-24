@@ -10,6 +10,7 @@ import de.tum.cit.aet.application.domain.dto.*;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.core.constants.DocumentType;
 import de.tum.cit.aet.core.constants.Language;
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.core.documents.domain.ApplicantDocument;
 import de.tum.cit.aet.core.documents.domain.ApplicationDocument;
 import de.tum.cit.aet.core.documents.domain.Document;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.exception.InvalidParameterException;
 import de.tum.cit.aet.core.exception.OperationNotAllowedException;
 import de.tum.cit.aet.core.service.CurrentUserService;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.core.util.HtmlSanitizer;
 import de.tum.cit.aet.core.util.PageUtil;
 import de.tum.cit.aet.core.util.StringUtil;
@@ -80,6 +82,7 @@ public class ApplicationService {
     private final AsyncEmailSender sender;
     private final ReferenceRequestService referenceRequestService;
     private final InterviewSlotRepository interviewSlotRepository;
+    private final RequestRateLimiter rateLimiter;
 
     /**
      * Creates a new job application for the given applicant and job.
@@ -209,6 +212,7 @@ public class ApplicationService {
         assertDraft(application);
         if (isSubmitting) {
             assertJobAcceptsApplications(application.getJob());
+            rateLimiter.acquire(RateLimit.SUBMISSION_PER_APPLICATION, application.getApplicationId());
         }
         ApplicantDTO applicantDTO = updateApplicationDTO.applicant();
         String degreeStatusExplanation = applicantService.resolveDegreeStatusExplanation(applicantDTO, isSubmitting);

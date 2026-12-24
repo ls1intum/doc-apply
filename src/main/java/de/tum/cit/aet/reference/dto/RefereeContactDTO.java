@@ -16,10 +16,10 @@ import jakarta.validation.constraints.Size;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RefereeContactDTO(
-    @Size(max = 32) @Pattern(regexp = RefereeContactDTO.NO_MARKUP) String title,
-    @NotBlank @Size(max = 255) @Pattern(regexp = RefereeContactDTO.NO_MARKUP) String firstName,
-    @NotBlank @Size(max = 255) @Pattern(regexp = RefereeContactDTO.NO_MARKUP) String lastName,
+    @Size(max = 32) @Pattern(regexp = RefereeContactDTO.NAME) String title,
+    @NotBlank @Size(max = 255) @Pattern(regexp = RefereeContactDTO.NAME) String firstName,
+    @NotBlank @Size(max = 255) @Pattern(regexp = RefereeContactDTO.NAME) String lastName,
     @NotBlank @Email @Size(max = 320) String email
 ) {
-    private static final String NO_MARKUP = "[^<>]*";
+    private static final String NAME = "[^<>/:@]*";
 }

@@ -305,6 +305,17 @@ public class ImageResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldRejectImageWhenContentIsNoJpegOrPng() throws Exception {
+            ByteArrayOutputStream content = new ByteArrayOutputStream();
+            ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "gif", content);
+            MockMultipartFile disguisedFile = new MockMultipartFile("file", "banner.png", "image/png", content.toByteArray());
+
+            api
+                .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))
+                .multipartPostAndRead(API_BASE_PATH + "/upload/job-banner", List.of(disguisedFile), new TypeReference<ImageDTO>() {}, 400);
+        }
+
+        @Test
         void uploadJobBannerRejectsImageWithExcessiveDimensions() throws Exception {
             BufferedImage largeImage = new BufferedImage(5000, 5000, BufferedImage.TYPE_INT_RGB);
             ByteArrayOutputStream baos = new ByteArrayOutputStream();

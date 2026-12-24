@@ -52,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -222,6 +223,50 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
                     assertThat(persisted.getLastName()).isEqualTo("Turing");
                     assertThat(persisted.getStatus()).isEqualTo(ReferenceRequestStatus.ADDED);
                 });
+        }
+
+        @Test
+        void shouldRejectRefereeWhenApplicationNamesEnoughOrTheSameOne() {
+            int allowed = jobWithReferences.getReferenceLettersRequired() + 3;
+            String url = String.format(REFERENCES_URL, savedApplication.getApplicationId());
+            for (int i = 0; i < allowed; i++) {
+                RefereeContactDTO referee = new RefereeContactDTO("Prof.", "Ada", "Lovelace", "ada" + i + "@example.com");
+                api
+                    .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                    .postAndRead(url, referee, ReferenceRequestDTO.class, 201);
+                api.with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT")).postAndRead(url, referee, Void.class, 400);
+            }
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .postAndRead(url, defaultPayload(), Void.class, 400);
+
+            assertThat(
+                referenceRequestRepository.findByApplicationApplicationIdOrderByCreatedAtAsc(savedApplication.getApplicationId())
+            ).hasSize(allowed);
+        }
+
+        @Test
+        void shouldInviteAnAddressOnlyOnceADayWhenRefereeIsAddedAgain() {
+            Application sentApplication = ApplicationTestData.saved(
+                applicationRepository,
+                jobWithReferences,
+                applicant,
+                ApplicationState.SENT
+            );
+            String url = String.format(REFERENCES_URL, sentApplication.getApplicationId());
+            ReferenceRequestDTO created = api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .postAndRead(url, defaultPayload(), ReferenceRequestDTO.class, 201);
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .deleteAndRead(url + "/" + created.referenceRequestId(), null, Void.class, 204);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .postAndRead(url, defaultPayload(), Void.class, 429);
+
+            verify(mockSender, times(1)).sendAsync(any());
         }
 
         @Test
@@ -454,10 +499,11 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
             verify(mockSender, never()).sendAsync(any());
         }
 
-        @Test
-        void shouldRejectUpdatingSubmittedReference() {
+        @ParameterizedTest
+        @EnumSource(value = ReferenceRequestStatus.class, names = { "SUBMITTED", "DECLINED" })
+        void shouldRejectUpdatingAnsweredReference(ReferenceRequestStatus status) {
             ReferenceRequest entry = ReferenceRequestTestData.newReferenceRequest(savedApplication, "done@example.com");
-            entry.setStatus(ReferenceRequestStatus.SUBMITTED);
+            entry.setStatus(status);
             entry = referenceRequestRepository.save(entry);
             RefereeContactDTO payload = new RefereeContactDTO("Dr.", "Grace", "Hopper", "grace@example.com");
 

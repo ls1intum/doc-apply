@@ -11,6 +11,7 @@ import de.tum.cit.aet.ai.util.TolerantStringListOutputConverter;
 import de.tum.cit.aet.application.service.ApplicationService;
 import de.tum.cit.aet.core.constants.GenderBiasWordLists;
 import de.tum.cit.aet.core.constants.GenderCategory;
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.core.domain.BiasedIssue;
 import de.tum.cit.aet.core.dto.AnalyzeJobDescriptionRequestDTO;
@@ -19,9 +20,11 @@ import de.tum.cit.aet.core.exception.BadRequestException;
 import de.tum.cit.aet.core.exception.InternalServerException;
 import de.tum.cit.aet.core.exception.InvalidParameterException;
 import de.tum.cit.aet.core.exception.PDFExtractionException;
+import de.tum.cit.aet.core.exception.TooManyRequestsException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.GenderBiasAnalysisService;
 import de.tum.cit.aet.core.service.GenderBiasAnalysisService.JobGenderBiasAnalysis;
+import de.tum.cit.aet.core.service.RequestRateLimiter;
 import de.tum.cit.aet.core.util.CountryCodeNormalizer;
 import de.tum.cit.aet.core.util.DateNormalizer;
 import de.tum.cit.aet.core.util.HtmlSanitizer;
@@ -47,6 +50,8 @@ import javax.imageio.ImageIO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.jsoup.Jsoup;
 import org.springframework.ai.chat.client.ChatClient;
@@ -74,6 +79,11 @@ public class AiService {
 
     /** Maximum number of pages per document sent to the AI extraction. */
     private static final int MAX_PAGES_PER_DOC = 5;
+
+    private static final float RENDER_SCALE = 150 / 72f;
+
+    /** Longest edge in pixels of a rendered page, about A3 at 150 DPI. Larger pages are scaled down to it. */
+    private static final float MAX_PAGE_EDGE = 2500;
 
     /** Upper bound for a single blocking extraction call to the AI provider. */
     private static final Duration EXTRACTION_AI_CALL_TIMEOUT = Duration.ofSeconds(60);
@@ -130,6 +140,8 @@ public class AiService {
 
     private final AiPriorityService aiPriorityService;
 
+    private final RequestRateLimiter rateLimiter;
+
     public AiService(
         ChatClient.Builder chatClientBuilder,
         JobService jobService,
@@ -139,7 +151,8 @@ public class AiService {
         GenderBiasAnalysisService genderBiasAnalysisService,
         AiFeatureToggleService aiFeatureToggleService,
         AiUsageEventService aiUsageEventService,
-        AiPriorityService aiPriorityService
+        AiPriorityService aiPriorityService,
+        RequestRateLimiter rateLimiter
     ) {
         this.chatClient = chatClientBuilder.build();
         this.jobService = jobService;
@@ -150,6 +163,7 @@ public class AiService {
         this.aiFeatureToggleService = aiFeatureToggleService;
         this.aiUsageEventService = aiUsageEventService;
         this.aiPriorityService = aiPriorityService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -225,6 +239,21 @@ public class AiService {
     }
 
     /**
+     * Counts an AI request of the current user and checks that they may edit the job it is made for. Runs before the
+     * model is called and before running AI work of the job is cancelled.
+     *
+     * @param jobId the job the request belongs to, or null when there is none yet
+     * @throws TooManyRequestsException if the user has used up their requests
+     * @throws AccessDeniedException    if the user has no access to the job
+     */
+    private void assertMayUseAiFor(UUID jobId) {
+        rateLimiter.acquire(RateLimit.AI_REQUEST_PER_USER, currentUserService.getUserId());
+        if (jobId != null) {
+            jobService.assertCanManageJob(jobId);
+        }
+    }
+
+    /**
      * Generates a job application draft using streaming for faster perceived response time.
      * Returns a Flux that emits content chunks as they are generated.
      * After streaming completes, automatically translates the content to the other language.
@@ -236,6 +265,7 @@ public class AiService {
      * @return Flux of content chunks as they are generated
      */
     public Flux<String> generateJobApplicationDraftStream(JobFormDTO jobFormDTO, String descriptionLanguage) {
+        assertMayUseAiFor(jobFormDTO.jobId());
         UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
 
         String input = "de".equals(descriptionLanguage) ? jobFormDTO.jobDescriptionDE() : jobFormDTO.jobDescriptionEN();
@@ -281,6 +311,7 @@ public class AiService {
      * @return Flux of content chunks as they are generated
      */
     public Flux<String> translateTextStream(String text, String toLang, UUID jobId) {
+        assertMayUseAiFor(jobId);
         UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
 
         Set<String> inclusive = GenderBiasWordLists.getWords(toLang, GenderCategory.INCLUSIVE);
@@ -317,6 +348,8 @@ public class AiService {
      * @throws InternalServerException   if the model fails or changes the placeholders
      */
     public EmailTemplateTranslationDTO translateEmailTemplate(EmailTemplateTranslationDTO source, String toLang) {
+        assertMayUseAiFor(null);
+
         // 1) Validate the target language and that there is text to translate
         if (!"de".equals(toLang) && !"en".equals(toLang)) {
             throw new InvalidParameterException("Unsupported target language: " + toLang);
@@ -402,7 +435,9 @@ public class AiService {
                     int pagesToProcess = Math.min(document.getNumberOfPages(), MAX_PAGES_PER_DOC);
 
                     for (int j = 0; j < pagesToProcess; j++) {
-                        BufferedImage image = pdfRenderer.renderImageWithDPI(j, 300);
+                        PDRectangle page = document.getPage(j).getCropBox();
+                        float scale = Math.min(RENDER_SCALE, MAX_PAGE_EDGE / Math.max(page.getWidth(), page.getHeight()));
+                        BufferedImage image = pdfRenderer.renderImage(j, scale, ImageType.RGB);
                         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
                         ImageIO.write(image, "png", byteArrayOutputStream);
                         pageImages.add(new ByteArrayResource(byteArrayOutputStream.toByteArray()));
@@ -492,13 +527,14 @@ public class AiService {
         boolean isCv,
         boolean saveData
     ) {
+        rateLimiter.acquire(RateLimit.AI_EXTRACTION_PER_USER, currentUserService.getUserId());
         currentUserService.markAiConsentForCurrentUser();
 
         List<Resource> docs = new ArrayList<>();
 
         // 1) Download documents from UUIDs if provided
         if (docIds != null) {
-            for (String docId : docIds) {
+            for (String docId : docIds.stream().limit(MAX_DOCS).toList()) {
                 docs.add(documentService.downloadDocument(UUID.fromString(docId)));
             }
         }
@@ -543,6 +579,7 @@ public class AiService {
         if (!Boolean.TRUE.equals(currentUserService.getUser().isAiFeaturesEnabled())) {
             throw new AccessDeniedException("AI consent is required for compliance analysis");
         }
+        assertMayUseAiFor(jobFormDTO.jobId());
         String rawText = "de".equals(lang) ? jobFormDTO.jobDescriptionDE() : jobFormDTO.jobDescriptionEN();
         String text = rawText == null ? "" : Jsoup.parse(rawText).text();
         if (text.isBlank() || !aiFeatureToggleService.isAiAvailable()) {
@@ -686,6 +723,7 @@ public class AiService {
      * @return the persisted list of mapped issues, in the same order as sourceIssues
      */
     public List<ComplianceIssue> mapComplianceIssues(MapComplianceIssuesRequestDTO request) {
+        assertMayUseAiFor(request.jobId());
         if (request.complianceIssues().isEmpty()) {
             jobService.updateComplianceIssues(request.jobId(), List.of(), request.toLang());
             return List.of();

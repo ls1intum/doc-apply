@@ -24,6 +24,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
+import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -180,6 +181,7 @@ public class WebAuthnConfiguration {
         http
             .securityMatcher("/webauthn/**", "/login/webauthn")
             .csrf(CsrfConfigurer::disable)
+            .requestCache(RequestCacheConfigurer::disable)
             .addFilterBefore(corsFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(new CookieRequestOriginFilter(allowedOrigins), CorsFilter.class)
             .sessionManagement(session ->
