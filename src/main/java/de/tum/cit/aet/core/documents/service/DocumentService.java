@@ -10,6 +10,7 @@ import de.tum.cit.aet.core.documents.domain.Document;
 import de.tum.cit.aet.core.documents.repository.DocumentRepository;
 import de.tum.cit.aet.core.exception.AccessDeniedException;
 import de.tum.cit.aet.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.core.exception.OperationNotAllowedException;
 import de.tum.cit.aet.core.exception.UploadException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.util.OptionalUtils;
@@ -318,13 +319,21 @@ public class DocumentService {
     }
 
     /**
-     * Returns the {@link ApplicationState} of the application owning an {@link ApplicationDocument}.
+     * Asserts that the applicant may still change or remove a document of their application. The documents are fixed
+     * once the application is sent, and a reference letter belongs to the referee who wrote it.
      *
-     * @param documentId the document id
-     * @return the state of the owning application, if the document is application-scoped
+     * @param document the application document to change
+     * @throws OperationNotAllowedException if the application is no longer a draft or the document is a reference letter
+     * @throws EntityNotFoundException      if no application is associated with the document
      */
-    public Optional<ApplicationState> findApplicationStateForDocument(UUID documentId) {
-        return documentRepository.findApplicationStateForDocument(documentId);
+    public void assertApplicationDocumentEditable(ApplicationDocument document) {
+        ApplicationState state = OptionalUtils.getOrThrow(
+            documentRepository.findApplicationStateForDocument(document.getDocumentId()),
+            () -> EntityNotFoundException.forId("ApplicationDocument", document.getDocumentId())
+        );
+        if (state != ApplicationState.SAVED || document.getDocumentType() == DocumentType.REFERENCE_LETTER) {
+            throw new OperationNotAllowedException("Only the applicant's own documents of a draft application can be modified.");
+        }
     }
 
     /**
@@ -480,7 +489,11 @@ public class DocumentService {
 
         // 1) Application-scoped document: staff with job access OR the owning applicant / admin
         if (document instanceof ApplicationDocument) {
-            if (currentUserService.isProfessor() || currentUserService.isEmployee()) {
+            UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicationOwnerUserId(documentId), () ->
+                EntityNotFoundException.forId("ApplicationDocument", documentId)
+            );
+            boolean isOwner = currentUserService.isCurrentUser(ownerUserId);
+            if (!isOwner && (currentUserService.isProfessor() || currentUserService.isEmployee())) {
                 Job job = OptionalUtils.getOrThrow(documentRepository.findJobForApplicationDocument(documentId), () ->
                     EntityNotFoundException.forId("Job", documentId)
                 );
@@ -493,9 +506,6 @@ public class DocumentService {
             if (!currentUserService.isAdmin() && documentRepository.findReferenceLetterConfidentialByDocumentId(documentId).orElse(false)) {
                 throw new AccessDeniedException("This reference letter is confidential and cannot be accessed by the applicant.");
             }
-            UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicationOwnerUserId(documentId), () ->
-                EntityNotFoundException.forId("ApplicationDocument", documentId)
-            );
             currentUserService.isCurrentUserOrAdmin(ownerUserId);
             return;
         }
@@ -515,16 +525,17 @@ public class DocumentService {
 
     /**
      * Verifies the current user is allowed to delete the given document.
-     * Both subtypes require the owning applicant or an admin. Uses scalar repository queries
-     * so the method does not require an open transaction.
+     * Both subtypes require the owning applicant or an admin, and an application document must still be editable.
+     * Uses scalar repository queries so the method does not require an open transaction.
      */
     private void verifyDeletePermission(Document document) {
         UUID documentId = document.getDocumentId();
-        if (document instanceof ApplicationDocument) {
+        if (document instanceof ApplicationDocument applicationDocument) {
             UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicationOwnerUserId(documentId), () ->
                 EntityNotFoundException.forId("ApplicationDocument", documentId)
             );
             currentUserService.isCurrentUserOrAdmin(ownerUserId);
+            assertApplicationDocumentEditable(applicationDocument);
         } else if (document instanceof ApplicantDocument) {
             UUID ownerUserId = OptionalUtils.getOrThrow(documentRepository.findApplicantOwnerUserId(documentId), () ->
                 EntityNotFoundException.forId("ApplicantDocument", documentId)

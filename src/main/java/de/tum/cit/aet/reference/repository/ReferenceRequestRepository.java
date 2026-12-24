@@ -59,6 +59,14 @@ public interface ReferenceRequestRepository extends JpaRepository<ReferenceReque
     Optional<ReferenceRequest> findByTokenHashWithApplication(@Param("tokenHash") String tokenHash);
 
     /**
+     * Checks whether any referee of the application has ever been sent an invitation.
+     *
+     * @param applicationId the owning application
+     * @return true if at least one reference request of the application carries a token
+     */
+    boolean existsByApplicationApplicationIdAndTokenHashIsNotNull(UUID applicationId);
+
+    /**
      * Loads all reference requests linked to any of the given applications. Used to batch-attach
      * the {@code referenceRequests} collection on applications returned by criteria queries that
      * cannot join-fetch the collection (e.g. paginated evaluation list).

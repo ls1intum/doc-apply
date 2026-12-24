@@ -689,7 +689,7 @@ paths:
       - name: newName
         in: query
         required: true
-        schema: {type: string}
+        schema: {type: string, maxLength: 255, minLength: 0}
       responses:
         '200': {description: OK}
   /api/applications/getDocumentIds/{applicationId}:

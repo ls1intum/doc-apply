@@ -161,13 +161,20 @@ public interface DocumentRepository extends DocApplyJpaRepository<Document, UUID
     Optional<ApplicationState> findApplicationStateForDocument(@Param("documentId") UUID documentId);
 
     /**
-     * Returns the owning application's confidentiality waiver for the reference letter linked to the
-     * given document, or empty when no reference request points to it. Used by access checks to hide a
+     * Returns the owning application's confidentiality waiver when the given document is a reference letter.
+     * The document type decides, so a letter stays protected even when no reference request points to it. Used by access checks to hide a
      * confidential letter from the owning applicant while keeping it visible to the supervising professor.
      *
      * @param documentId the id of the application document
-     * @return the confidentiality flag, or empty when the document is not a submitted reference letter
+     * @return the confidentiality flag, or empty when the document is not a reference letter
      */
-    @Query("SELECT r.application.referenceLettersConfidential FROM ReferenceRequest r WHERE r.documentId = :documentId")
+    @Query(
+        """
+        SELECT a.referenceLettersConfidential FROM ApplicationDocument d
+        JOIN d.application a
+        WHERE d.documentId = :documentId
+          AND d.documentType = de.tum.cit.aet.core.constants.DocumentType.REFERENCE_LETTER
+        """
+    )
     Optional<Boolean> findReferenceLetterConfidentialByDocumentId(@Param("documentId") UUID documentId);
 }

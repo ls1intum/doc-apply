@@ -116,6 +116,7 @@
   <div class="mt-6">
     <jhi-checkbox
       [control]="confidentialControl"
+      [disabled]="refereeInvited()"
       label="entity.applicationReferences.confidentialWaiver"
       (modelChange)="onConfidentialChange($event)"
     />

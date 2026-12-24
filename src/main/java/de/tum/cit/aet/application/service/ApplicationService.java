@@ -24,6 +24,7 @@ import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.util.HtmlSanitizer;
 import de.tum.cit.aet.core.util.PageUtil;
 import de.tum.cit.aet.core.util.StringUtil;
+import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.job.repository.JobRepository;
 import de.tum.cit.aet.notification.constants.EmailType;
@@ -61,6 +62,12 @@ public class ApplicationService {
         DocumentType.CUSTOM
     );
 
+    private static final Set<ApplicationState> DELETABLE_STATES = EnumSet.of(
+        ApplicationState.SAVED,
+        ApplicationState.SENT,
+        ApplicationState.JOB_CLOSED_DRAFT
+    );
+
     private final ApplicationRepository applicationRepository;
     private final JobRepository jobRepository;
     private final UserRepository userRepository;
@@ -73,11 +80,11 @@ public class ApplicationService {
 
     /**
      * Creates a new job application for the given applicant and job.
-     * If an application already exists for the applicant and job, an exception is thrown.
+     * If an application already exists for the applicant and job, it is returned instead.
      *
      * @param jobId the id of the job
      * @return the created ApplicationForApplicantDTO
-     * @throws OperationNotAllowedException if the applicant has already applied for the job
+     * @throws OperationNotAllowedException if the job does not accept applications
      */
     @Transactional
     public ApplicationForApplicantDTO createApplication(UUID jobId) {
@@ -86,19 +93,14 @@ public class ApplicationService {
 
         UUID userId = currentUserService.getUserId();
 
-        // 2) Anonymous preview: return a transient stub for unauthenticated callers
-        if (userId == null) {
-            Application application = new Application();
-            application.setJob(job);
-            application.setState(ApplicationState.SAVED);
-            return getFromEntity(application);
-        }
-
-        // 3) Idempotency: if the applicant already has an application for this job, return it
+        // 2) Idempotency: if the applicant already has an application for this job, return it
         Application existingApplication = applicationRepository.getByApplicantByUserIdAndJobId(userId, jobId);
         if (existingApplication != null) {
             return attachReferences(getFromEntity(existingApplication), existingApplication.getApplicationId());
         }
+
+        // 3) Only open jobs accept new applications
+        assertJobAcceptsApplications(job);
         Applicant applicant = applicantService.findOrCreateApplicant(userId);
 
         // 4) Build the new application shell
@@ -186,16 +188,28 @@ public class ApplicationService {
      * Updates are stored in the application's snapshot fields, not in the applicant entity.
      * When the application is sent, the snapshot data is synced back to the applicant profile.
      *
+     * Only a draft can be updated, and the only state an update can move it to is {@link ApplicationState#SENT}.
+     * Every other state change belongs to the reviewers or to a dedicated endpoint.
+     *
      * Rich-text fields (motivation, specialSkills, projects) are sanitized on write
      * to remove unsafe HTML before persisting.
      *
      * @param updateApplicationDTO DTO containing updated application data
      * @return the updated ApplicationForApplicantDTO
+     * @throws OperationNotAllowedException if the application is no longer a draft, the requested state is not allowed,
+     *                                      or the application is submitted to a job that is not open
      */
     @Transactional
     public ApplicationForApplicantDTO updateApplication(UpdateApplicationDTO updateApplicationDTO) {
         Application application = assertCanManageApplication(updateApplicationDTO.applicationId());
         boolean isSubmitting = ApplicationState.SENT.equals(updateApplicationDTO.applicationState());
+        assertDraft(application);
+        if (!isSubmitting && !ApplicationState.SAVED.equals(updateApplicationDTO.applicationState())) {
+            throw new OperationNotAllowedException("An application can only be saved as a draft or submitted.");
+        }
+        if (isSubmitting) {
+            assertJobAcceptsApplications(application.getJob());
+        }
         ApplicantDTO applicantDTO = updateApplicationDTO.applicant();
         String degreeStatusExplanation = applicantService.resolveDegreeStatusExplanation(applicantDTO, isSubmitting);
         application.setState(updateApplicationDTO.applicationState());
@@ -203,9 +217,7 @@ public class ApplicationService {
         application.setProjects(HtmlSanitizer.sanitize(updateApplicationDTO.projects()));
         application.setSpecialSkills(HtmlSanitizer.sanitize(updateApplicationDTO.specialSkills()));
         application.setMotivation(HtmlSanitizer.sanitize(updateApplicationDTO.motivation()));
-        if (updateApplicationDTO.referenceLettersConfidential() != null) {
-            application.setReferenceLettersConfidential(updateApplicationDTO.referenceLettersConfidential());
-        }
+        updateReferenceLettersConfidential(application, updateApplicationDTO.referenceLettersConfidential());
         if (isSubmitting) {
             application.setAppliedAt(LocalDateTime.now());
         }
@@ -248,6 +260,24 @@ public class ApplicationService {
             referenceRequestService.dispatchInvitations(application);
         }
         return ApplicationForApplicantDTO.getFromEntity(application);
+    }
+
+    /**
+     * Changes whether the applicant waives access to the reference letters. Referees are told the choice when they
+     * are invited, so it is final once the first invitation has been sent.
+     *
+     * @param application  the application to change
+     * @param confidential the requested choice, or null to keep the current one
+     * @throws OperationNotAllowedException if a referee has already been invited under the current choice
+     */
+    private void updateReferenceLettersConfidential(Application application, Boolean confidential) {
+        if (confidential == null || confidential == application.isReferenceLettersConfidential()) {
+            return;
+        }
+        if (referenceRequestService.hasInvitedReferees(application.getApplicationId())) {
+            throw new OperationNotAllowedException("The access to reference letters cannot change after a referee has been invited.");
+        }
+        application.setReferenceLettersConfidential(confidential);
     }
 
     /**
@@ -379,12 +409,19 @@ public class ApplicationService {
     }
 
     /**
-     * Deletes an application by its ID.
+     * Deletes an application together with its documents and their stored files. Applicants can only delete an
+     * application that is not under review or decided yet.
      *
      * @param applicationId the UUID of the application to delete
+     * @throws OperationNotAllowedException if an applicant deletes an application that reviewers already work on
      */
+    @Transactional
     public void deleteApplication(UUID applicationId) {
-        assertCanManageApplication(applicationId);
+        Application application = assertCanManageApplication(applicationId);
+        if (!currentUserService.isAdmin() && !DELETABLE_STATES.contains(application.getState())) {
+            throw new OperationNotAllowedException("An application that is under review or decided cannot be deleted.");
+        }
+        documentService.deleteAllByApplicationId(applicationId);
         applicationRepository.deleteById(applicationId);
     }
 
@@ -395,7 +432,6 @@ public class ApplicationService {
      */
     public void deleteDocument(UUID documentId) {
         assertCanManageApplicationDocument(documentId);
-        assertApplicationDocumentEditable(documentId);
         documentService.deleteById(documentId);
     }
 
@@ -549,7 +585,7 @@ public class ApplicationService {
         List<MultipartFile> files
     ) {
         Application application = assertCanManageApplication(applicationId);
-        assertApplicationDocumentsEditable(application);
+        assertDraft(application);
 
         switch (documentType) {
             case BACHELOR_TRANSCRIPT, MASTER_TRANSCRIPT, REFERENCE:
@@ -630,7 +666,7 @@ public class ApplicationService {
      */
     public void renameDocument(UUID documentId, String newName) {
         ApplicationDocument applicationDocument = assertCanManageApplicationDocument(documentId);
-        assertApplicationDocumentEditable(documentId);
+        documentService.assertApplicationDocumentEditable(applicationDocument);
         applicationDocument.setName(newName);
         documentService.saveApplicationDocument(applicationDocument);
     }
@@ -671,34 +707,28 @@ public class ApplicationService {
     }
 
     /**
-     * Asserts that the application is in a state where documents may still be modified.
-     * Documents are only editable while the application is in {@link ApplicationState#SAVED}.
-     * The state is fetched via a scalar repository query so this method does not need
-     * to traverse lazy associations.
+     * Asserts that the application is still a draft. Its content and documents can only change while it is in
+     * {@link ApplicationState#SAVED}.
      *
      * @param application the application to check
      * @throws OperationNotAllowedException if the application has already been sent
      */
-    private void assertApplicationDocumentsEditable(Application application) {
+    private void assertDraft(Application application) {
         if (!ApplicationState.SAVED.equals(application.getState())) {
-            throw new OperationNotAllowedException("Documents can only be modified while the application is in SAVED state.");
+            throw new OperationNotAllowedException("An application can only be modified while it is in SAVED state.");
         }
     }
 
     /**
-     * Variant of {@link #assertApplicationDocumentsEditable(Application)} that resolves the
-     * application state from the document id via a scalar query, avoiding lazy-association traversal.
+     * Asserts that applicants can still apply for the job: it is published and its deadline has not passed.
      *
-     * @param documentId the id of the application document whose owning application is checked
-     * @throws OperationNotAllowedException if the application has already been sent
-     * @throws EntityNotFoundException      if no application is associated with the document
+     * @param job the job to check
+     * @throws OperationNotAllowedException if the job is not open
      */
-    private void assertApplicationDocumentEditable(UUID documentId) {
-        ApplicationState state = documentService
-            .findApplicationStateForDocument(documentId)
-            .orElseThrow(() -> EntityNotFoundException.forId("ApplicationDocument", documentId));
-        if (!ApplicationState.SAVED.equals(state)) {
-            throw new OperationNotAllowedException("Documents can only be modified while the application is in SAVED state.");
+    private void assertJobAcceptsApplications(Job job) {
+        boolean deadlinePassed = job.getEndDate() != null && job.getEndDate().isBefore(LocalDate.now());
+        if (job.getState() != JobState.PUBLISHED || deadlinePassed) {
+            throw new OperationNotAllowedException("This job does not accept applications.");
         }
     }
 
@@ -719,7 +749,7 @@ public class ApplicationService {
         Application application = applicationRepository
             .findById(applicationId)
             .orElseThrow(() -> EntityNotFoundException.forId("Application", applicationId));
-        if (currentUserService.isProfessor() || currentUserService.isEmployee()) {
+        if (isStaffViewOf(application.getApplicant().getUserId())) {
             currentUserService.verifyJobAccess(application.getJob());
             assertSubmitted(application.getState());
             return application;
@@ -749,7 +779,7 @@ public class ApplicationService {
             throw EntityNotFoundException.forId("Application", applicationId);
         }
 
-        if (currentUserService.isProfessor() || currentUserService.isEmployee()) {
+        if (isStaffViewOf(application.applicant().user().userId())) {
             Application managedApplication = applicationRepository
                 .findById(applicationId)
                 .orElseThrow(() -> EntityNotFoundException.forId("Application", applicationId));
@@ -760,6 +790,19 @@ public class ApplicationService {
 
         currentUserService.isCurrentUserOrAdmin(application.applicant().user().userId());
         return application;
+    }
+
+    /**
+     * Checks whether the current user looks at an application as staff. The applicant of the application always sees
+     * it as its owner, even when they are also a professor or employee.
+     *
+     * @param applicantUserId the user id of the applicant who owns the application
+     * @return true if the current user is a professor or employee and not the applicant
+     */
+    private boolean isStaffViewOf(UUID applicantUserId) {
+        return (
+            !currentUserService.isCurrentUser(applicantUserId) && (currentUserService.isProfessor() || currentUserService.isEmployee())
+        );
     }
 
     /**
@@ -784,6 +827,7 @@ public class ApplicationService {
      */
     public void applyExtractedPdfData(String applicationId, ExtractedApplicationDataDTO extracted) {
         Application application = assertCanManageApplication(UUID.fromString(applicationId));
+        assertDraft(application);
 
         setIfEmpty(application::getApplicantFirstName, application::setApplicantFirstName, extracted.firstName());
         setIfEmpty(application::getApplicantLastName, application::setApplicantLastName, extracted.lastName());

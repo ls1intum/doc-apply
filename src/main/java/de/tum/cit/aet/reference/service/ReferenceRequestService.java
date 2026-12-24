@@ -89,6 +89,16 @@ public class ReferenceRequestService {
     }
 
     /**
+     * Checks whether any referee of the application has ever been invited.
+     *
+     * @param applicationId the owning application id
+     * @return true if at least one invitation was sent
+     */
+    public boolean hasInvitedReferees(UUID applicationId) {
+        return referenceRequestRepository.existsByApplicationApplicationIdAndTokenHashIsNotNull(applicationId);
+    }
+
+    /**
      * Lists all referee contacts attached to the given application, ordered by creation time.
      * Checks that the current user owns the application or is an admin or a research group member of the job.
      *
