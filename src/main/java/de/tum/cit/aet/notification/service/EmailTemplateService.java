@@ -207,12 +207,13 @@ public class EmailTemplateService {
 
     /**
      * Deletes a custom template. The system default (loaded from resource files) takes its place automatically.
+     * Only professors of the template's research group and admins may do this.
      *
      * @param templateId the ID of the custom template to delete
      */
     public void deleteTemplate(UUID templateId) {
         EmailTemplate toDelete = findById(templateId);
-        currentUserService.assertAccessTo(toDelete);
+        currentUserService.assertAdminOrProfessorOf(toDelete.getResearchGroup().getResearchGroupId());
         emailTemplateRepository.delete(toDelete);
     }
 

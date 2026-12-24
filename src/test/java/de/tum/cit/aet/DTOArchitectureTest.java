@@ -20,11 +20,15 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
  * - REST controllers do not return @Entity types directly (should return DTOs instead)
  * - REST controllers do not accept @Entity types in @RequestBody/@RequestPart parameters
  * - DTO classes do not contain fields that reference @Entity types
+ * - REST endpoints declare who may call them
  */
 class DTOArchitectureTest {
 
@@ -45,6 +50,26 @@ class DTOArchitectureTest {
     @BeforeAll
     static void loadClasses() {
         productionClasses = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests()).importPackages(BASE_PACKAGE);
+    }
+
+    /**
+     * Verifies that every endpoint says who may call it, with an access annotation on the method or its controller.
+     * Endpoints for everybody carry the public annotation, so a missing annotation is always a mistake.
+     */
+    @Test
+    void restEndpointsShouldDeclareWhoMayCallThem() {
+        List<String> violations = productionClasses
+            .stream()
+            .filter(controller -> controller.isAnnotatedWith(RestController.class))
+            .map(JavaClass::reflect)
+            .filter(controller -> !AnnotatedElementUtils.hasAnnotation(controller, PreAuthorize.class))
+            .flatMap(controller -> Arrays.stream(controller.getDeclaredMethods()))
+            .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
+            .filter(method -> !AnnotatedElementUtils.hasAnnotation(method, PreAuthorize.class))
+            .map(method -> method.getDeclaringClass().getSimpleName() + "#" + method.getName())
+            .toList();
+
+        assertThat(violations).isEmpty();
     }
 
     /**

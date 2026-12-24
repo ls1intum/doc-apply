@@ -211,7 +211,7 @@ public class UserResource {
             excludeExistingGroupMembers
         );
         if (researchGroupId != null) {
-            currentUserService.assertCanManageMembersOf(researchGroupId);
+            currentUserService.assertAdminOrProfessorOf(researchGroupId);
         }
         PagedResult<KeycloakUserDTO> usersPage = keycloakUserService.getAvailableUsersForResearchGroup(
             searchQuery,

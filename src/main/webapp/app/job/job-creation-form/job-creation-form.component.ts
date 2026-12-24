@@ -1553,9 +1553,7 @@ export class JobCreationFormComponent {
     const supervisingProfessorId =
       (typeof supervisingProfessorRaw === 'object' && supervisingProfessorRaw !== null
         ? (supervisingProfessorRaw as { value?: string }).value
-        : supervisingProfessorRaw) ??
-      this.preferredSupervisingProfessorId() ??
-      this.userId();
+        : supervisingProfessorRaw) ?? this.preferredSupervisingProfessorId();
 
     const jobDescriptionEN = !isViewingTranslationTarget && lang === 'en' ? currentText : this.jobDescriptionEN();
     const jobDescriptionDE = !isViewingTranslationTarget && lang === 'de' ? currentText : this.jobDescriptionDE();

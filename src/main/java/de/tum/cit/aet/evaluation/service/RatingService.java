@@ -121,6 +121,6 @@ public class RatingService {
         Application application = applicationEvaluationRepository
             .findById(applicationId)
             .orElseThrow(() -> EntityNotFoundException.forId("Application", applicationId));
-        currentUserService.assertAccessTo(application.getJob().getResearchGroup());
+        currentUserService.assertCanReview(application);
     }
 }

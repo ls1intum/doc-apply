@@ -306,7 +306,10 @@ public class JobsExportStrategy {
     ) {
         // 1) Job details PDF, reusing the public job-export PDF
         try {
-            Resource pdf = pdfExportService.exportJobToPDF(job.getJobId(), AdminPdfLabels.forJob(siteSettingService.getSiteName()));
+            Resource pdf = pdfExportService.exportJobToPDFWithoutChecks(
+                job.getJobId(),
+                AdminPdfLabels.forJob(siteSettingService.getSiteName())
+            );
             zipExportService.addFileToZip(zos, folder + "job_details.pdf", pdf.getInputStream());
         } catch (StreamAbortedException sae) {
             throw sae;
@@ -383,7 +386,10 @@ public class JobsExportStrategy {
         // 1) Application details PDF, reusing the per-applicant PDF
         try {
             ApplicationDetailDTO dto = ApplicationDetailDTO.getFromEntity(app, job);
-            Resource pdf = pdfExportService.exportApplicationToPDF(dto, AdminPdfLabels.forApplication(siteSettingService.getSiteName()));
+            Resource pdf = pdfExportService.exportApplicationToPDFWithoutChecks(
+                dto,
+                AdminPdfLabels.forApplication(siteSettingService.getSiteName())
+            );
             zipExportService.addFileToZip(zos, folder + "application_details.pdf", pdf.getInputStream());
             appPdfWritten = true;
         } catch (StreamAbortedException sae) {

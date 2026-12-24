@@ -519,7 +519,7 @@ public class DocumentService {
                 Job job = OptionalUtils.getOrThrow(documentRepository.findJobForApplicationDocument(documentId), () ->
                     EntityNotFoundException.forId("Job", documentId)
                 );
-                currentUserService.verifyJobAccess(job);
+                currentUserService.isAdminOrMemberOf(job.getResearchGroup());
                 if (documentRepository.findApplicationStateForDocument(documentId).map(ApplicationState::isDraft).orElse(false)) {
                     throw new AccessDeniedException("Documents of draft applications are only visible to the applicant.");
                 }

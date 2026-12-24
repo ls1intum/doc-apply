@@ -281,6 +281,16 @@ public class InterviewService {
     }
 
     /**
+     * Checks whether a job already has an interview process, which is the case once it has been published.
+     *
+     * @param jobId the ID of the job
+     * @return true if an interview process exists
+     */
+    public boolean hasInterviewProcess(UUID jobId) {
+        return interviewProcessRepository.findByJobJobId(jobId).isPresent();
+    }
+
+    /**
      * Maps an {@link InterviewProcess} entity to its corresponding DTO
      * representation.
      *

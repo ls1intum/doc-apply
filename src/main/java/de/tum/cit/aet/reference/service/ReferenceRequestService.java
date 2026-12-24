@@ -7,7 +7,6 @@ import de.tum.cit.aet.core.constants.DocumentType;
 import de.tum.cit.aet.core.constants.Language;
 import de.tum.cit.aet.core.documents.domain.ApplicationDocument;
 import de.tum.cit.aet.core.documents.service.DocumentService;
-import de.tum.cit.aet.core.exception.AccessDeniedException;
 import de.tum.cit.aet.core.exception.BadRequestException;
 import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.exception.OperationNotAllowedException;
@@ -125,10 +124,7 @@ public class ReferenceRequestService {
         boolean isAdmin = currentUserService.isAdmin();
         boolean isApplicant = currentUserService.isCurrentUser(application.getApplicant().getUserId());
         if (!isAdmin && !isApplicant) {
-            currentUserService.assertAccessTo(application.getJob().getResearchGroup());
-            if (application.getState().isDraft()) {
-                throw new AccessDeniedException("References of draft applications are only visible to the applicant.");
-            }
+            currentUserService.assertCanReview(application);
         }
         boolean includeConfidentialContent = isAdmin || !isApplicant || !application.isReferenceLettersConfidential();
         return referenceRequestRepository

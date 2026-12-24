@@ -757,7 +757,7 @@ public class ApplicationService {
             .findById(applicationId)
             .orElseThrow(() -> EntityNotFoundException.forId("Application", applicationId));
         if (isStaffViewOf(application.getApplicant().getUserId())) {
-            currentUserService.verifyJobAccess(application.getJob());
+            currentUserService.isAdminOrMemberOf(application.getJob().getResearchGroup());
             assertSubmitted(application.getState());
             return application;
         }
@@ -790,7 +790,7 @@ public class ApplicationService {
             Application managedApplication = applicationRepository
                 .findById(applicationId)
                 .orElseThrow(() -> EntityNotFoundException.forId("Application", applicationId));
-            currentUserService.verifyJobAccess(managedApplication.getJob());
+            currentUserService.isAdminOrMemberOf(managedApplication.getJob().getResearchGroup());
             assertSubmitted(application.applicationState());
             return application;
         }

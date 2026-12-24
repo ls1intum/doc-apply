@@ -130,7 +130,7 @@ public class JobResource {
      */
     @ProfessorOrEmployeeOrAdmin
     @PostMapping("/create")
-    public ResponseEntity<JobFormDTO> createJob(@RequestBody JobFormDTO jobForm) {
+    public ResponseEntity<JobFormDTO> createJob(@Valid @RequestBody JobFormDTO jobForm) {
         log.info("POST /api/jobs/create - Creating new job");
         JobFormDTO createdJob = jobService.createJob(jobForm);
         return ResponseEntity.ok(createdJob);
@@ -146,7 +146,7 @@ public class JobResource {
      */
     @ProfessorOrEmployeeOrAdmin
     @PutMapping("/update/{jobId}")
-    public ResponseEntity<JobFormDTO> updateJob(@PathVariable UUID jobId, @RequestBody JobFormDTO jobForm) {
+    public ResponseEntity<JobFormDTO> updateJob(@PathVariable UUID jobId, @Valid @RequestBody JobFormDTO jobForm) {
         log.info("PUT /api/jobs/update/{} - Updating job", jobId);
         JobFormDTO updatedJob = jobService.updateJob(jobId, jobForm);
         return ResponseEntity.ok(updatedJob);

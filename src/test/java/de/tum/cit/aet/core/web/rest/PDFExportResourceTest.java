@@ -413,6 +413,7 @@ class PDFExportResourceTest extends AbstractResourceTest {
         @ValueSource(booleans = { true, false })
         void shouldIncludeTheEqualOpportunitiesAndDataProtectionStatementsWhenExportingAJob(boolean suitableForDisabled) {
             job.setSuitableForDisabled(suitableForDisabled);
+            job.setState(JobState.PUBLISHED);
             jobRepository.saveAndFlush(job);
             Map<String, String> labels = createCompleteLabelsMap();
             labels.put("equalOpportunities", "Equal Opportunities Statement");
@@ -442,16 +443,14 @@ class PDFExportResourceTest extends AbstractResourceTest {
             User prof = UserTestData.savedProfessor(userRepository, groupWithNoContact);
             Job jobWithEmptyContact = JobTestData.savedNull(jobRepository, prof, groupWithNoContact);
 
+            String url = BASE_URL + "/job/" + jobWithEmptyContact.getJobId() + "/pdf";
+
             byte[] result = api
-                .withoutPostProcessors()
-                .postAndReturnBytes(
-                    BASE_URL + "/job/" + jobWithEmptyContact.getJobId() + "/pdf",
-                    createCompleteLabelsMap(),
-                    200,
-                    MediaType.APPLICATION_PDF
-                );
+                .with(JwtPostProcessors.jwtUser(prof.getUserId(), "ROLE_PROFESSOR"))
+                .postAndReturnBytes(url, createCompleteLabelsMap(), 200, MediaType.APPLICATION_PDF);
 
             assertValidPdf(result);
+            api.withoutPostProcessors().postAndRead(url, createCompleteLabelsMap(), Void.class, 404, MediaType.APPLICATION_PDF);
         }
 
         @ParameterizedTest

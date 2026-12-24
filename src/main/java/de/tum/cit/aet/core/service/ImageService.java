@@ -555,29 +555,6 @@ public class ImageService {
     }
 
     /**
-     * Deletes an image without ownership checks (for internal use only).
-     * This method is intended for system cleanup operations and will NOT delete
-     * default department images.
-     * If a default image ID is provided, the deletion is skipped and a warning is
-     * logged.
-     *
-     * @param imageId the ID of the image to delete
-     * @throws EntityNotFoundException if the image is not found
-     */
-    @Transactional
-    public void deleteWithoutChecks(UUID imageId) {
-        Image image = imageRepository.findById(imageId).orElseThrow(() -> EntityNotFoundException.forId("Image", imageId));
-
-        if (image instanceof DepartmentImage) {
-            log.warn("Attempted to delete default department image: {}", imageId);
-            return;
-        }
-
-        deleteImageFile(image);
-        imageRepository.delete(image);
-    }
-
-    /**
      * Cleans up orphaned default images (DepartmentImages with no department).
      * This can happen if departments are deleted without proper cleanup.
      * Should be called periodically or after department deletions.
@@ -589,41 +566,6 @@ public class ImageService {
             deleteImageFile(image);
             imageRepository.delete(image);
         }
-    }
-
-    /**
-     * Replaces an old image with a new one, safely deleting the old image if
-     * appropriate.
-     * This is typically used when updating a job's banner image. The old image will
-     * only be deleted if:
-     * - It exists and is not null
-     * - It is not a DepartmentImage (default images)
-     * - It is not a ResearchGroupImage (job banners) - these are kept in the
-     * research group's image library
-     * - It is different from the new image
-     *
-     * Default department images and research group job banners are never
-     * automatically deleted during replacement
-     * to preserve the image library for reuse.
-     *
-     * @param oldImage the current image to be replaced (can be null)
-     * @param newImage the new image to use (can be null)
-     * @return the new image (unchanged)
-     */
-    public Image replaceImage(Image oldImage, Image newImage) {
-        if (
-            oldImage != null &&
-            !(oldImage instanceof DepartmentImage) &&
-            !(oldImage instanceof ResearchGroupImage) &&
-            (newImage == null || !oldImage.getImageId().equals(newImage.getImageId()))
-        ) {
-            try {
-                deleteWithoutChecks(oldImage.getImageId());
-            } catch (Exception e) {
-                log.error("Failed to delete old image during replacement: {}", oldImage.getImageId(), e);
-            }
-        }
-        return newImage;
     }
 
     private void deleteImageFile(Image image) {

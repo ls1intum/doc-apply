@@ -16,14 +16,17 @@ import de.tum.cit.aet.job.constants.*;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.job.dto.*;
 import de.tum.cit.aet.job.repository.JobRepository;
+import de.tum.cit.aet.usermanagement.constants.UserRole;
 import de.tum.cit.aet.usermanagement.domain.Department;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.School;
 import de.tum.cit.aet.usermanagement.domain.User;
+import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.SchoolRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import de.tum.cit.aet.usermanagement.repository.UserResearchGroupRoleRepository;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.PageResponse;
@@ -50,6 +53,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +73,9 @@ class JobResourceTest extends AbstractResourceTest {
 
     @Autowired
     ImageRepository imageRepository;
+
+    @Autowired
+    UserResearchGroupRoleRepository userResearchGroupRoleRepository;
 
     @Autowired
     DatabaseCleaner databaseCleaner;
@@ -96,12 +104,19 @@ class JobResourceTest extends AbstractResourceTest {
      * Helper method to create a JobFormDTO from a Job entity with a custom title and optional imageId
      */
     private JobFormDTO createJobFormDTO(Job job, String title, UUID imageId) {
+        return createJobFormDTO(job, title, imageId, professor.getUserId(), JobState.DRAFT);
+    }
+
+    /**
+     * Helper method to create a JobFormDTO from a Job entity with a custom supervising professor and state
+     */
+    private JobFormDTO createJobFormDTO(Job job, String title, UUID imageId, UUID supervisingProfessorId, JobState state) {
         return new JobFormDTO(
             job.getJobId(),
             title,
             job.getResearchArea(),
             job.getSubjectArea(),
-            professor.getUserId(),
+            supervisingProfessorId,
             job.getLocation(),
             job.getStartDate(),
             job.getEndDate(),
@@ -113,13 +128,34 @@ class JobResourceTest extends AbstractResourceTest {
             job.getRecommendationType(),
             job.getJobDescriptionEN(),
             job.getJobDescriptionDE(),
-            JobState.DRAFT,
+            state,
             imageId,
             true,
             false,
             null,
             null,
             null
+        );
+    }
+
+    private Job jobInState(JobState state) {
+        return JobTestData.saved(jobRepository, professor, researchGroup, "Role in " + state, state, LocalDate.of(2025, 9, 1));
+    }
+
+    private ResearchGroup savedOtherGroup() {
+        return ResearchGroupTestData.savedAll(
+            researchGroupRepository,
+            researchGroup.getDepartment(),
+            "Prof. Roe",
+            "Other Group",
+            "OTH",
+            "Munich",
+            "Other",
+            "other@example.com",
+            "80333",
+            "Arcisstr. 21",
+            "https://other.tum.de",
+            "ACTIVE"
         );
     }
 
@@ -857,6 +893,140 @@ class JobResourceTest extends AbstractResourceTest {
 
             assertThat(imageRepository.findById(defaultBanner.getImageId())).isPresent();
             assertThat(imageRepository.findById(newDefaultBanner.getImageId())).isPresent();
+        }
+    }
+
+    @Nested
+    class JobOwnershipTests {
+
+        @Test
+        void shouldReturnForbiddenWhenSupervisorIsNoProfessorOfTheGroup() {
+            User employee = UserTestData.savedEmployee(userRepository, researchGroup);
+            Job job = jobInState(JobState.DRAFT);
+            JobFormDTO payload = createJobFormDTO(job, "Title", null, employee.getUserId(), JobState.DRAFT);
+
+            api
+                .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
+                .postAndRead("/api/jobs/create", payload, Void.class, 403);
+            api
+                .with(JwtPostProcessors.jwtUser(employee.getUserId(), "ROLE_EMPLOYEE"))
+                .putAndRead("/api/jobs/update/" + job.getJobId(), payload, Void.class, 403);
+        }
+
+        @Test
+        void shouldKeepTheGroupOfTheJobWhenAnotherGroupIsActive() {
+            ResearchGroup otherGroup = savedOtherGroup();
+            User member = UserTestData.savedEmployee(userRepository, otherGroup);
+            UserResearchGroupRole membership = new UserResearchGroupRole();
+            membership.setUser(member);
+            membership.setResearchGroup(researchGroup);
+            membership.setRole(UserRole.EMPLOYEE);
+            userResearchGroupRoleRepository.save(membership);
+            Job job = jobInState(JobState.DRAFT);
+
+            api
+                .with(request -> {
+                    request.addHeader("X-Active-Research-Group-Id", otherGroup.getResearchGroupId().toString());
+                    return JwtPostProcessors.jwtUser(member.getUserId(), "ROLE_EMPLOYEE").postProcessRequest(request);
+                })
+                .putAndRead("/api/jobs/update/" + job.getJobId(), createJobFormDTO(job, null), JobFormDTO.class, 200);
+
+            Job updated = jobRepository.findById(job.getJobId()).orElseThrow();
+            assertThat(updated.getResearchGroup().getResearchGroupId()).isEqualTo(researchGroup.getResearchGroupId());
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "PUBLISHED, CLOSED", "DRAFT, APPLICANT_FOUND", "CLOSED, DRAFT", "APPLICANT_FOUND, PUBLISHED" })
+        void shouldRejectUpdateWhenStateIsNotReachedThroughTheForm(JobState oldState, JobState newState) {
+            Job job = jobInState(oldState);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .putAndRead(
+                    "/api/jobs/update/" + job.getJobId(),
+                    createJobFormDTO(job, "Title", null, professor.getUserId(), newState),
+                    Void.class,
+                    400
+                );
+
+            assertThat(jobRepository.findById(job.getJobId()).orElseThrow().getState()).isEqualTo(oldState);
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "CLOSED, PUBLISHED", "PUBLISHED, DRAFT", "DRAFT, PUBLISHED", "DRAFT, CLOSED" })
+        void shouldRejectStateChangeWhenTransitionIsNotAllowed(JobState oldState, JobState newState) {
+            Job job = jobInState(oldState);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .putAndRead("/api/jobs/changeState/" + job.getJobId() + "?jobState=" + newState, null, Void.class, 400);
+
+            assertThat(jobRepository.findById(job.getJobId()).orElseThrow().getState()).isEqualTo(oldState);
+        }
+
+        @Test
+        void shouldReopenJobWhenAdminAsks() {
+            User admin = UserTestData.saveAdmin(userRepository);
+            Job job = jobInState(JobState.CLOSED);
+
+            api
+                .with(JwtPostProcessors.jwtUser(admin.getUserId(), "ROLE_ADMIN"))
+                .putAndRead("/api/jobs/changeState/" + job.getJobId() + "?jobState=PUBLISHED", null, JobFormDTO.class, 200);
+
+            assertThat(jobRepository.findById(job.getJobId()).orElseThrow().getState()).isEqualTo(JobState.PUBLISHED);
+        }
+
+        @Test
+        void shouldRejectJobWhenTitleContainsMarkup() {
+            Job job = jobInState(JobState.DRAFT);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .putAndRead("/api/jobs/update/" + job.getJobId(), createJobFormDTO(job, "<b>Title</b>", null), Void.class, 400);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = JobState.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
+        void shouldHideJobDetailsWhenJobIsNotPublished(JobState state) {
+            Job job = jobInState(state);
+            String url = "/api/jobs/detail/" + job.getJobId();
+            User otherProfessor = UserTestData.savedProfessor(userRepository, savedOtherGroup());
+
+            api.withoutPostProcessors().getAndRead(url, null, Void.class, 404);
+            api.with(JwtPostProcessors.jwtUser(otherProfessor.getUserId(), "ROLE_PROFESSOR")).getAndRead(url, null, Void.class, 404);
+            JobDetailDTO details = api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndRead(url, null, JobDetailDTO.class, 200);
+
+            assertThat(details.state()).isEqualTo(state);
+        }
+
+        @Test
+        void shouldReturnForbiddenWhenImageBelongsToOtherGroupOrPerson() {
+            User otherProfessor = UserTestData.savedProfessor(userRepository, savedOtherGroup());
+            Image foreignBanner = imageRepository.save(ImageTestData.newJobBanner(otherProfessor, savedOtherGroup()));
+            Image profilePicture = imageRepository.save(ImageTestData.newProfilePicture(otherProfessor));
+            Job job = jobInState(JobState.DRAFT);
+
+            for (Image image : List.of(foreignBanner, profilePicture)) {
+                api
+                    .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                    .putAndRead("/api/jobs/update/" + job.getJobId(), createJobFormDTO(job, image.getImageId()), Void.class, 403);
+            }
+        }
+
+        @Test
+        void shouldKeepLibraryBannerWhenJobIsDeleted() {
+            Image banner = imageRepository.save(ImageTestData.newJobBanner(professor, researchGroup));
+            Job job = jobInState(JobState.DRAFT);
+            job.setImage(banner);
+            jobRepository.save(job);
+
+            api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .deleteAndRead("/api/jobs/" + job.getJobId(), null, Void.class, 204);
+
+            assertThat(imageRepository.findById(banner.getImageId())).isPresent();
         }
     }
 }

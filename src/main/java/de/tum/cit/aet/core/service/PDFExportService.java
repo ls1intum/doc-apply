@@ -57,6 +57,21 @@ public class PDFExportService {
      * @return the PDF file as Resource
      */
     public Resource exportApplicationToPDF(ApplicationDetailDTO app, Map<String, String> labels) {
+        return renderApplication(app, app.jobId() != null ? jobService.getJobDetails(app.jobId()) : null, labels);
+    }
+
+    /**
+     * Exports application details to PDF for a background task that runs without a current user.
+     *
+     * @param app    the ApplicationDetailDTO containing application data
+     * @param labels translation labels for PDF content
+     * @return the PDF file as Resource
+     */
+    public Resource exportApplicationToPDFWithoutChecks(ApplicationDetailDTO app, Map<String, String> labels) {
+        return renderApplication(app, app.jobId() != null ? jobService.getJobDetailsWithoutChecks(app.jobId()) : null, labels);
+    }
+
+    private Resource renderApplication(ApplicationDetailDTO app, JobDetailDTO job, Map<String, String> labels) {
         PDFBuilder builder = new PDFBuilder(labels.get("headline") + "'" + app.jobTitle() + "'");
 
         // 1) Header with the current user or the applicant as the author
@@ -69,8 +84,7 @@ public class PDFExportService {
 
         // 2) Job overview and description in the requested language
         String lang = labels.getOrDefault("lang", "en");
-        if (app.jobId() != null) {
-            JobDetailDTO job = jobService.getJobDetails(app.jobId());
+        if (job != null) {
             String descriptionForExport = selectJobDescriptionForLang(job.jobDescriptionEN(), job.jobDescriptionDE(), lang);
 
             builder
@@ -199,8 +213,21 @@ public class PDFExportService {
      * @return the PDF file as Resource
      */
     public Resource exportJobToPDF(UUID jobId, Map<String, String> labels) {
-        JobDetailDTO job = jobService.getJobDetails(jobId);
+        return renderJob(jobService.getJobDetails(jobId), labels);
+    }
 
+    /**
+     * Exports a job in any state to PDF for a background task that runs without a current user.
+     *
+     * @param jobId  the job ID
+     * @param labels translation labels for PDF content
+     * @return the PDF file as Resource
+     */
+    public Resource exportJobToPDFWithoutChecks(UUID jobId, Map<String, String> labels) {
+        return renderJob(jobService.getJobDetailsWithoutChecks(jobId), labels);
+    }
+
+    private Resource renderJob(JobDetailDTO job, Map<String, String> labels) {
         PDFBuilder builder = new PDFBuilder(job.title());
 
         // 1) Banner image, if available

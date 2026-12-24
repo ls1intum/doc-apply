@@ -311,7 +311,7 @@ public class ResearchGroupService {
             throw new AccessDeniedException("Only admins can change the head or department of a research group.");
         }
         if (nameChanged) {
-            currentUserService.assertCanManageMembersOf(researchGroup.getResearchGroupId());
+            currentUserService.assertAdminOrProfessorOf(researchGroup.getResearchGroupId());
             boolean onlyCaseChanged = dto.name().equalsIgnoreCase(researchGroup.getName());
             if (!onlyCaseChanged && researchGroupRepository.existsByNameIgnoreCase(dto.name())) {
                 throw new ResourceAlreadyExistsException("Research group with name '" + dto.name() + "' already exists");
@@ -749,7 +749,7 @@ public class ResearchGroupService {
         UUID researchGroupId = dto.researchGroupId();
         List<KeycloakUserDTO> keycloakUsers = dto.keycloakUsers();
         UUID targetGroupId = researchGroupId != null ? researchGroupId : currentUserService.getResearchGroupIdIfMember();
-        currentUserService.assertCanManageMembersOf(targetGroupId);
+        currentUserService.assertAdminOrProfessorOf(targetGroupId);
         if (targetRole == UserRole.PROFESSOR && !currentUserService.isAdmin()) {
             throw new AccessDeniedException("Only admins can add professors to a research group.");
         }

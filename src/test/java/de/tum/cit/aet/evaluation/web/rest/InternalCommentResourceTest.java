@@ -3,6 +3,7 @@ package de.tum.cit.aet.evaluation.web.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.AbstractResourceTest;
+import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.evaluation.domain.InternalComment;
@@ -200,6 +201,31 @@ class InternalCommentResourceTest extends AbstractResourceTest {
             api.putAndRead(commentUrl(), new InternalCommentUpdateDTO("x"), Void.class, 403);
             api.deleteAndRead(commentUrl(), null, Void.class, 403);
         }
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenApplicationIsDraft() {
+        application.setState(ApplicationState.SAVED);
+        applicationRepository.save(application);
+
+        api
+            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+            .getAndRead(applicationCommentsUrl(), Map.of(), Void.class, 403);
+        api
+            .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+            .postAndRead(applicationCommentsUrl(), new InternalCommentUpdateDTO("x"), Void.class, 403);
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenAuthorLeftTheResearchGroup() {
+        User formerMember = UserTestData.savedProfessor(userRepository, ResearchGroupTestData.saved(researchGroupRepository));
+        InternalComment comment = InternalCommentTestData.saved(internalCommentRepository, application, formerMember);
+        String url = commentUrl(comment.getInternalCommentId());
+
+        api
+            .with(JwtPostProcessors.jwtUser(formerMember.getUserId(), "ROLE_PROFESSOR"))
+            .putAndRead(url, new InternalCommentUpdateDTO("changed"), Void.class, 403);
+        api.with(JwtPostProcessors.jwtUser(formerMember.getUserId(), "ROLE_PROFESSOR")).deleteAndRead(url, null, Void.class, 403);
     }
 
     private String applicationCommentsUrl() {
