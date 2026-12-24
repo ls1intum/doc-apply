@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+  <!-- Keeps only the earliest slot of an interviewee who holds several, and frees slots whose interviewee is gone -->
+  <changeSet id="001a_release_surplus_interview_slots" author="aniruddh">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="interview_slots" indexName="uc_interview_slots_interviewee"/>
+      </not>
+    </preConditions>
+    <sql>
+      UPDATE interview_slots slot
+      SET interviewee_id = NULL
+      WHERE EXISTS (
+        SELECT 1 FROM interview_slots earlier
+        WHERE earlier.interviewee_id = slot.interviewee_id
+          AND (earlier.start_date_time, earlier.id) &lt; (slot.start_date_time, slot.id)
+      );
+      UPDATE interview_slots SET is_booked = FALSE WHERE is_booked AND interviewee_id IS NULL;
+    </sql>
+  </changeSet>
+
+  <changeSet id="001b_add_unique_interviewee_to_interview_slots" author="aniruddh">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <indexExists tableName="interview_slots" indexName="uc_interview_slots_interviewee"/>
+      </not>
+    </preConditions>
+    <addUniqueConstraint tableName="interview_slots" columnNames="interviewee_id" constraintName="uc_interview_slots_interviewee"/>
+  </changeSet>
+
+  <changeSet id="001c_drop_plain_interviewee_index" author="aniruddh">
+    <preConditions onFail="MARK_RAN">
+      <indexExists tableName="interview_slots" indexName="idx_slot_interviewee"/>
+    </preConditions>
+    <dropIndex tableName="interview_slots" indexName="idx_slot_interviewee"/>
+  </changeSet>
+</databaseChangeLog>

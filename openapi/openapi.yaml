@@ -1786,19 +1786,19 @@ paths:
       - name: year
         in: query
         required: false
-        schema: {type: integer, format: int32}
+        schema: {type: integer, format: int32, maximum: 9999, minimum: 1970}
       - name: month
         in: query
         required: false
-        schema: {type: integer, format: int32}
+        schema: {type: integer, format: int32, maximum: 12, minimum: 1}
       - name: page
         in: query
         required: false
-        schema: {type: integer, format: int32, default: 0}
+        schema: {type: integer, format: int32, default: 0, minimum: 0}
       - name: size
         in: query
         required: false
-        schema: {type: integer, format: int32, default: 20, minimum: 1}
+        schema: {type: integer, format: int32, default: 20, maximum: 100, minimum: 1}
       responses:
         '200':
           description: OK
@@ -1965,11 +1965,11 @@ paths:
       - name: year
         in: query
         required: false
-        schema: {type: integer, format: int32}
+        schema: {type: integer, format: int32, maximum: 9999, minimum: 1970}
       - name: month
         in: query
         required: false
-        schema: {type: integer, format: int32}
+        schema: {type: integer, format: int32, maximum: 12, minimum: 1}
       - name: afterDateTime
         in: query
         required: false
@@ -1981,11 +1981,11 @@ paths:
       - name: page
         in: query
         required: false
-        schema: {type: integer, format: int32, default: 0}
+        schema: {type: integer, format: int32, default: 0, minimum: 0}
       - name: size
         in: query
         required: false
-        schema: {type: integer, format: int32, default: 20}
+        schema: {type: integer, format: int32, default: 20, maximum: 1000, minimum: 1}
       responses:
         '200':
           description: OK
@@ -3189,6 +3189,8 @@ components:
         applicationIds:
           type: array
           items: {type: string, format: uuid}
+          maxItems: 500
+          minItems: 0
       required: [applicationIds]
     AddMembersToResearchGroupDTO:
       type: object
@@ -3640,7 +3642,8 @@ components:
         slots:
           type: array
           items: {$ref: '#/components/schemas/SlotInput'}
-          minItems: 1
+          maxItems: 200
+          minItems: 0
       required: [slots]
     CreateUserDTO:
       type: object
@@ -4624,6 +4627,8 @@ components:
         intervieweeIds:
           type: array
           items: {type: string, format: uuid}
+          maxItems: 500
+          minItems: 0
         onlyUninvited: {type: boolean}
     SendInvitationsResultDTO:
       type: object
@@ -4642,9 +4647,9 @@ components:
       properties:
         date: {type: string, format: date}
         endTime: {type: string, format: time-local}
-        location: {type: string, maxLength: 255, minLength: 0}
+        location: {type: string, maxLength: 255, minLength: 0, pattern: '\P{Cntrl}*'}
         startTime: {type: string, format: time-local}
-        streamLink: {type: string, maxLength: 500, minLength: 0}
+        streamLink: {type: string, maxLength: 500, minLength: 0, pattern: '\P{Cntrl}*'}
       required: [date, endTime, location, startTime]
     SortObject:
       type: object
@@ -4691,7 +4696,7 @@ components:
       type: object
       properties:
         clearRating: {type: boolean}
-        notes: {type: string}
+        notes: {type: string, maxLength: 20000, minLength: 0}
         rating: {$ref: '#/components/schemas/RecommendationDecision'}
     UpdateAvatarDTO:
       type: object
@@ -4705,7 +4710,7 @@ components:
     UpdateSlotLocationDTO:
       type: object
       properties:
-        location: {type: string, minLength: 1}
+        location: {type: string, maxLength: 255, minLength: 0, pattern: '\P{Cntrl}*'}
       required: [location]
     UpdateUserDTO:
       type: object

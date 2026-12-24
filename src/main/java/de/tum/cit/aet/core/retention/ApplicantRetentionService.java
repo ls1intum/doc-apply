@@ -6,6 +6,7 @@ import de.tum.cit.aet.core.constants.Language;
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.evaluation.repository.ApplicationReviewRepository;
 import de.tum.cit.aet.evaluation.repository.InternalCommentRepository;
+import de.tum.cit.aet.interview.repository.InterviewSlotRepository;
 import de.tum.cit.aet.interview.repository.IntervieweeRepository;
 import de.tum.cit.aet.notification.constants.EmailType;
 import de.tum.cit.aet.notification.service.AsyncEmailSender;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.notification.service.mail.Email;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import jakarta.transaction.Transactional;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +35,7 @@ public class ApplicantRetentionService {
     private final InternalCommentRepository internalCommentRepository;
     private final DocumentService documentService;
     private final IntervieweeRepository intervieweeRepository;
+    private final InterviewSlotRepository interviewSlotRepository;
     private final UserRepository userRepository;
 
     /**
@@ -68,6 +71,7 @@ public class ApplicantRetentionService {
             applicationReviewRepository.deleteByApplication(application);
             internalCommentRepository.deleteByApplication(application);
             documentService.deleteAllByApplicationId(application.getApplicationId());
+            interviewSlotRepository.releaseSlotsOfApplication(applicationId, Instant.EPOCH);
             intervieweeRepository.deleteByApplicationIdIn(List.of(application.getApplicationId()));
 
             applicationRepository.delete(application);

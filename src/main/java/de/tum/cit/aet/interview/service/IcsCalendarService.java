@@ -2,9 +2,11 @@ package de.tum.cit.aet.interview.service;
 
 import de.tum.cit.aet.interview.domain.InterviewSlot;
 import de.tum.cit.aet.job.domain.Job;
+import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 /**
@@ -12,6 +14,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class IcsCalendarService {
+
+    private static final int MAX_LINE_OCTETS = 75;
+    private static final Pattern WEB_LINK = Pattern.compile("https?://[^\\s\\p{Cntrl}]+");
 
     private static final ZoneId CET_TIMEZONE = ZoneId.of("Europe/Berlin");
     private static final DateTimeFormatter ICS_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss");
@@ -50,11 +55,11 @@ public class IcsCalendarService {
         StringBuilder description = new StringBuilder();
         description.append("Interview for: ").append(job.getTitle());
         if (hasStreamLink) {
-            description.append("\\nVideo Link: ").append(slot.getStreamLink());
+            description.append("\nVideo Link: ").append(slot.getStreamLink());
         }
         ics.append("DESCRIPTION:").append(escapeIcsText(description.toString())).append("\r\n");
 
-        if (hasStreamLink) {
+        if (hasStreamLink && WEB_LINK.matcher(slot.getStreamLink()).matches()) {
             ics.append("URL:").append(slot.getStreamLink()).append("\r\n");
         }
 
@@ -63,7 +68,7 @@ public class IcsCalendarService {
         ics.append("END:VEVENT\r\n");
         ics.append("END:VCALENDAR\r\n");
 
-        return ics.toString();
+        return foldLines(ics.toString());
     }
 
     /**
@@ -85,6 +90,30 @@ public class IcsCalendarService {
         if (text == null) {
             return "";
         }
-        return text.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n");
+        return text.replace("\r", "").replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n");
+    }
+
+    /**
+     * Folds long lines, because the calendar format limits a line to 75 octets. A continuation line starts with a
+     * space, and characters are never split.
+     *
+     * @param content the calendar content with one property per line
+     * @return the content with folded lines
+     */
+    private String foldLines(String content) {
+        StringBuilder folded = new StringBuilder();
+        int lineOctets = 0;
+        for (int codePoint : content.codePoints().toArray()) {
+            String character = Character.toString(codePoint);
+            int octets = character.getBytes(StandardCharsets.UTF_8).length;
+            boolean lineBreak = codePoint == '\r' || codePoint == '\n';
+            if (!lineBreak && lineOctets + octets > MAX_LINE_OCTETS) {
+                folded.append("\r\n ");
+                lineOctets = 1;
+            }
+            folded.append(character);
+            lineOctets = lineBreak ? 0 : lineOctets + octets;
+        }
+        return folded.toString();
     }
 }

@@ -48,6 +48,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class InterviewBookingService {
 
+    private static final ZoneId BOOKING_TIMEZONE = ZoneId.of("Europe/Berlin");
+
     private final InterviewService interviewService;
     private final InterviewProcessRepository interviewProcessRepository;
     private final IntervieweeRepository intervieweeRepository;
@@ -142,7 +144,7 @@ public class InterviewBookingService {
 
         // 2) Find interviewee for current user
         Interviewee interviewee = intervieweeRepository
-            .findByProcessIdAndUserId(processId, userId)
+            .findByInterviewProcessIdAndApplicationApplicantUserUserId(processId, userId)
             .orElseThrow(() -> new AccessDeniedException("You are not invited to this interview process"));
 
         // 3) Check state - must be at least INVITED (not UNCONTACTED)
@@ -150,6 +152,7 @@ public class InterviewBookingService {
         if (state == IntervieweeState.UNCONTACTED) {
             throw new AccessDeniedException("You have not yet been invited to book an interview");
         }
+        assertApplicationInInterviewStage(interviewee);
 
         if (process.getJob().getState() == JobState.CLOSED || process.getJob().getState() == JobState.APPLICANT_FOUND) {
             throw new InterviewProcessClosedException("This interview process is closed because the linked job has been closed.");
@@ -191,6 +194,7 @@ public class InterviewBookingService {
         List<InterviewSlot> overlappingSlots = interviewSlotRepository.findOverlappingUnbookedSlots(
             professorId,
             processId,
+            job.getResearchGroup().getResearchGroupId(),
             slot.getStartDateTime(),
             slot.getEndDateTime()
         );
@@ -208,6 +212,17 @@ public class InterviewBookingService {
 
         log.info("Slot {} booked by interviewee {} for process {}", slotId, interviewee.getId(), processId);
         return InterviewSlotDTO.fromEntity(slot);
+    }
+
+    /**
+     * Rejects applicants whose application was withdrawn or decided after they had been invited.
+     *
+     * @param interviewee the interviewee of the current user
+     */
+    private void assertApplicationInInterviewStage(Interviewee interviewee) {
+        if (!InterviewService.INTERVIEWABLE_STATES.contains(interviewee.getApplication().getState())) {
+            throw new AccessDeniedException("Your application is no longer part of the interview stage");
+        }
     }
 
     private void sendBookingConfirmationEmails(InterviewSlot slot, Interviewee interviewee, Job job) {
@@ -253,13 +268,13 @@ public class InterviewBookingService {
         List<InterviewSlot> slots;
 
         if (yearMonth != null) {
-            ZonedDateTime monthStart = yearMonth.atDay(1).atStartOfDay(ZoneId.systemDefault());
-            ZonedDateTime monthEnd = yearMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneId.systemDefault());
+            ZonedDateTime monthStart = yearMonth.atDay(1).atStartOfDay(BOOKING_TIMEZONE);
+            ZonedDateTime monthEnd = yearMonth.plusMonths(1).atDay(1).atStartOfDay(BOOKING_TIMEZONE);
             slots = interviewSlotRepository
                 .findAvailableSlotsByProcessIdAndMonth(processId, Instant.now(), monthStart.toInstant(), monthEnd.toInstant(), pageable)
                 .getContent();
         } else {
-            slots = interviewSlotRepository.findAvailableSlotsByProcessId(processId, Instant.now());
+            slots = interviewSlotRepository.findAvailableSlotsByProcessId(processId, Instant.now(), pageable).getContent();
         }
 
         return slots.stream().map(InterviewSlotDTO::fromEntity).toList();

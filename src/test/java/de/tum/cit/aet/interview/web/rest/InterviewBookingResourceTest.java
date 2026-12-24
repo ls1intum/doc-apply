@@ -1,8 +1,10 @@
 package de.tum.cit.aet.interview.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import de.tum.cit.aet.AbstractResourceTest;
+import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.interview.domain.InterviewProcess;
@@ -33,11 +35,19 @@ import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 
 class InterviewBookingResourceTest extends AbstractResourceTest {
 
@@ -72,6 +82,9 @@ class InterviewBookingResourceTest extends AbstractResourceTest {
 
     @Autowired
     private MvcTestClient api;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     private InterviewProcess interviewProcess;
     private User applicantUser;
@@ -160,6 +173,69 @@ class InterviewBookingResourceTest extends AbstractResourceTest {
 
     @Nested
     class BookSlot {
+
+        @Test
+        void shouldRejectBookingWhenApplicationIsRejected() {
+            createInvitedInterviewee();
+            application.setState(ApplicationState.REJECTED);
+            applicationRepository.save(application);
+            InterviewSlot slot = createFutureUnbookedSlot();
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
+                .postAndRead(API_BASE_PATH + interviewProcess.getId() + "/book", new BookSlotRequestDTO(slot.getId()), Void.class, 403);
+        }
+
+        @Test
+        void shouldBookOnlyOneSlotWhenTwoRequestsRunAtTheSameTime() throws Exception {
+            createInvitedInterviewee();
+            List<InterviewSlot> slots = List.of(createFutureUnbookedSlot(), createFutureUnbookedSlot());
+            CountDownLatch start = new CountDownLatch(1);
+
+            List<Integer> statuses = new ArrayList<>();
+            try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+                List<Future<Integer>> results = slots
+                    .stream()
+                    .map(slot ->
+                        executor.submit(() -> {
+                            start.await();
+                            return mockMvc
+                                .perform(
+                                    post(API_BASE_PATH + interviewProcess.getId() + "/book")
+                                        .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"slotId\":\"" + slot.getId() + "\"}")
+                                )
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                        })
+                    )
+                    .toList();
+                start.countDown();
+                for (Future<Integer> result : results) {
+                    statuses.add(result.get());
+                }
+            }
+
+            assertThat(statuses).containsExactlyInAnyOrder(200, 400);
+            assertThat(interviewSlotRepository.findAll()).filteredOn(InterviewSlot::getIsBooked).hasSize(1);
+        }
+
+        @Test
+        void shouldFreeBookedSlotWhenApplicationIsDeleted() {
+            Interviewee interviewee = createInvitedInterviewee();
+            InterviewSlot slot = createFutureUnbookedSlot();
+            slot.setInterviewee(interviewee);
+            slot.setIsBooked(true);
+            interviewSlotRepository.save(slot);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicantUser.getUserId(), "ROLE_APPLICANT"))
+                .deleteAndRead("/api/applications/" + application.getApplicationId(), null, Void.class, 204);
+
+            assertThat(interviewSlotRepository.findById(slot.getId()).orElseThrow().getIsBooked()).isFalse();
+        }
 
         @Test
         void bookSlotSuccessfullyReturnsBookedSlot() {

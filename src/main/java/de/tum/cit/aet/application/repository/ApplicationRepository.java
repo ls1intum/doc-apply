@@ -6,6 +6,7 @@ import de.tum.cit.aet.application.domain.dto.AdminApplicationOverviewDTO;
 import de.tum.cit.aet.application.domain.dto.ApplicationForApplicantDTO;
 import de.tum.cit.aet.application.domain.dto.ApplicationOverviewDTO;
 import de.tum.cit.aet.core.repository.DocApplyJpaRepository;
+import de.tum.cit.aet.job.domain.Job;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Repository
 public interface ApplicationRepository extends DocApplyJpaRepository<Application, UUID> {
+    /**
+     * Finds the given applications as far as they belong to a job.
+     *
+     * @param applicationIds the application IDs to load
+     * @param job            the job the applications must belong to
+     * @return the matching applications; IDs of other jobs are left out
+     */
+    List<Application> findAllByApplicationIdInAndJob(List<UUID> applicationIds, Job job);
+
     @Query(
         """
             SELECT new de.tum.cit.aet.application.domain.dto.ApplicationForApplicantDTO(

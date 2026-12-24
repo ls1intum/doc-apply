@@ -24,6 +24,7 @@ import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.util.HtmlSanitizer;
 import de.tum.cit.aet.core.util.PageUtil;
 import de.tum.cit.aet.core.util.StringUtil;
+import de.tum.cit.aet.interview.repository.InterviewSlotRepository;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.domain.Job;
 import de.tum.cit.aet.job.repository.JobRepository;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.usermanagement.domain.Applicant;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.ApplicantDTO;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -77,6 +79,7 @@ public class ApplicationService {
     private final CurrentUserService currentUserService;
     private final AsyncEmailSender sender;
     private final ReferenceRequestService referenceRequestService;
+    private final InterviewSlotRepository interviewSlotRepository;
 
     /**
      * Creates a new job application for the given applicant and job.
@@ -421,6 +424,7 @@ public class ApplicationService {
         if (!currentUserService.isAdmin() && !DELETABLE_STATES.contains(application.getState())) {
             throw new OperationNotAllowedException("An application that is under review or decided cannot be deleted.");
         }
+        interviewSlotRepository.releaseSlotsOfApplication(applicationId, Instant.EPOCH);
         documentService.deleteAllByApplicationId(applicationId);
         applicationRepository.deleteById(applicationId);
     }

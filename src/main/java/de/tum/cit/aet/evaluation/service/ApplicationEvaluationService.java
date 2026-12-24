@@ -28,6 +28,7 @@ import de.tum.cit.aet.evaluation.repository.ApplicationEvaluationRepository;
 import de.tum.cit.aet.evaluation.repository.ApplicationReviewRepository;
 import de.tum.cit.aet.evaluation.repository.RatingRepository;
 import de.tum.cit.aet.interview.domain.Interviewee;
+import de.tum.cit.aet.interview.repository.InterviewSlotRepository;
 import de.tum.cit.aet.interview.repository.IntervieweeRepository;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.domain.Job;
@@ -44,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -60,6 +62,7 @@ import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -74,6 +77,7 @@ public class ApplicationEvaluationService {
     private final RatingRepository ratingRepository;
     private final ApplicationReviewRepository applicationReviewRepository;
     private final IntervieweeRepository intervieweeRepository;
+    private final InterviewSlotRepository interviewSlotRepository;
     private final ReferenceRequestService referenceRequestService;
 
     private static final Set<ApplicationState> VIEWABLE_STATES = Set.of(
@@ -145,6 +149,7 @@ public class ApplicationEvaluationService {
      * @param rejectDTO     the rejection details
      * @param reviewingUser the user performing the review
      */
+    @Transactional
     public void rejectApplication(UUID applicationId, RejectDTO rejectDTO, User reviewingUser) {
         Application application = applicationEvaluationRepository
             .findById(applicationId)
@@ -159,6 +164,7 @@ public class ApplicationEvaluationService {
         application.setState(ApplicationState.REJECTED);
         setApplicationReview(application, reviewingUser, rejectDTO.reason().getValue());
         applicationEvaluationRepository.save(application);
+        interviewSlotRepository.releaseSlotsOfApplication(applicationId, Instant.now());
 
         if (rejectDTO.notifyApplicant()) {
             Job job = application.getJob();
@@ -514,7 +520,7 @@ public class ApplicationEvaluationService {
             .collect(Collectors.toCollection(ArrayList::new));
 
         intervieweeRepository
-            .findByApplicationApplicationIdAndRatingIsNotNull(applicationId)
+            .findRatedByApplicationId(applicationId)
             .map(Interviewee::getRating)
             .map(RecommendationDecision::getValue)
             .ifPresent(values::add);

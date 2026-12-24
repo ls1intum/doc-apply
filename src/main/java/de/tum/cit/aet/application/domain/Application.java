@@ -46,7 +46,7 @@ public class Application extends AbstractAuditingEntity {
     private Applicant applicant;
 
     @ManyToOne
-    @JoinColumn(name = "job_id", nullable = false)
+    @JoinColumn(name = "job_id", nullable = false, updatable = false)
     private Job job;
 
     @Column(name = "application_state", nullable = false)

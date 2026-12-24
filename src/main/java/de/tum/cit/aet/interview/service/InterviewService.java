@@ -12,6 +12,8 @@ import de.tum.cit.aet.core.exception.AccessDeniedException;
 import de.tum.cit.aet.core.exception.BadRequestException;
 import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.exception.InterviewProcessClosedException;
+import de.tum.cit.aet.core.exception.InvalidParameterException;
+import de.tum.cit.aet.core.exception.OperationNotAllowedException;
 import de.tum.cit.aet.core.exception.ResourceAlreadyExistsException;
 import de.tum.cit.aet.core.exception.TimeConflictException;
 import de.tum.cit.aet.core.service.CurrentUserService;
@@ -45,6 +47,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
@@ -59,6 +62,15 @@ import org.springframework.transaction.annotation.Transactional;
 @AllArgsConstructor
 @Service
 public class InterviewService {
+
+    /**
+     * The states in which an application can take part in an interview: submitted and without a decision.
+     */
+    static final Set<ApplicationState> INTERVIEWABLE_STATES = Set.of(
+        ApplicationState.SENT,
+        ApplicationState.IN_REVIEW,
+        ApplicationState.INTERVIEW
+    );
 
     private final InterviewProcessRepository interviewProcessRepository;
     private final InterviewSlotRepository interviewSlotRepository;
@@ -315,9 +327,12 @@ public class InterviewService {
             .stream()
             .map(slotInput -> createSlotFromInput(process, slotInput))
             .toList();
+        if (newSlots.stream().anyMatch(slot -> slot.getStartDateTime().isBefore(Instant.now()))) {
+            throw new InvalidParameterException("Interview slots cannot start in the past");
+        }
 
         // 5) Validate no time conflicts (pass professor to avoid lazy loading)
-        validateNoTimeConflicts(newSlots, professor, processId);
+        validateNoTimeConflicts(newSlots, professor, process);
 
         // 6) Save all slots
         List<InterviewSlot> savedSlots = interviewSlotRepository.saveAll(newSlots);
@@ -406,6 +421,8 @@ public class InterviewService {
         Job job = slot.getInterviewProcess().getJob();
         verifyResearchGroupAccess(job);
 
+        checkJobNotClosed(job);
+
         // 3) Update location
         slot.setLocation(dto.location());
         interviewSlotRepository.save(slot);
@@ -448,7 +465,7 @@ public class InterviewService {
      * @param processId the current interview process ID
      * @throws TimeConflictException if a time conflict is detected
      */
-    private void validateNoTimeConflicts(List<InterviewSlot> newSlots, User professor, UUID processId) {
+    private void validateNoTimeConflicts(List<InterviewSlot> newSlots, User professor, InterviewProcess process) {
         // 1) Check for internal conflicts within the new batch
         for (int i = 0; i < newSlots.size(); i++) {
             for (int j = i + 1; j < newSlots.size(); j++) {
@@ -473,7 +490,7 @@ public class InterviewService {
         for (InterviewSlot newSlot : newSlots) {
             boolean hasConflict = interviewSlotRepository.hasConflictingSlots(
                 professor,
-                processId,
+                process.getId(),
                 newSlot.getStartDateTime(),
                 newSlot.getEndDateTime()
             );
@@ -484,13 +501,17 @@ public class InterviewService {
                     .orElseThrow();
 
                 ZonedDateTime conflictTime = conflictingSlot.getStartDateTime().atZone(CET_TIMEZONE);
-                String jobTitle = conflictingSlot.getInterviewProcess().getJob().getTitle();
+                Job conflictingJob = conflictingSlot.getInterviewProcess().getJob();
+                boolean sameGroup = conflictingJob
+                    .getResearchGroup()
+                    .getResearchGroupId()
+                    .equals(process.getJob().getResearchGroup().getResearchGroupId());
 
                 throw new TimeConflictException(
                     String.format(
-                        "Time conflict: You already have an interview slot at %s for job '%s'",
+                        "Time conflict: You already have an interview slot at %s%s",
                         conflictTime.toLocalDateTime(),
-                        jobTitle
+                        sameGroup ? " for job '%s'".formatted(conflictingJob.getTitle()) : ""
                     )
                 );
             }
@@ -539,6 +560,9 @@ public class InterviewService {
         Pageable pageable = PageRequest.of(pageDTO.pageNumber(), pageDTO.pageSize());
 
         // 4) Calculate month boundaries if year and month are provided
+        if ((year == null) != (month == null)) {
+            throw new InvalidParameterException("Year and month must be provided together");
+        }
         Instant monthStart = null;
         Instant monthEnd = null;
         if (year != null && month != null) {
@@ -622,10 +646,9 @@ public class InterviewService {
      * @param processId the ID of the interview process
      * @param dto       containing the list of application IDs to add
      * @return list of newly created IntervieweeDTOs (excludes duplicates)
-     * @throws EntityNotFoundException if the process or any application is not
-     *                                 found
+     * @throws EntityNotFoundException if the process does not exist or any application does not belong to its job
      * @throws AccessDeniedException   if the user is not the job owner
-     * @throws BadRequestException     if any application belongs to a different job
+     * @throws OperationNotAllowedException if any application is a draft or already decided
      */
     @Transactional
     public List<IntervieweeDTO> addApplicantsToInterview(UUID processId, AddIntervieweesDTO dto) {
@@ -641,8 +664,14 @@ public class InterviewService {
         // 3) Security: Check if Job is CLOSED
         checkJobNotClosed(job);
 
-        // 4) Load all applications
-        List<Application> applications = applicationRepository.findAllById(dto.applicationIds());
+        // 4) Load the applications of this job and reject the whole request if one is missing or not under review
+        List<Application> applications = applicationRepository.findAllByApplicationIdInAndJob(dto.applicationIds(), job);
+        if (applications.size() != dto.applicationIds().stream().distinct().count()) {
+            throw new EntityNotFoundException("At least one application does not exist for the job of this interview process");
+        }
+        if (applications.stream().anyMatch(application -> !INTERVIEWABLE_STATES.contains(application.getState()))) {
+            throw new OperationNotAllowedException("Only submitted applications without a decision can be added to an interview process");
+        }
 
         // 5) Create interviewees for applications not yet in the process, and move every application to INTERVIEW
         List<Interviewee> createdInterviewees = new ArrayList<>();
@@ -711,14 +740,14 @@ public class InterviewService {
             .findByIdWithJob(slotId)
             .orElseThrow(() -> EntityNotFoundException.forId("Interview slot", slotId));
 
-        // 2) Validate process ID
+        // 2) Security: Verify current user has research group access (Professor or Employee)
+        Job job = slot.getInterviewProcess().getJob();
+        verifyResearchGroupAccess(job);
+
+        // 3) Validate process ID and that the job is still open
         if (!slot.getInterviewProcess().getId().equals(processId)) {
             throw new BadRequestException("Slot does not belong to the specified interview process");
         }
-
-        // 3) Security: Verify current user has research group access (Professor or Employee)
-        Job job = slot.getInterviewProcess().getJob();
-        verifyResearchGroupAccess(job);
         checkJobNotClosed(job);
 
         // 4) Validate slot is booked
@@ -739,7 +768,6 @@ public class InterviewService {
 
         if (Boolean.TRUE.equals(cancelParams.sendReinvite())) {
             try {
-                interviewee.getApplication().setJob(job);
                 sendSelfSchedulingEmail(interviewee, job);
                 interviewee.setLastInvited(Instant.now());
             } catch (Exception e) {
@@ -822,7 +850,10 @@ public class InterviewService {
                 new EntityNotFoundException("Applicant not found in this interview process. Please add the applicant first.")
             );
 
-        // 6) Interviewee must not already have a slot
+        // 6) The application must still be under review and must not already have a slot
+        if (!INTERVIEWABLE_STATES.contains(interviewee.getApplication().getState())) {
+            throw new OperationNotAllowedException("The application is no longer part of the interview stage");
+        }
         if (interviewee.hasSlot()) {
             throw new BadRequestException("Applicant already has a scheduled interview slot.");
         }
@@ -837,6 +868,7 @@ public class InterviewService {
         List<InterviewSlot> overlappingSlots = interviewSlotRepository.findOverlappingUnbookedSlots(
             professorId,
             processId,
+            job.getResearchGroup().getResearchGroupId(),
             slot.getStartDateTime(),
             slot.getEndDateTime()
         );
@@ -929,14 +961,12 @@ public class InterviewService {
                 .toList();
         }
 
-        // 5) Send the emails; the job is set on each application first, so the async email sender does not hit a
-        //    LazyInitializationException
+        // 5) Send the emails
         List<String> failedEmails = new ArrayList<>();
         List<Interviewee> updatedInterviewees = new ArrayList<>();
 
         for (Interviewee interviewee : interviewees) {
             try {
-                interviewee.getApplication().setJob(job);
                 sendSelfSchedulingEmail(interviewee, job);
                 interviewee.setLastInvited(Instant.now());
                 updatedInterviewees.add(interviewee);
@@ -1168,7 +1198,7 @@ public class InterviewService {
         verifyResearchGroupAccess(application.getJob());
 
         return intervieweeRepository
-            .findByApplicationApplicationIdAndRatingIsNotNull(applicationId)
+            .findRatedByApplicationId(applicationId)
             .map(interviewee -> new InterviewRatingDTO(interviewee.getRating(), HtmlSanitizer.sanitize(interviewee.getAssessmentNotes())))
             .orElseGet(() -> new InterviewRatingDTO(null, null));
     }

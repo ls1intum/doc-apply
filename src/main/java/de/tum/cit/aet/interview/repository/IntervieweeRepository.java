@@ -5,11 +5,13 @@ import de.tum.cit.aet.core.repository.DocApplyJpaRepository;
 import de.tum.cit.aet.interview.domain.InterviewProcess;
 import de.tum.cit.aet.interview.domain.Interviewee;
 import de.tum.cit.aet.interview.dto.IntervieweeStateCounts;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -56,13 +58,25 @@ public interface IntervieweeRepository extends DocApplyJpaRepository<Interviewee
 
     /**
      * Finds an interviewee by application ID and interview process ID.
-     * Used when assigning an applicant to an interview slot.
+     * Used when assigning an applicant to an interview slot, so the row is locked against a concurrent assignment.
      *
      * @param applicationId the ID of the application
      * @param processId     the ID of the interview process
      * @return Optional containing the interviewee if found
      */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Interviewee> findByApplicationApplicationIdAndInterviewProcessId(UUID applicationId, UUID processId);
+
+    /**
+     * Finds an interviewee by interview process ID and user ID and locks the row, so two bookings of the same person
+     * cannot run at the same time.
+     *
+     * @param processId the ID of the interview process
+     * @param userId    the ID of the user who applied
+     * @return the locked interviewee if found
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Interviewee> findByInterviewProcessIdAndApplicationApplicantUserUserId(UUID processId, UUID userId);
 
     /**
      * Finds an Interviewee by interview process ID and user ID.
@@ -116,7 +130,7 @@ public interface IntervieweeRepository extends DocApplyJpaRepository<Interviewee
     List<Interviewee> findByApplicantUserIdWithDetails(@Param("userId") UUID userId);
 
     /**
-     * Finds a single interviewee by ID within a process.
+     * Finds a single interviewee by ID within a process, limited to applications for the job of that process.
      *
      * @param intervieweeId the ID of the interviewee
      * @param processId     the ID of the interview process
@@ -133,6 +147,7 @@ public interface IntervieweeRepository extends DocApplyJpaRepository<Interviewee
         LEFT JOIN FETCH i.slots
         WHERE i.id = :intervieweeId
         AND ip.id = :processId
+        AND a.job = j
         """
     )
     Optional<Interviewee> findByIdAndProcessId(@Param("intervieweeId") UUID intervieweeId, @Param("processId") UUID processId);
@@ -148,14 +163,23 @@ public interface IntervieweeRepository extends DocApplyJpaRepository<Interviewee
     List<Interviewee> findAllByInterviewProcessIdAndLastInvitedIsNull(UUID processId);
 
     /**
-     * Finds the rated interviewee for a given application. Each application maps
-     * to at most one interviewee (Application → Job → InterviewProcess is 1:1, with
-     * a unique constraint on (application_id, interview_process_id)).
+     * Finds the rated interviewee for a given application in the interview process of the application's own job.
+     * There is at most one, because a job has one process and an application appears in it once.
      *
      * @param applicationId the ID of the application
      * @return Optional containing the rated interviewee if found
      */
-    Optional<Interviewee> findByApplicationApplicationIdAndRatingIsNotNull(UUID applicationId);
+    @Query(
+        """
+        SELECT i FROM Interviewee i
+        JOIN i.application a
+        JOIN i.interviewProcess ip
+        WHERE a.applicationId = :applicationId
+        AND ip.job = a.job
+        AND i.rating IS NOT NULL
+        """
+    )
+    Optional<Interviewee> findRatedByApplicationId(@Param("applicationId") UUID applicationId);
 
     /**
      * Counts interviewees grouped by their derived state for multiple interview processes.
