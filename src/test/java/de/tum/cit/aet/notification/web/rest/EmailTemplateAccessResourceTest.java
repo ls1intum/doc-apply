@@ -20,6 +20,8 @@ import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
+import java.util.Map;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,6 +67,31 @@ class EmailTemplateAccessResourceTest extends AbstractResourceTest {
             );
 
         assertThat(emailTemplateRepository.count()).isZero();
+    }
+
+    @Test
+    void shouldKeepEscapedTextWhenTemplateIsOpenedForEditing() {
+        User professor = UserTestData.savedProfessor(userRepository, ResearchGroupTestData.saved(researchGroupRepository));
+        String body =
+            "<p>a &lt; b &lt;img src=\"https://example.com/x.png\"&gt; " +
+            "<span class=\"mention\" data-id=\"JOB_TITLE\">Job</span> <span class=\"mention\" data-id=\"UNKNOWN\">Other</span></p>";
+        EmailTemplateTranslationDTO translation = new EmailTemplateTranslationDTO("Subject", body);
+        api.with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"));
+
+        EmailTemplateDTO created = api.postAndRead(
+            "/api/email-templates",
+            new EmailTemplateDTO(null, EmailType.APPLICATION_ACCEPTED, translation, translation),
+            EmailTemplateDTO.class,
+            201
+        );
+        String opened = api
+            .getAndRead("/api/email-templates/" + created.emailTemplateId(), Map.of(), EmailTemplateDTO.class, 200)
+            .english()
+            .body();
+
+        assertThat(Jsoup.parse(opened).select("img")).isEmpty();
+        assertThat(Jsoup.parse(opened).text()).startsWith("a < b <img src=\"https://example.com/x.png\">").endsWith("Other");
+        assertThat(Jsoup.parse(opened).select("span.mention").eachAttr("data-id")).containsExactly("JOB_TITLE");
     }
 
     @Test

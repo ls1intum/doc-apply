@@ -89,7 +89,7 @@
       "count": 11
     },
     "no-restricted-syntax": {
-      "count": 10
+      "count": 9
     }
   },
   "src/main/webapp/app/application/application-overview-for-applicant/application-overview-for-applicant.component.ts": {
@@ -619,10 +619,10 @@
   },
   "src/main/webapp/app/shared/components/organisms/document-section/document-section.ts": {
     "localRules/comment-shape": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-syntax": {
-      "count": 5
+      "count": 3
     }
   },
   "src/main/webapp/app/shared/components/organisms/header/header.component.ts": {
@@ -692,7 +692,7 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "src/main/webapp/app/shared/pages/landing-page/jobs-preview-section/jobs-preview-section.component.ts": {

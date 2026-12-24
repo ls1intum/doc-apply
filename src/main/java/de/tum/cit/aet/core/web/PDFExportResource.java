@@ -5,6 +5,7 @@ import de.tum.cit.aet.core.security.annotations.Authenticated;
 import de.tum.cit.aet.core.security.annotations.ProfessorOrEmployee;
 import de.tum.cit.aet.core.security.annotations.Public;
 import de.tum.cit.aet.core.service.PDFExportService;
+import de.tum.cit.aet.core.util.FileUtil;
 import de.tum.cit.aet.job.dto.JobPreviewRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -47,7 +48,7 @@ public class PDFExportResource {
         );
 
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename))
             .contentType(MediaType.APPLICATION_PDF)
             .body(pdf);
     }
@@ -70,7 +71,7 @@ public class PDFExportResource {
         String filename = pdfExportService.generateJobFilename(id, labels.get("jobPdfEnding"));
 
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename))
             .contentType(MediaType.APPLICATION_PDF)
             .body(pdf);
     }
@@ -90,7 +91,7 @@ public class PDFExportResource {
         String filename = pdfExportService.generateJobFilenameForPreview(request.job(), request.labels().get("jobPdfEnding"));
 
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename))
             .contentType(MediaType.APPLICATION_PDF)
             .body(pdf);
     }

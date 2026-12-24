@@ -1,4 +1,4 @@
-import { hasText } from 'app/shared/util/text.util';
+import { getDownloadFilename } from 'app/shared/util/document.util';
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
@@ -35,14 +35,7 @@ export class DownloadDataExportComponent {
     try {
       const response = await firstValueFrom(this.userDataExportApi.downloadDataExport(token));
       const blob = response.body as Blob;
-      const contentDisposition = response.headers.get('Content-Disposition');
-      let filename = 'data-export.zip';
-      if (contentDisposition !== null && contentDisposition !== '') {
-        const filenameFromHeader = contentDisposition.match(/filename="([^"]+)"/)?.[1];
-        if (hasText(filenameFromHeader)) {
-          filename = filenameFromHeader;
-        }
-      }
+      const filename = getDownloadFilename(response, 'data-export.zip');
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

@@ -2,6 +2,7 @@ package de.tum.cit.aet.core.service;
 
 import de.tum.cit.aet.core.documents.domain.Document;
 import de.tum.cit.aet.core.documents.service.DocumentService;
+import de.tum.cit.aet.core.util.FileUtil;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,6 +11,7 @@ import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,7 +32,7 @@ public class ZipExportService {
     public void initZipResponse(HttpServletResponse response, String filename) {
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/zip");
-        response.setHeader("Content-Disposition", String.format("attachment; filename=\"%s.zip\"", filename));
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(filename + ".zip"));
     }
 
     /**

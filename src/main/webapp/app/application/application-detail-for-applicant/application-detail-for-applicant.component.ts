@@ -1,3 +1,4 @@
+import { getDownloadFilename } from 'app/shared/util/document.util';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
@@ -358,13 +359,7 @@ export default class ApplicationDetailForApplicantComponent {
     }
 
     this.pdfExportApi.exportApplicationToPDF(req).subscribe(response => {
-      const contentDisposition = response.headers.get('Content-Disposition');
-      let filename = 'application.pdf';
-
-      if (contentDisposition !== null) {
-        const match = /filename="([^"]+)"/.exec(contentDisposition);
-        filename = match?.[1] ?? 'application.pdf';
-      }
+      const filename = getDownloadFilename(response, 'application.pdf');
 
       const blob = response.body;
       if (blob) {

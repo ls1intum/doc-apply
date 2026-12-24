@@ -52,7 +52,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.core.type.TypeReference;
 
@@ -438,6 +441,25 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
                     403,
                     MediaType.ALL
                 );
+        }
+
+        @Test
+        void shouldNameDownloadAfterApplicantWithoutInvisibleCharacters() {
+            User user = applicant.getUser();
+            user.setLastName("\u0141uk\u202Efdp");
+            userRepository.save(user);
+
+            MockHttpServletResponse response = api
+                .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
+                .getAndReturnResponse(
+                    "/api/evaluation/applications/" + sentApp.getApplicationId() + "/documents-download",
+                    Map.of(),
+                    200,
+                    MediaType.valueOf("application/zip")
+                );
+
+            String filename = ContentDisposition.parse(response.getHeader(HttpHeaders.CONTENT_DISPOSITION)).getFilename();
+            assertThat(filename).contains("\u0141uk_fdp").endsWith(".zip");
         }
 
         @Test

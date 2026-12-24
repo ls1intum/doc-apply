@@ -1,3 +1,4 @@
+import { getDownloadFilename } from 'app/shared/util/document.util';
 import { hasText } from 'app/shared/util/text.util';
 import { Component, computed, effect, inject, input, model, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -116,15 +117,7 @@ export class DocumentSection {
       const blob = response.body;
 
       if (blob != null) {
-        // Try to extract filename from Content-Disposition header
-        const contentDisposition = response.headers.get('Content-Disposition');
-        let filename = 'documents.zip';
-        if (contentDisposition != null) {
-          const match = /filename="?([^"]+)"?/.exec(contentDisposition);
-          if (match?.[1] != null) {
-            filename = match[1];
-          }
-        }
+        const filename = getDownloadFilename(response, 'documents.zip');
 
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');

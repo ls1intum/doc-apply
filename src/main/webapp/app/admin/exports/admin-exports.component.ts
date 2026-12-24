@@ -1,3 +1,4 @@
+import { getDownloadFilename } from 'app/shared/util/document.util';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
@@ -491,7 +492,7 @@ export class AdminExportsComponent {
           total =
             this.parseTotalFromContentRange(response.headers.get('Content-Range') ?? undefined) ??
             this.parseContentLength(response.headers.get('Content-Length') ?? undefined);
-          filename = this.parseFilename(response.headers.get('Content-Disposition') ?? undefined);
+          filename = getDownloadFilename(response);
         }
         this.setDownloadProgress(type, nextOffset, total);
 
@@ -683,11 +684,6 @@ export class AdminExportsComponent {
   }
 
   // ---------------- misc helpers ----------------
-
-  private parseFilename(contentDisposition: string | undefined): string | undefined {
-    if (contentDisposition === undefined) return undefined;
-    return /filename="([^"]+)"/.exec(contentDisposition)?.[1];
-  }
 
   private triggerBrowserDownload(blob: Blob, filename: string): void {
     const url = URL.createObjectURL(blob);

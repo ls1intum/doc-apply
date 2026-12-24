@@ -356,12 +356,12 @@ public class EmailTemplateService {
     }
 
     /**
-     * Converts FreeMarker placeholders back into Quill-mention spans for the editor.
+     * Converts FreeMarker placeholders back into Quill-mention spans for the editor and sanitises the result.
      *
      * @param html the stored HTML with FreeMarker placeholders
      * @return the Quill-mention-ready HTML
      */
     private static String toQuill(String html) {
-        return TemplateUtil.convertFreemarkerToQuillMentions(html);
+        return HtmlSanitizer.sanitizeQuillMentions(TemplateUtil.convertFreemarkerToQuillMentions(html));
     }
 }

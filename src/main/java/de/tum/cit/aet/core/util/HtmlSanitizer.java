@@ -23,6 +23,11 @@ public class HtmlSanitizer {
     /** Allowed CSS class pattern: only Quill formatting classes (alignment, indentation). */
     private static final Pattern ALLOWED_CLASS_PATTERN = Pattern.compile("ql-align-(center|right|justify)|ql-indent-[1-8]");
 
+    /** The classes of {@link #ALLOWED_CLASS_PATTERN} plus those that the mention module of the editor needs. */
+    private static final Pattern ALLOWED_MENTION_CLASS_PATTERN = Pattern.compile(
+        ALLOWED_CLASS_PATTERN.pattern() + "|mention|ql-mention-denotation-char|ql-mention-value"
+    );
+
     /** Allowed values for the data-list attribute on &lt;li&gt; elements (Quill 2.x list types). */
     private static final Set<String> ALLOWED_DATA_LIST_VALUES = Set.of("bullet", "ordered");
 
@@ -43,22 +48,27 @@ public class HtmlSanitizer {
             return "";
         }
         String cleaned = Jsoup.clean(html, BASE_SAFE_LIST());
-        return stripNonQuillClasses(cleaned);
+        return stripNonQuillClasses(cleaned, ALLOWED_CLASS_PATTERN);
     }
 
     /**
      * Removes class attributes that are not Quill editor formatting classes (ql-*)
      * and strips invalid data-list attribute values.
      * This preserves alignment, indentation, and list types while preventing arbitrary injection.
+     *
+     * @param html           the cleaned HTML
+     * @param allowedClasses the class names to keep
+     * @return the HTML without other classes and attribute values
      */
-    private static String stripNonQuillClasses(String html) {
+    private static String stripNonQuillClasses(String html, Pattern allowedClasses) {
         Document doc = Jsoup.parseBodyFragment(html);
+        doc.outputSettings().prettyPrint(false);
         for (Element el : doc.body().getAllElements()) {
             if (el.hasAttr("class")) {
                 String[] classes = el.className().split("\\s+");
                 StringBuilder kept = new StringBuilder();
                 for (String cls : classes) {
-                    if (ALLOWED_CLASS_PATTERN.matcher(cls).matches()) {
+                    if (allowedClasses.matcher(cls).matches()) {
                         if (!kept.isEmpty()) {
                             kept.append(' ');
                         }
@@ -70,6 +80,9 @@ public class HtmlSanitizer {
                 } else {
                     el.attr("class", kept.toString());
                 }
+            }
+            if (el.hasAttr("contenteditable") && !"false".equals(el.attr("contenteditable"))) {
+                el.removeAttr("contenteditable");
             }
             if (el.hasAttr("data-list")) {
                 if (!ALLOWED_DATA_LIST_VALUES.contains(el.attr("data-list"))) {
@@ -101,7 +114,7 @@ public class HtmlSanitizer {
             .addAttributes("p", "class")
             .addAttributes("strong", "class");
 
-        String sanitized = Jsoup.clean(protectedHtml, quillMentionsSafelist);
+        String sanitized = stripNonQuillClasses(Jsoup.clean(protectedHtml, quillMentionsSafelist), ALLOWED_MENTION_CLASS_PATTERN);
         return restoreFreemarkerHrefs(sanitized, placeholderMap);
     }
 
@@ -152,6 +165,10 @@ public class HtmlSanitizer {
      * @return a configured {@link Safelist} instance
      */
     private static Safelist BASE_SAFE_LIST() {
-        return Safelist.basic().addAttributes("a", "href", "target").addAttributes("p", "class").addAttributes("li", "class", "data-list");
+        return Safelist.basic()
+            .removeAttributes("q", "cite")
+            .addAttributes("a", "href", "target")
+            .addAttributes("p", "class")
+            .addAttributes("li", "class", "data-list");
     }
 }
