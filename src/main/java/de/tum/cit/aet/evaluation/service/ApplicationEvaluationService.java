@@ -89,12 +89,6 @@ public class ApplicationEvaluationService {
         ApplicationState.JOB_CLOSED
     );
 
-    private static final Set<ApplicationState> REVIEW_STATES = Set.of(
-        ApplicationState.SENT,
-        ApplicationState.IN_REVIEW,
-        ApplicationState.INTERVIEW
-    );
-
     private static final Set<String> SORTABLE_FIELDS = Set.of("appliedAt", "name", "status", "job");
 
     /**
@@ -111,7 +105,7 @@ public class ApplicationEvaluationService {
 
         currentUserService.assertAccessTo(application.getJob().getResearchGroup());
 
-        if (!REVIEW_STATES.contains(application.getState())) {
+        if (!application.getState().isAwaitingDecision()) {
             throw new BadRequestException("Application can not be reviewed");
         }
 
@@ -157,7 +151,7 @@ public class ApplicationEvaluationService {
 
         currentUserService.assertAccessTo(application.getJob().getResearchGroup());
 
-        if (!REVIEW_STATES.contains(application.getState())) {
+        if (!application.getState().isAwaitingDecision()) {
             throw new BadRequestException("Application can not be reviewed");
         }
 

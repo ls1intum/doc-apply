@@ -21,7 +21,6 @@ import de.tum.cit.aet.usermanagement.domain.Department;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.School;
 import de.tum.cit.aet.usermanagement.domain.User;
-import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.SchoolRepository;
@@ -108,7 +107,14 @@ class JobResourceTest extends AbstractResourceTest {
     }
 
     /**
-     * Helper method to create a JobFormDTO from a Job entity with a custom supervising professor and state
+     * Creates a JobFormDTO from a Job entity with a custom supervising professor and state.
+     *
+     * @param job                    the job that provides all other values
+     * @param title                  the title of the job
+     * @param imageId                the banner image, or null for none
+     * @param supervisingProfessorId the ID of the supervising professor
+     * @param state                  the state the form asks for
+     * @return the form data
      */
     private JobFormDTO createJobFormDTO(Job job, String title, UUID imageId, UUID supervisingProfessorId, JobState state) {
         return new JobFormDTO(
@@ -922,11 +928,7 @@ class JobResourceTest extends AbstractResourceTest {
         void shouldKeepTheGroupOfTheJobWhenAnotherGroupIsActive() {
             ResearchGroup otherGroup = savedOtherGroup();
             User member = UserTestData.savedEmployee(userRepository, otherGroup);
-            UserResearchGroupRole membership = new UserResearchGroupRole();
-            membership.setUser(member);
-            membership.setResearchGroup(researchGroup);
-            membership.setRole(UserRole.EMPLOYEE);
-            userResearchGroupRoleRepository.save(membership);
+            UserTestData.savedMembership(userResearchGroupRoleRepository, member, researchGroup, UserRole.EMPLOYEE);
             Job job = jobInState(JobState.DRAFT);
 
             api

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.interview.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.core.constants.ValidationPatterns;
 import de.tum.cit.aet.core.exception.InvalidParameterException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -26,9 +27,14 @@ public record CreateSlotsDTO(@NotEmpty @Size(max = 200) List<@Valid SlotInput> s
 
         @NotNull LocalTime endTime,
 
-        @NotBlank @Size(max = 255) @Pattern(regexp = "\\P{Cntrl}*", message = "must not contain control characters") String location,
+        @NotBlank
+        @Size(max = 255)
+        @Pattern(regexp = ValidationPatterns.SINGLE_LINE, message = "must not contain control characters")
+        String location,
 
-        @Size(max = 500) @Pattern(regexp = "\\P{Cntrl}*", message = "must not contain control characters") String streamLink
+        @Size(max = 500)
+        @Pattern(regexp = ValidationPatterns.SINGLE_LINE, message = "must not contain control characters")
+        String streamLink
     ) {
         public SlotInput {
             if (endTime != null && startTime != null && !endTime.isAfter(startTime)) {

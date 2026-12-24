@@ -20,7 +20,9 @@ public enum RateLimit {
     REFEREE_INVITATION_PER_APPLICANT(20, Duration.ofDays(1)),
     REFEREE_INVITATION_PER_ADDRESS(1, Duration.ofDays(1)),
     AI_REQUEST_PER_USER(300, Duration.ofHours(1)),
-    AI_EXTRACTION_PER_USER(30, Duration.ofHours(1));
+    AI_EXTRACTION_PER_USER(30, Duration.ofHours(1)),
+    ADDRESS_SUGGESTION_PER_CLIENT(60, Duration.ofMinutes(1)),
+    ADDRESS_SUGGESTION_TOTAL(1_000, Duration.ofMinutes(1));
 
     private final int maxRequests;
     private final Duration window;

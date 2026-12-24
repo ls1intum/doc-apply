@@ -483,7 +483,7 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
         }
 
         @Test
-        void shouldNameDownloadAfterApplicantWithoutInvisibleCharacters() {
+        void shouldNameDownloadAfterApplicantWhenNameContainsInvisibleCharacters() {
             User user = applicant.getUser();
             user.setLastName("\u0141uk\u202Efdp");
             userRepository.save(user);

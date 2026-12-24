@@ -279,6 +279,7 @@ class AiResourceTest extends AbstractResourceTest {
             mock(RequestRateLimiter.class)
         );
 
+        // 3) Extract the data and check the size of the page the model received
         extractionService.extractAndPersistPdfData(
             null,
             null,

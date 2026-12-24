@@ -3,7 +3,6 @@ package de.tum.cit.aet.interview.service;
 import de.tum.cit.aet.interview.domain.InterviewSlot;
 import de.tum.cit.aet.job.domain.Job;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.regex.Pattern;
@@ -18,7 +17,6 @@ public class IcsCalendarService {
     private static final int MAX_LINE_OCTETS = 75;
     private static final Pattern WEB_LINK = Pattern.compile("https?://[^\\s\\p{Cntrl}]+");
 
-    private static final ZoneId CET_TIMEZONE = ZoneId.of("Europe/Berlin");
     private static final DateTimeFormatter ICS_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss");
 
     /**
@@ -29,8 +27,8 @@ public class IcsCalendarService {
      * @return the ICS file content as a String
      */
     public String generateIcsContent(InterviewSlot slot, Job job) {
-        ZonedDateTime startTime = slot.getStartDateTime().atZone(CET_TIMEZONE);
-        ZonedDateTime endTime = slot.getEndDateTime().atZone(CET_TIMEZONE);
+        ZonedDateTime startTime = slot.getStartDateTime().atZone(InterviewService.CET_TIMEZONE);
+        ZonedDateTime endTime = slot.getEndDateTime().atZone(InterviewService.CET_TIMEZONE);
         String uid = "interview-" + slot.getId() + "@docapply.tum.de";
 
         StringBuilder ics = new StringBuilder();
@@ -41,7 +39,7 @@ public class IcsCalendarService {
         ics.append("METHOD:PUBLISH\r\n");
         ics.append("BEGIN:VEVENT\r\n");
         ics.append("UID:").append(uid).append("\r\n");
-        ics.append("DTSTAMP:").append(ZonedDateTime.now(CET_TIMEZONE).format(ICS_DATE_FORMAT)).append("\r\n");
+        ics.append("DTSTAMP:").append(ZonedDateTime.now(InterviewService.CET_TIMEZONE).format(ICS_DATE_FORMAT)).append("\r\n");
         ics.append("DTSTART;TZID=Europe/Berlin:").append(startTime.format(ICS_DATE_FORMAT)).append("\r\n");
         ics.append("DTEND;TZID=Europe/Berlin:").append(endTime.format(ICS_DATE_FORMAT)).append("\r\n");
         ics.append("SUMMARY:Interview: ").append(escapeIcsText(job.getTitle())).append("\r\n");
@@ -78,7 +76,7 @@ public class IcsCalendarService {
      * @return the filename
      */
     public String generateFileName(InterviewSlot slot) {
-        ZonedDateTime startTime = slot.getStartDateTime().atZone(CET_TIMEZONE);
+        ZonedDateTime startTime = slot.getStartDateTime().atZone(InterviewService.CET_TIMEZONE);
         String dateStr = startTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
         return "interview_" + dateStr + ".ics";
     }

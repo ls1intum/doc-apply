@@ -18,7 +18,6 @@ import de.tum.cit.aet.usermanagement.constants.UserRole;
 import de.tum.cit.aet.usermanagement.domain.EmailVerificationOtp;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.User;
-import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.dto.UpdateUserNameDTO;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthSessionInfoDTO;
 import de.tum.cit.aet.usermanagement.dto.auth.LoginRequestDTO;
@@ -210,11 +209,7 @@ public class AuthenticationResourceTest extends AbstractResourceTest {
 
         private void makeEmployee() {
             ResearchGroup group = ResearchGroupTestData.saved(researchGroupRepository);
-            UserResearchGroupRole role = new UserResearchGroupRole();
-            role.setUser(user);
-            role.setResearchGroup(group);
-            role.setRole(UserRole.EMPLOYEE);
-            roleRepository.save(role);
+            UserTestData.savedMembership(roleRepository, user, group, UserRole.EMPLOYEE);
         }
 
         private Cookie[] login() {

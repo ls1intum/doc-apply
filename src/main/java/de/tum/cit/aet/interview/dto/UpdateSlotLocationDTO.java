@@ -1,6 +1,7 @@
 package de.tum.cit.aet.interview.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.core.constants.ValidationPatterns;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -12,5 +13,8 @@ import jakarta.validation.constraints.Size;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UpdateSlotLocationDTO(
-    @NotBlank @Size(max = 255) @Pattern(regexp = "\\P{Cntrl}*", message = "must not contain control characters") String location
+    @NotBlank
+    @Size(max = 255)
+    @Pattern(regexp = ValidationPatterns.SINGLE_LINE, message = "must not contain control characters")
+    String location
 ) {}

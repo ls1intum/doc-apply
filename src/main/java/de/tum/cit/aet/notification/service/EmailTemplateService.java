@@ -37,9 +37,6 @@ import org.springframework.stereotype.Service;
 public class EmailTemplateService {
 
     /**
-     * Resolved subject + body for a (group, type, language) lookup.
-     */
-    /**
      * Subject and body of an email before its placeholders are filled.
      *
      * @param subject  the subject with placeholders

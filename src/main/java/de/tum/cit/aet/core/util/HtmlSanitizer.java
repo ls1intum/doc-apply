@@ -121,6 +121,10 @@ public class HtmlSanitizer {
     /**
      * Replaces FreeMarker expressions in href attributes with placeholder URLs that survive Jsoup sanitization.
      * Only replaces known template variables to prevent abuse. A link target can hold one variable, at its end.
+     *
+     * @param html           the HTML with FreeMarker expressions
+     * @param placeholderMap receives the replaced expression for each placeholder
+     * @return the HTML with placeholder URLs
      */
     private static String protectFreemarkerHrefs(String html, Map<String, String> placeholderMap) {
         Matcher hrefMatcher = TEMPLATE_HREF_PATTERN.matcher(html);

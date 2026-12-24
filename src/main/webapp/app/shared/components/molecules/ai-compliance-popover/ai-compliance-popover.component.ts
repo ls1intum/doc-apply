@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { ComplianceIssueDTO } from 'app/generated/model/compliance-issue-dto';
+import { ComplianceIssueDTO, ComplianceIssueDTOActionEnum } from 'app/generated/model/compliance-issue-dto';
 import { Component, ElementRef, computed, effect, inject, input, output } from '@angular/core';
-import { ComplianceIssueDTOActionEnum } from 'app/generated/model/compliance-issue-dto';
 import { SuggestionSystemComponent } from 'app/shared/components/molecules/suggestion-system/suggestion-system.component';
 
 @Component({

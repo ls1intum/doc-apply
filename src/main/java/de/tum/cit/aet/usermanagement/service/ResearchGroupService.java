@@ -614,12 +614,13 @@ public class ResearchGroupService {
      * @throws ResourceAlreadyExistsException if a different local account carries the university ID
      */
     private User resolveDirectoryUser(String universityId) {
+        // 1) Ask the directory for the person
         String normalizedUniversityId = StringUtil.normalize(universityId, false);
         KeycloakUserDTO directoryUser = keycloakUserService
             .findUserByUniversityId(normalizedUniversityId)
             .orElseThrow(() -> new EntityNotFoundException("User with universityId '%s' not found".formatted(normalizedUniversityId)));
 
-        // 1) The directory identity must not be claimed by another local account
+        // 2) The directory identity must not be claimed by another local account
         boolean claimedByOtherAccount = userRepository
             .findByUniversityIdIgnoreCase(normalizedUniversityId)
             .filter(user -> !user.getUserId().equals(directoryUser.id()))
@@ -628,7 +629,7 @@ public class ResearchGroupService {
             throw new ResourceAlreadyExistsException("The universityId is linked to a different account");
         }
 
-        // 2) Reuse the account of that identity and only add the missing university ID, or create it
+        // 3) Reuse the account of that identity and only add the missing university ID, or create it
         return userRepository
             .findById(directoryUser.id())
             .map(user -> {
@@ -920,16 +921,16 @@ public class ResearchGroupService {
         emailSender.sendAsync(email);
     }
 
+    private static String escapeOrDefault(String value, String fallback) {
+        return value == null ? fallback : HtmlUtils.htmlEscape(value, StandardCharsets.UTF_8.name());
+    }
+
     /**
      * Sends a welcome email to the professor whose research group was approved.
      *
      * @param prof          The professor who was approved.
      * @param researchGroup The research group that was approved.
      */
-    private static String escapeOrDefault(String value, String fallback) {
-        return value == null ? fallback : HtmlUtils.htmlEscape(value, StandardCharsets.UTF_8.name());
-    }
-
     private void sendApprovedResearchGroupEmail(User prof, ResearchGroup researchGroup) {
         Language language = prof.getSelectedLanguage() != null ? Language.fromCode(prof.getSelectedLanguage()) : Language.ENGLISH;
 

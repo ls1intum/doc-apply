@@ -83,10 +83,10 @@ public class SecurityConfiguration {
      * from another origin. HTTP Strict Transport Security is off because the reverse proxy,
      * typically nginx, sets that header itself.
      *
-     * The authorization rules are evaluated in the order they are declared. Two of the endpoints opened
-     * there are not actually public and are guarded elsewhere: a reference letter authenticates by the
-     * token in its own path, and the reverse proxy does not forward the Prometheus endpoint. Which URLs reach
-     * the client rather than a controller is decided by {@link SpaWebFilter}, worth reading alongside
+     * The authorization rules are evaluated in the order they are declared. The reference letter endpoint is
+     * opened there but not actually public, because it authenticates by the token in its own path. The
+     * management endpoints, Prometheus included, need the admin role. Which URLs reach the client rather than
+     * a controller is decided by {@link SpaWebFilter}, worth reading alongside
      * these rules.
      *
      * @param http the {@link HttpSecurity} to modify

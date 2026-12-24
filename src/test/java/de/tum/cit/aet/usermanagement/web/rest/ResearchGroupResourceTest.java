@@ -16,7 +16,6 @@ import de.tum.cit.aet.usermanagement.domain.Department;
 import de.tum.cit.aet.usermanagement.domain.ResearchGroup;
 import de.tum.cit.aet.usermanagement.domain.School;
 import de.tum.cit.aet.usermanagement.domain.User;
-import de.tum.cit.aet.usermanagement.domain.UserResearchGroupRole;
 import de.tum.cit.aet.usermanagement.dto.AddMembersToResearchGroupDTO;
 import de.tum.cit.aet.usermanagement.dto.EmployeeResearchGroupRequestDTO;
 import de.tum.cit.aet.usermanagement.dto.KeycloakUserDTO;
@@ -286,11 +285,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
         @Test
         void shouldRemoveOnlyNamedMembershipWhenAdminNamesGroup() {
             User member = UserTestData.savedEmployee(userRepository, researchGroup);
-            UserResearchGroupRole otherMembership = new UserResearchGroupRole();
-            otherMembership.setUser(member);
-            otherMembership.setResearchGroup(secondResearchGroup);
-            otherMembership.setRole(UserRole.EMPLOYEE);
-            userResearchGroupRoleRepository.save(otherMembership);
+            UserTestData.savedMembership(userResearchGroupRoleRepository, member, secondResearchGroup, UserRole.EMPLOYEE);
 
             api
                 .with(JwtPostProcessors.jwtUser(UserTestData.saveAdmin(userRepository).getUserId(), "ROLE_ADMIN"))
@@ -342,11 +337,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldReturnForbiddenWhenRemoverIsOnlyEmployeeOfActiveGroup() {
-            UserResearchGroupRole employeeRole = new UserResearchGroupRole();
-            employeeRole.setUser(researchGroupUser);
-            employeeRole.setResearchGroup(secondResearchGroup);
-            employeeRole.setRole(UserRole.EMPLOYEE);
-            userResearchGroupRoleRepository.save(employeeRole);
+            UserTestData.savedMembership(userResearchGroupRoleRepository, researchGroupUser, secondResearchGroup, UserRole.EMPLOYEE);
 
             api
                 .with(JwtPostProcessors.jwtUser(researchGroupUser.getUserId(), "ROLE_PROFESSOR"), request -> {
@@ -691,11 +682,7 @@ public class ResearchGroupResourceTest extends AbstractResourceTest {
             researchGroupRepository.save(draftGroup);
 
             User requester = UserTestData.createUserWithoutResearchGroup(userRepository, "requester@tum.de", "Re", "Quester", null);
-            UserResearchGroupRole role = new UserResearchGroupRole();
-            role.setUser(requester);
-            role.setResearchGroup(draftGroup);
-            role.setRole(UserRole.APPLICANT);
-            userResearchGroupRoleRepository.save(role);
+            UserTestData.savedMembership(userResearchGroupRoleRepository, requester, draftGroup, UserRole.APPLICANT);
 
             UUID adminUserId = UUID.randomUUID();
             ResearchGroupDTO result = api

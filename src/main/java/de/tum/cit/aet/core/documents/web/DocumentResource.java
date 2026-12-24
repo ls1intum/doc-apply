@@ -2,11 +2,11 @@ package de.tum.cit.aet.core.documents.web;
 
 import de.tum.cit.aet.core.documents.service.DocumentService;
 import de.tum.cit.aet.core.security.annotations.Authenticated;
+import de.tum.cit.aet.core.util.FileUtil;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
-import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -40,7 +40,7 @@ public class DocumentResource {
         Resource document = documentService.downloadDocument(documentId);
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(documentId + ".pdf").build().toString())
+            .header(HttpHeaders.CONTENT_DISPOSITION, FileUtil.attachmentHeader(documentId + ".pdf"))
             .body(document);
     }
 

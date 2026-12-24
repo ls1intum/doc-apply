@@ -69,14 +69,15 @@ public class KeycloakUserService {
         UUID researchGroupId,
         boolean excludeExistingGroupMembers
     ) {
+        // 1) Without a search key there is nothing to list
         if (searchKey == null || searchKey.isBlank()) {
             return new PagedResult<>(List.of(), 0L);
         }
 
-        // 1) Search Keycloak for TUM/LDAP users
+        // 2) Search Keycloak for TUM/LDAP users
         List<KeycloakUserDTO> keycloakUsers = searchTumUsers(searchKey, true);
 
-        // 2) Search local DB for available users (including non-TUM)
+        // 3) Search local DB for available users (including non-TUM)
         List<KeycloakUserDTO> localUsers = userRepository
             .searchAvailableUsersForResearchGroup(searchKey, researchGroupId, excludeExistingGroupMembers)
             .stream()
@@ -84,17 +85,17 @@ public class KeycloakUserService {
             .map(KeycloakUserDTO::fromUser)
             .toList();
 
-        // 3) Merge and deduplicate (Keycloak results take priority)
+        // 4) Merge and deduplicate (Keycloak results take priority)
         List<KeycloakUserDTO> merged = mergeAndDeduplicate(keycloakUsers, localUsers);
 
-        // 4) Filter out users already assigned to the target research group (if any)
+        // 5) Filter out users already assigned to the target research group (if any)
         List<KeycloakUserDTO> unassignedUsers = filterOutAssignedUsers(merged, researchGroupId);
 
-        // 5) Filter out users who may not be added to any group in this flow (professors, and
+        // 6) Filter out users who may not be added to any group in this flow (professors, and
         //    employees when the admin create-group flow needs a candidate without a group)
         List<KeycloakUserDTO> availableUsers = filterOutIneligibleUsers(unassignedUsers, excludeExistingGroupMembers);
 
-        // 6) Paginate
+        // 7) Paginate
         return new PagedResult<>(paginate(pageDTO, availableUsers), availableUsers.size());
     }
 

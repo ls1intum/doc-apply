@@ -7,7 +7,13 @@ function findSentenceEnd(text: string, snippetEnd: number): number {
   return match ? snippetEnd + match.index + 1 : snippetEnd;
 }
 
-/** Converts a compliance suggestion into a text edit. */
+/**
+ * Converts a compliance suggestion into a text edit.
+ *
+ * @param text the plain text the issue was found in
+ * @param issue the issue with its suggestion
+ * @returns the edit, or undefined when the text no longer holds the snippet
+ */
 export function getComplianceSuggestionTextEdit(
   text: string,
   issue: ComplianceIssueDTO,
@@ -31,7 +37,13 @@ export function getComplianceSuggestionTextEdit(
   }
 }
 
-/** Applies an issue to stored editor HTML without switching language tabs. */
+/**
+ * Applies an issue to stored editor HTML without switching language tabs.
+ *
+ * @param html the stored editor HTML
+ * @param issue the issue to apply
+ * @returns the changed HTML, or undefined when the issue does not apply to it
+ */
 export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceIssueDTO): string | undefined {
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   const container = parsed.body;

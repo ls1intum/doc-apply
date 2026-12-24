@@ -15,9 +15,10 @@ class HostComponent {
 }
 
 describe('TranslateDirective', () => {
-  const translateService = createTranslateServiceMock();
+  let translateService: ReturnType<typeof createTranslateServiceMock>;
 
   beforeEach(() => {
+    translateService = createTranslateServiceMock();
     TestBed.configureTestingModule({ imports: [HostComponent], providers: [provideTranslateMock(translateService)] });
   });
 

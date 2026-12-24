@@ -75,8 +75,7 @@ public class DocumentService {
      * @param currentUserService the authenticated-user service used for ownership checks
      * @param rootDir            the storage root directory for uploaded documents
      * @param maxFileSize        the maximum allowed upload size in bytes
-     * @throws NoSuchAlgorithmException if SHA-256 is unavailable on the JVM
-     * @throws IllegalStateException    if the storage root cannot be created
+     * @throws IllegalStateException if the storage root cannot be created
      */
     public DocumentService(
         DocumentRepository documentRepository,
@@ -442,9 +441,6 @@ public class DocumentService {
     }
 
     /**
-     * Loads a document by id or throws if it does not exist.
-     */
-    /**
      * Checks that an upload brings at least one file and keeps the owner within the number of documents per type.
      *
      * @param files         the uploaded files
@@ -460,6 +456,12 @@ public class DocumentService {
         }
     }
 
+    /**
+     * Loads a document by id or throws if it does not exist.
+     *
+     * @param documentId the ID of the document
+     * @return the document
+     */
     private Document findOrThrow(UUID documentId) {
         return OptionalUtils.getOrThrow(documentRepository.findById(documentId), () ->
             EntityNotFoundException.forId("Document", documentId)
@@ -549,6 +551,9 @@ public class DocumentService {
      * Verifies the current user is allowed to delete the given document.
      * Both subtypes require the owning applicant or an admin, and an application document must still be editable.
      * Uses scalar repository queries so the method does not require an open transaction.
+     *
+     * @param document the document to delete
+     * @throws AccessDeniedException if the user may not delete the document
      */
     private void verifyDeletePermission(Document document) {
         UUID documentId = document.getDocumentId();
@@ -720,9 +725,11 @@ public class DocumentService {
     }
 
     /**
-     * Parses the file extension from the upload's original filename and verifies it is allowed.
+     * Checks whether the content of an upload starts like a PDF, whatever its name says.
      *
-     * @throws UploadException if the extension is missing, unparseable, or not in the allow-list
+     * @param file the uploaded file
+     * @return whether the file starts with the PDF signature
+     * @throws IOException if the file cannot be read
      */
     private static boolean hasPdfSignature(MultipartFile file) throws IOException {
         try (InputStream in = file.getInputStream()) {
@@ -730,6 +737,13 @@ public class DocumentService {
         }
     }
 
+    /**
+     * Parses the file extension from the upload's original filename and verifies it is allowed.
+     *
+     * @param file the uploaded file
+     * @return the extension of the file
+     * @throws UploadException if the extension is missing, unparseable, or not in the allow-list
+     */
     private FileExtension parseExtension(MultipartFile file) {
         String extension = FilenameUtils.getExtension(file.getOriginalFilename());
         try {
@@ -757,7 +771,6 @@ public class DocumentService {
         return HexFormat.of().withLowerCase().formatHex(sha256.digest());
     }
 
-    /** Snapshot of an upload after it has been validated, hashed, and written to disk. */
     private static MessageDigest sha256Digest() {
         try {
             return MessageDigest.getInstance("SHA-256");
@@ -766,5 +779,6 @@ public class DocumentService {
         }
     }
 
+    /** Snapshot of an upload after it has been validated, hashed, and written to disk. */
     private record StoredFile(String path, String mimeType, long sizeBytes) {}
 }

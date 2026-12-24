@@ -15,11 +15,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -82,9 +84,13 @@ class OAuth2LoginSuccessHandlerTest {
         assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("__Host-refresh_token="));
     }
 
+    static Stream<Arguments> unverifiedEmails() {
+        return Stream.of(Arguments.of("google", false), Arguments.of("apple", "false"), Arguments.of("apple", null));
+    }
+
     @ParameterizedTest
-    @CsvSource({ "google,false", "apple,false", "apple," })
-    void shouldRejectLoginWhenProviderDidNotVerifyEmail(String registrationId, String emailVerified) throws Exception {
+    @MethodSource("unverifiedEmails")
+    void shouldRejectLoginWhenProviderDidNotVerifyEmail(String registrationId, Object emailVerified) throws Exception {
         Map<String, Object> attributes = new HashMap<>(Map.of("sub", "provider-123", "email", "applicant@example.com"));
         attributes.put("email_verified", emailVerified);
 

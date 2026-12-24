@@ -65,6 +65,9 @@ public class WebAuthnLoginSuccessHandler implements AuthenticationSuccessHandler
 
     /**
      * Loads the user behind a passkey. The WebAuthn user-entity name is the local user id set at registration.
+     *
+     * @param principalName the user-entity name of the passkey
+     * @return the user
      */
     private User resolveUser(String principalName) {
         if (principalName == null || principalName.isBlank()) {

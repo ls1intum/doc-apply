@@ -538,11 +538,7 @@ public class ImageResourceTest extends AbstractResourceTest {
 
         @Test
         void shouldKeepJobBannerWhenProfessorIsOnlyEmployeeOfItsGroup() {
-            UserResearchGroupRole membership = new UserResearchGroupRole();
-            membership.setUser(professorUser);
-            membership.setResearchGroup(secondResearchGroup);
-            membership.setRole(UserRole.EMPLOYEE);
-            userResearchGroupRoleRepository.save(membership);
+            UserTestData.savedMembership(userResearchGroupRoleRepository, professorUser, secondResearchGroup, UserRole.EMPLOYEE);
 
             api
                 .with(JwtPostProcessors.jwtUser(professorUser.getUserId(), "ROLE_PROFESSOR"))

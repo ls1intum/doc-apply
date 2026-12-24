@@ -347,9 +347,10 @@ public class AiService {
      * Translates the subject and body of an email template into the other language. The variables in the body travel to
      * the model as FreeMarker placeholders, and an answer that loses, adds or changes one is rejected, because the email
      * would then miss or break a value.
-     * 1) Validate the target language and that there is text to translate
-     * 2) Ask the model for the translation and record the usage
-     * 3) Check the placeholders and turn the body back into editor HTML
+     * 1) Check that the user may use the AI
+     * 2) Validate the target language and that there is text to translate
+     * 3) Ask the model for the translation and record the usage
+     * 4) Check the placeholders and turn the body back into editor HTML
      *
      * @param source the subject and the editor HTML of the body in the source language
      * @param toLang the target language ("de" or "en")
@@ -358,9 +359,10 @@ public class AiService {
      * @throws InternalServerException   if the model fails or changes the placeholders
      */
     public EmailTemplateTranslationDTO translateEmailTemplate(EmailTemplateTranslationDTO source, String toLang) {
+        // 1) Check that the user may use the AI
         assertMayUseAiFor(null);
 
-        // 1) Validate the target language and that there is text to translate
+        // 2) Validate the target language and that there is text to translate
         if (!"de".equals(toLang) && !"en".equals(toLang)) {
             throw new InvalidParameterException("Unsupported target language: " + toLang);
         }
@@ -370,7 +372,7 @@ public class AiService {
             throw new InvalidParameterException("The email template has no text to translate");
         }
 
-        // 2) Ask the model for the translation and record the usage
+        // 3) Ask the model for the translation and record the usage
         UUID triggeredBy = currentUserService.getUserIdIfAvailable().orElse(null);
         EmailTemplateTranslationDTO translated;
         try {
@@ -394,7 +396,7 @@ public class AiService {
             throw new InternalServerException("The email template translation failed", e);
         }
 
-        // 3) Check the placeholders and turn the body back into editor HTML
+        // 4) Check the placeholders and turn the body back into editor HTML
         String translatedBody = HtmlSanitizer.sanitizeQuillMentions(translated == null ? "" : translated.body());
         if (!placeholdersOf(body).equals(placeholdersOf(translatedBody))) {
             throw new InternalServerException("The email template translation changed the template variables");
@@ -537,19 +539,19 @@ public class AiService {
         boolean isCv,
         boolean saveData
     ) {
+        // 1) Check the consent and the request limit of the user
         assertAiConsent();
         rateLimiter.acquire(RateLimit.AI_EXTRACTION_PER_USER, currentUserService.getUserId());
 
+        // 2) Download documents from UUIDs if provided
         List<Resource> docs = new ArrayList<>();
-
-        // 1) Download documents from UUIDs if provided
         if (docIds != null) {
             for (String docId : docIds.stream().limit(MAX_DOCS).toList()) {
                 docs.add(documentService.downloadDocument(UUID.fromString(docId)));
             }
         }
 
-        // 2) Convert multipart files to Resource objects and add to the list if provided
+        // 3) Convert multipart files to Resource objects and add to the list if provided
         if (files != null) {
             for (MultipartFile file : files) {
                 try {
@@ -564,10 +566,10 @@ public class AiService {
             throw new BadRequestException("No documents provided for extraction");
         }
 
-        // 3) Extract data from the PDFs via AI
+        // 4) Extract data from the PDFs via AI
         ExtractedApplicationDataDTO extracted = extractPdfData(docs, isCv);
 
-        // 4) Persist the extracted data into the application if requested
+        // 5) Persist the extracted data into the application if requested
         if (extracted != null && saveData && applicationId != null && !applicationId.isBlank()) {
             applicationService.applyExtractedPdfData(applicationId, extracted);
         }

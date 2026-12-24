@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.AbstractResourceTest;
 import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.notification.service.AsyncEmailSender;
+import de.tum.cit.aet.notification.service.EmailService;
 import de.tum.cit.aet.notification.service.mail.Email;
 import de.tum.cit.aet.usermanagement.domain.EmailVerificationOtp;
 import de.tum.cit.aet.usermanagement.domain.User;
@@ -25,11 +26,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -38,6 +42,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * registration confirmation flow verifies the queued {@link Email} through a mocked {@link AsyncEmailSender}, since it
  * has no database side effect.
  */
+@ExtendWith(OutputCaptureExtension.class)
 public class EmailVerificationResourceTest extends AbstractResourceTest {
 
     private static final String SEND_CODE_PATH = "/api/auth/send-code";
@@ -60,6 +65,9 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
 
     @Autowired
     DatabaseCleaner databaseCleaner;
+
+    @Autowired
+    EmailService emailService;
 
     private AsyncEmailSender asyncEmailSenderMock;
 
@@ -122,6 +130,20 @@ public class EmailVerificationResourceTest extends AbstractResourceTest {
             api.postAndRead(SEND_CODE_PATH, new EmailVerificationResource.SendCodeRequest(EMAIL, true), Void.class, 429);
 
             assertThat(otpRepository.count()).isZero();
+        }
+
+        @Test
+        void shouldKeepTheEmailOutOfTheLogWhenSendingIsDisabled(CapturedOutput output) {
+            ReflectionTestUtils.setField(emailVerificationService, "asyncEmailSender", new AsyncEmailSender(emailService));
+            ReflectionTestUtils.setField(emailService, "emailEnabled", false);
+
+            try {
+                sendCode(EMAIL, true);
+            } finally {
+                ReflectionTestUtils.setField(emailService, "emailEnabled", true);
+            }
+
+            assertThat(output).contains("Email sending is disabled").doesNotContain(EMAIL).doesNotContain("Simulated Email");
         }
 
         @Test

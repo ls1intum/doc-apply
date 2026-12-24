@@ -139,17 +139,6 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
     class GetReferences {
 
         @Test
-        void shouldRejectRefereeWhenNameContainsMarkup() {
-            api
-                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
-                .postAndReturnBytes(
-                    String.format(REFERENCES_URL, savedApplication.getApplicationId()),
-                    new RefereeContactDTO("Prof.", "<b>Ada</b>", "Lovelace", "ada@example.com"),
-                    400
-                );
-        }
-
-        @Test
         void shouldReturnAllAttachedReferencesInInsertionOrder() {
             ReferenceRequestTestData.saved(referenceRequestRepository, savedApplication, "first@example.com");
             ReferenceRequestTestData.saved(referenceRequestRepository, savedApplication, "second@example.com");
@@ -202,6 +191,17 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
 
     @Nested
     class AddReference {
+
+        @Test
+        void shouldRejectRefereeWhenNameContainsMarkup() {
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .postAndReturnBytes(
+                    String.format(REFERENCES_URL, savedApplication.getApplicationId()),
+                    new RefereeContactDTO("Prof.", "<b>Ada</b>", "Lovelace", "ada@example.com"),
+                    400
+                );
+        }
 
         @Test
         void shouldPersistTrimmedReferenceWithAddedStatusWhenAdded() {
@@ -501,7 +501,7 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
 
         @ParameterizedTest
         @EnumSource(value = ReferenceRequestStatus.class, names = { "SUBMITTED", "DECLINED" })
-        void shouldRejectUpdatingAnsweredReference(ReferenceRequestStatus status) {
+        void shouldRejectUpdateWhenReferenceIsAnswered(ReferenceRequestStatus status) {
             ReferenceRequest entry = ReferenceRequestTestData.newReferenceRequest(savedApplication, "done@example.com");
             entry.setStatus(status);
             entry = referenceRequestRepository.save(entry);

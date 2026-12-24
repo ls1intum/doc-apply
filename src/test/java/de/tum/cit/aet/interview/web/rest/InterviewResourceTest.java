@@ -48,6 +48,7 @@ import de.tum.cit.aet.utility.MvcTestClient;
 import de.tum.cit.aet.utility.security.JwtPostProcessors;
 import de.tum.cit.aet.utility.testdata.ApplicantTestData;
 import de.tum.cit.aet.utility.testdata.ApplicationTestData;
+import de.tum.cit.aet.utility.testdata.InterviewTestData;
 import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
 import de.tum.cit.aet.utility.testdata.UserTestData;
@@ -966,9 +967,7 @@ class InterviewResourceTest extends AbstractResourceTest {
     void shouldKeepSlotOfOtherGroupWhenSlotIsAssigned() {
         ResearchGroup otherGroup = ResearchGroupTestData.saved(researchGroupRepository);
         Job otherJob = JobTestData.saved(jobRepository, professor, otherGroup, "Other Job", JobState.PUBLISHED, LocalDate.now());
-        InterviewProcess otherProcess = new InterviewProcess();
-        otherProcess.setJob(otherJob);
-        otherProcess = interviewProcessRepository.save(otherProcess);
+        InterviewProcess otherProcess = InterviewTestData.savedProcess(interviewProcessRepository, otherJob);
         InterviewSlot otherSlot = new InterviewSlot();
         otherSlot.setInterviewProcess(otherProcess);
         otherSlot.setStartDateTime(java.time.Instant.now().plusSeconds(86400));

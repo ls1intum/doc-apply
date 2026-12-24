@@ -94,7 +94,7 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
      * A payload without a valid HMAC signature must be rejected and never read.
      */
     @Test
-    void tamperedOrUnsignedCookieIsRejected() {
+    void shouldRejectCookieWhenItIsTamperedOrUnsigned() {
         OAuth2AuthorizationRequest original = sampleRequest();
         MockHttpServletResponse saveResponse = new MockHttpServletResponse();
         repository.saveAuthorizationRequest(original, new MockHttpServletRequest(), saveResponse);

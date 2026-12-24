@@ -7,7 +7,6 @@ import de.tum.cit.aet.application.constants.ApplicationState;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.application.repository.ApplicationRepository;
 import de.tum.cit.aet.core.config.UserRetentionProperties;
-import de.tum.cit.aet.evaluation.domain.ApplicationReview;
 import de.tum.cit.aet.evaluation.repository.ApplicationReviewRepository;
 import de.tum.cit.aet.job.constants.JobState;
 import de.tum.cit.aet.job.domain.Job;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.utility.DatabaseCleaner;
 import de.tum.cit.aet.utility.testdata.ApplicantTestData;
+import de.tum.cit.aet.utility.testdata.ApplicationReviewTestData;
 import de.tum.cit.aet.utility.testdata.ApplicationTestData;
 import de.tum.cit.aet.utility.testdata.JobTestData;
 import de.tum.cit.aet.utility.testdata.ResearchGroupTestData;
@@ -150,10 +150,7 @@ class UserRetentionJobIntegrationTest {
             ApplicantTestData.savedWithNewUser(applicantRepository, userRepository),
             ApplicationState.SENT
         );
-        ApplicationReview review = new ApplicationReview();
-        review.setApplication(application);
-        review.setReviewedBy(undeletable);
-        applicationReviewRepository.saveAndFlush(review);
+        ApplicationReviewTestData.saved(applicationReviewRepository, application, undeletable, null);
 
         try {
             userRetentionJob.deleteUserData();

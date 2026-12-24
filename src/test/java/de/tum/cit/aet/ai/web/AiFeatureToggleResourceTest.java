@@ -78,6 +78,20 @@ class AiFeatureToggleResourceTest extends AbstractResourceTest {
             assertThat(result.manuallyDisabled()).isFalse();
             assertThat(result.circuitBreakerOpen()).isFalse();
         }
+
+        @ParameterizedTest
+        @MethodSource("de.tum.cit.aet.ai.web.AiFeatureToggleResourceTest#failures")
+        void shouldOnlyDisableAiWhenProviderKeepsFailing(Exception failure, boolean aiEnabled) {
+            for (int i = 0; i < 5; i++) {
+                aiFeatureToggleService.recordFailure(failure);
+            }
+
+            AiFeatureStatusDTO status = api
+                .with(JwtPostProcessors.jwtUser(regularUserId, "ROLE_APPLICANT"))
+                .getAndRead(BASE_URL + "/status", null, AiFeatureStatusDTO.class, 200);
+
+            assertThat(status.aiEnabled()).isEqualTo(aiEnabled);
+        }
     }
 
     @Nested
@@ -119,20 +133,6 @@ class AiFeatureToggleResourceTest extends AbstractResourceTest {
 
     @Nested
     class ResetCircuitBreaker {
-
-        @ParameterizedTest
-        @MethodSource("de.tum.cit.aet.ai.web.AiFeatureToggleResourceTest#failures")
-        void shouldOnlyDisableAiWhenProviderKeepsFailing(Exception failure, boolean aiEnabled) {
-            for (int i = 0; i < 5; i++) {
-                aiFeatureToggleService.recordFailure(failure);
-            }
-
-            AiFeatureStatusDTO status = api
-                .with(JwtPostProcessors.jwtUser(regularUserId, "ROLE_APPLICANT"))
-                .getAndRead(BASE_URL + "/status", null, AiFeatureStatusDTO.class, 200);
-
-            assertThat(status.aiEnabled()).isEqualTo(aiEnabled);
-        }
 
         @Test
         void shouldResetCircuitBreakerWhenAdmin() {

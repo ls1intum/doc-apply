@@ -18,8 +18,8 @@ All handled exceptions in DocApply return a structured JSON object like this:
   "timestamp": "2025-05-13T14:12:45.123Z",
   "status": 400,
   "error": "Bad Request",
-  "message": "Field must not be null",
-  "path": "/api/users",
+  "message": "The request could not be processed",
+  "path": "/api/users/{userId}",
   "errorCode": "VALIDATION_ERROR",
   "fieldErrors": [
     {
@@ -30,6 +30,10 @@ All handled exceptions in DocApply return a structured JSON object like this:
   ]
 }
 ```
+
+- `message` holds the text of an exception only when the exception class belongs to DocApply. The text of any other exception can hold internal details, so the response gives a fixed one instead. Write the messages of your own exceptions for users.
+- An unexpected server error returns a reference ID in `message`. The log holds the same ID next to the full error.
+- `path` is the pattern of the route, not the requested address, because an address can hold a token.
 
 ---
 

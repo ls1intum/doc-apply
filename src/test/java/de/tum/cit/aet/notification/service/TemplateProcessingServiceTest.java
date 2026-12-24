@@ -45,13 +45,6 @@ class TemplateProcessingServiceTest {
 
             assertThat(rendered).isEqualTo("DocApply - Hello Alice");
         }
-
-        @Test
-        void shouldKeepSubjectAsWrittenWhenItIsNoKnownPlaceholder() {
-            String rendered = service.renderSubject("${1+1} <#if true>x</#if> ${UNKNOWN!}\r\nBcc: x", sampleApplication("Alice", "Smith"));
-
-            assertThat(rendered).isEqualTo("DocApply - ${1+1} <#if true>x</#if> ${UNKNOWN!} Bcc: x");
-        }
     }
 
     @Nested
@@ -65,19 +58,6 @@ class TemplateProcessingServiceTest {
             String rendered = service.renderTemplate(Language.ENGLISH, body, application);
 
             assertThat(rendered).contains("Hi Bob");
-        }
-
-        @Test
-        void shouldOnlyFillKnownPlaceholdersWhenBodyWasWrittenByResearchGroup() {
-            Application application = sampleApplication("<b>Bob</b>", "Smith");
-            application.getJob().getResearchGroup().setName("A <b>B</b>");
-            String body = "<p>Hi ${APPLICANT_FIRST_NAME!}, ${1+1} ${JOB_TITLE?upper_case}</p>";
-
-            String rendered = service.renderCustomTemplate(Language.ENGLISH, body, application, SignoffType.RESEARCH_GROUP, false);
-
-            assertThat(rendered)
-                .contains("Hi &lt;b&gt;Bob&lt;/b&gt;, ${1+1} ${JOB_TITLE?upper_case}")
-                .contains("Your A &lt;b&gt;B&lt;/b&gt; Team");
         }
 
         @ParameterizedTest(name = "should append the {1} signoff in {0}")

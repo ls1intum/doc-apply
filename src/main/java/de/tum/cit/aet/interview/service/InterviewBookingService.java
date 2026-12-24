@@ -27,7 +27,6 @@ import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.ProfessorDTO;
 import java.time.Instant;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -47,8 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class InterviewBookingService {
-
-    private static final ZoneId BOOKING_TIMEZONE = ZoneId.of("Europe/Berlin");
 
     private final InterviewService interviewService;
     private final InterviewProcessRepository interviewProcessRepository;
@@ -220,7 +217,7 @@ public class InterviewBookingService {
      * @param interviewee the interviewee of the current user
      */
     private void assertApplicationInInterviewStage(Interviewee interviewee) {
-        if (!InterviewService.INTERVIEWABLE_STATES.contains(interviewee.getApplication().getState())) {
+        if (!interviewee.getApplication().getState().isAwaitingDecision()) {
             throw new AccessDeniedException("Your application is no longer part of the interview stage");
         }
     }
@@ -268,8 +265,8 @@ public class InterviewBookingService {
         List<InterviewSlot> slots;
 
         if (yearMonth != null) {
-            ZonedDateTime monthStart = yearMonth.atDay(1).atStartOfDay(BOOKING_TIMEZONE);
-            ZonedDateTime monthEnd = yearMonth.plusMonths(1).atDay(1).atStartOfDay(BOOKING_TIMEZONE);
+            ZonedDateTime monthStart = yearMonth.atDay(1).atStartOfDay(InterviewService.CET_TIMEZONE);
+            ZonedDateTime monthEnd = yearMonth.plusMonths(1).atDay(1).atStartOfDay(InterviewService.CET_TIMEZONE);
             slots = interviewSlotRepository
                 .findAvailableSlotsByProcessIdAndMonth(processId, Instant.now(), monthStart.toInstant(), monthEnd.toInstant(), pageable)
                 .getContent();

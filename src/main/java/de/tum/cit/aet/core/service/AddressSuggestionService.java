@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.core.constants.Language;
+import de.tum.cit.aet.core.constants.RateLimit;
 import de.tum.cit.aet.core.dto.AddressSuggestionDTO;
 import de.tum.cit.aet.core.exception.TooManyRequestsException;
 import java.time.Duration;
@@ -14,7 +15,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -44,10 +44,6 @@ public class AddressSuggestionService {
     /** Photon returns one feature per point of interest, so several features often share one address. */
     private static final int UPSTREAM_LIMIT = 15;
 
-    private static final int MAX_REQUESTS_PER_CLIENT_PER_MINUTE = 60;
-
-    private static final int MAX_REQUESTS_PER_MINUTE = 1_000;
-
     private static final String ALL_CLIENTS_KEY = "*";
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
@@ -68,21 +64,13 @@ public class AddressSuggestionService {
     /** Addresses rarely change, so a lookup is reused for a few hours before Photon is asked again. */
     private static final Duration CACHE_DURATION = Duration.ofHours(6);
 
-    /** Bounds the memory of the request limit even when many clients, or many forged addresses, send requests. */
-    private static final int MAX_TRACKED_CLIENTS = 50_000;
-
-    private static final Duration REQUEST_LIMIT_WINDOW = Duration.ofMinutes(1);
-
     private final boolean enabled;
     private final String clientUrl;
     private final SiteSettingService siteSettingService;
+    private final RequestRateLimiter rateLimiter;
     private final Cache<String, List<AddressSuggestionDTO>> suggestionCache = Caffeine.newBuilder()
         .maximumSize(MAX_CACHED_QUERIES)
         .expireAfterWrite(CACHE_DURATION)
-        .build();
-    private final Cache<String, AtomicInteger> requestCounts = Caffeine.newBuilder()
-        .maximumSize(MAX_TRACKED_CLIENTS)
-        .expireAfterWrite(REQUEST_LIMIT_WINDOW)
         .build();
     private final RestClient restClient;
 
@@ -93,16 +81,19 @@ public class AddressSuggestionService {
      * @param url                the base URL of the Photon instance
      * @param clientUrl          the public URL of this platform, sent to Photon as contact information
      * @param siteSettingService provides the configured platform name for the User-Agent header
+     * @param rateLimiter        counts the requests per client and in total
      */
     public AddressSuggestionService(
         @Value("${aet.address-suggestions.enabled:false}") boolean enabled,
         @Value("${aet.address-suggestions.url:https://photon.komoot.io}") String url,
         @Value("${aet.client.url:}") String clientUrl,
-        SiteSettingService siteSettingService
+        SiteSettingService siteSettingService,
+        RequestRateLimiter rateLimiter
     ) {
         this.enabled = enabled;
         this.clientUrl = clientUrl;
         this.siteSettingService = siteSettingService;
+        this.rateLimiter = rateLimiter;
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
         requestFactory.setReadTimeout(READ_TIMEOUT);
@@ -121,7 +112,8 @@ public class AddressSuggestionService {
      */
     public List<AddressSuggestionDTO> findSuggestions(String query, String language, String clientIp) {
         // 1) Enforce the request limit before anything else, so rejected requests cost nothing
-        assertWithinRequestLimit(clientIp);
+        rateLimiter.acquire(RateLimit.ADDRESS_SUGGESTION_PER_CLIENT, clientIp);
+        rateLimiter.acquire(RateLimit.ADDRESS_SUGGESTION_TOTAL, ALL_CLIENTS_KEY);
 
         // 2) Skip lookups that cannot produce useful results
         String trimmedQuery = query == null ? "" : query.trim();
@@ -143,20 +135,6 @@ public class AddressSuggestionService {
         List<AddressSuggestionDTO> suggestions = toSuggestions(response);
         suggestionCache.put(cacheKey, suggestions);
         return suggestions;
-    }
-
-    /**
-     * Counts the request for the client and for all clients together and rejects it once a limit is reached.
-     *
-     * @param clientIp the IP address of the requesting client
-     * @throws TooManyRequestsException if either limit is exceeded within the current minute
-     */
-    private void assertWithinRequestLimit(String clientIp) {
-        int clientCount = requestCounts.get(Objects.requireNonNullElse(clientIp, ""), key -> new AtomicInteger()).incrementAndGet();
-        int totalCount = requestCounts.get(ALL_CLIENTS_KEY, key -> new AtomicInteger()).incrementAndGet();
-        if (clientCount > MAX_REQUESTS_PER_CLIENT_PER_MINUTE || totalCount > MAX_REQUESTS_PER_MINUTE) {
-            throw new TooManyRequestsException("Too many address suggestion requests, please try again in a minute");
-        }
     }
 
     /**

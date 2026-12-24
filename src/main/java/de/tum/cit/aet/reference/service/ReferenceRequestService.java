@@ -73,15 +73,6 @@ public class ReferenceRequestService {
         ApplicationState.INTERVIEW
     );
 
-    /**
-     * Application states in which a referee may still answer an invitation.
-     */
-    private static final Set<ApplicationState> REFERENCE_ANSWERABLE_STATES = EnumSet.of(
-        ApplicationState.SENT,
-        ApplicationState.IN_REVIEW,
-        ApplicationState.INTERVIEW
-    );
-
     private final ReferenceRequestRepository referenceRequestRepository;
     private final ApplicationRepository applicationRepository;
     private final CurrentUserService currentUserService;
@@ -620,7 +611,7 @@ public class ReferenceRequestService {
         if (isTokenExpired(entry)) {
             throw new OperationNotAllowedException("This reference letter upload link has expired.");
         }
-        if (!REFERENCE_ANSWERABLE_STATES.contains(entry.getApplication().getState())) {
+        if (!entry.getApplication().getState().isAwaitingDecision()) {
             throw new OperationNotAllowedException("This application no longer accepts references.");
         }
     }

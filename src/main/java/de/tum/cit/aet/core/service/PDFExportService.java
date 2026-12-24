@@ -305,6 +305,7 @@ public class PDFExportService {
      * @return the PDF file as Resource
      */
     public Resource exportJobPreviewToPDF(JobFormDTO jobFormDTO, Map<String, String> labels) {
+        // 1) Research group the user is acting for, which decides whose banner and professor may appear
         ResearchGroup researchGroup = currentUserService
             .getCurrentUser()
             .getResearchGroupIdIfMember()
@@ -312,7 +313,7 @@ public class PDFExportService {
             .orElse(null);
         PDFBuilder builder = new PDFBuilder(jobFormDTO.title());
 
-        // 1) Banner image, if available
+        // 2) Banner image, if available
         if (jobFormDTO.imageId() != null && researchGroup != null) {
             try {
                 Image image = jobImageHelper.getImageForJob(jobFormDTO.imageId(), researchGroup);
@@ -323,7 +324,7 @@ public class PDFExportService {
             }
         }
 
-        // 2) Header
+        // 3) Header
         String supervisingProfessorName = Optional.ofNullable(jobFormDTO.supervisingProfessor())
             .flatMap(userRepository::findById)
             .filter(user -> researchGroup != null && userResearchGroupRoleRepository.existsByUserAndResearchGroup(user, researchGroup))
@@ -336,7 +337,7 @@ public class PDFExportService {
 
         String lang = labels.getOrDefault("lang", "en");
 
-        // 3) Overview
+        // 4) Overview
         addJobOverview(
             builder,
             labels,
@@ -360,17 +361,17 @@ public class PDFExportService {
             )
         );
 
-        // 4) Job details
+        // 5) Job details
         String descriptionForExport = selectJobDescriptionForLang(jobFormDTO.jobDescriptionEN(), jobFormDTO.jobDescriptionDE(), lang);
         addJobDetailsSection(builder, labels, descriptionForExport);
 
-        // 5) Metadata
+        // 6) Metadata
         builder.setMetadata(buildMetadataText(labels));
         builder.setMetadataEnd(labels.get("metaEndText"));
         builder.setSiteLinkLabel(siteSettingService.getSiteName());
         builder.setPageLabels(labels.get("page"), labels.get("of"));
 
-        // 6) Research group, if the current user is a professor, and statements
+        // 7) Research group, if the current user is a professor, and statements
         try {
             ResearchGroup group = currentUserService.getResearchGroupIfProfessor();
             addResearchGroupSection(builder, group, labels);

@@ -47,7 +47,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
@@ -63,15 +62,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InterviewService {
 
-    /**
-     * The states in which an application can take part in an interview: submitted and without a decision.
-     */
-    static final Set<ApplicationState> INTERVIEWABLE_STATES = Set.of(
-        ApplicationState.SENT,
-        ApplicationState.IN_REVIEW,
-        ApplicationState.INTERVIEW
-    );
-
     private final InterviewProcessRepository interviewProcessRepository;
     private final InterviewSlotRepository interviewSlotRepository;
     private final IntervieweeRepository intervieweeRepository;
@@ -81,7 +71,7 @@ public class InterviewService {
     private final AsyncEmailSender asyncEmailSender;
     private final IcsCalendarService icsCalendarService;
     private final ApplicationService applicationService;
-    private static final ZoneId CET_TIMEZONE = ZoneId.of("Europe/Berlin");
+    static final ZoneId CET_TIMEZONE = ZoneId.of("Europe/Berlin");
 
     /**
      * Get overview of all interview processes with statistics per job.
@@ -472,7 +462,7 @@ public class InterviewService {
      *
      * @param newSlots  the slots to validate
      * @param professor the supervising professor (passed to avoid lazy loading)
-     * @param processId the current interview process ID
+     * @param process   the current interview process
      * @throws TimeConflictException if a time conflict is detected
      */
     private void validateNoTimeConflicts(List<InterviewSlot> newSlots, User professor, InterviewProcess process) {
@@ -679,7 +669,7 @@ public class InterviewService {
         if (applications.size() != dto.applicationIds().stream().distinct().count()) {
             throw new EntityNotFoundException("At least one application does not exist for the job of this interview process");
         }
-        if (applications.stream().anyMatch(application -> !INTERVIEWABLE_STATES.contains(application.getState()))) {
+        if (applications.stream().anyMatch(application -> !application.getState().isAwaitingDecision())) {
             throw new OperationNotAllowedException("Only submitted applications without a decision can be added to an interview process");
         }
 
@@ -861,7 +851,7 @@ public class InterviewService {
             );
 
         // 6) The application must still be under review and must not already have a slot
-        if (!INTERVIEWABLE_STATES.contains(interviewee.getApplication().getState())) {
+        if (!interviewee.getApplication().getState().isAwaitingDecision()) {
             throw new OperationNotAllowedException("The application is no longer part of the interview stage");
         }
         if (interviewee.hasSlot()) {
