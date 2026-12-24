@@ -319,6 +319,16 @@ class ApplicantResourceTest extends AbstractResourceTest {
         }
 
         @Test
+        void shouldRejectProfileWhenGradeLimitContainsMarkup() {
+            applicant.setMasterGradeUpperLimit("1<i>x</i>");
+            ApplicantDTO payload = ApplicantTestData.dtoWithDegreeStatus(applicant, false, false, null);
+
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .putAndRead("/api/applicants/profile/document-settings", payload, Void.class, 400);
+        }
+
+        @Test
         void shouldStoreDegreeStatusAndKeepDegreeDataWhenABoxIsTicked() {
             ApplicantDTO updatePayload = ApplicantTestData.dtoWithDegreeStatus(applicant, false, true, "  Writing my Master's thesis  ");
 

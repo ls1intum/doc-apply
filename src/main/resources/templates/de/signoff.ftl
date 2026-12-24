@@ -1,3 +1,4 @@
+<#ftl output_format="HTML">
 <#-- Platform system sign-off (informal "Du"), uses the SITE_NAME template variable -->
 <#macro system>
     <p>Mit freundlichen Grüßen<br />Dein ${SITE_NAME!} Team</p>

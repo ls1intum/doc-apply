@@ -313,7 +313,7 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
         @Test
         void sentBecomesAcceptedAndMayCloseJob() {
-            AcceptDTO payload = new AcceptDTO("Accepted!", true, true);
+            AcceptDTO payload = new AcceptDTO("<p>Accepted!</p><script>x</script>", true, true);
 
             Void result = api
                 .with(JwtPostProcessors.jwtUser(professor.getUserId(), "ROLE_PROFESSOR"))
@@ -323,6 +323,7 @@ class ApplicationEvaluationResourceTest extends AbstractResourceTest {
 
             Application updated = applicationRepository.findById(sentApp.getApplicationId()).orElseThrow();
             assertThat(updated.getState()).isEqualTo(ApplicationState.ACCEPTED);
+            assertThat(updated.getApplicationReview().getReason()).isEqualTo("<p>Accepted!</p>");
 
             Job job = jobRepository.findById(publishedJob.getJobId()).orElseThrow();
             assertThat(job.getState()).isEqualTo(JobState.APPLICANT_FOUND);

@@ -39,7 +39,14 @@ public class EmailTemplateService {
     /**
      * Resolved subject + body for a (group, type, language) lookup.
      */
-    public record EmailContent(String subject, String bodyHtml) {}
+    /**
+     * Subject and body of an email before its placeholders are filled.
+     *
+     * @param subject  the subject with placeholders
+     * @param bodyHtml the body with placeholders
+     * @param custom   whether a research group wrote the text, rather than it being a template of the platform
+     */
+    public record EmailContent(String subject, String bodyHtml, boolean custom) {}
 
     private final EmailTemplateRepository emailTemplateRepository;
     private final DefaultEmailTemplateProvider defaultProvider;
@@ -62,7 +69,7 @@ public class EmailTemplateService {
             }
         }
         DefaultContent def = defaultProvider.load(emailType, language);
-        return new EmailContent(def.subject(), def.bodyHtml());
+        return new EmailContent(def.subject(), def.bodyHtml(), false);
     }
 
     /**
@@ -230,14 +237,15 @@ public class EmailTemplateService {
      * @return the resolved {@link EmailContent}
      */
     private EmailContent contentFromCustom(EmailTemplate template, Language language) {
-        EmailContent english = new EmailContent(template.getSubjectEn(), template.getBodyHtmlEn());
-        EmailContent german = new EmailContent(template.getSubjectDe(), template.getBodyHtmlDe());
+        EmailContent english = new EmailContent(template.getSubjectEn(), template.getBodyHtmlEn(), true);
+        EmailContent german = new EmailContent(template.getSubjectDe(), template.getBodyHtmlDe(), true);
         EmailContent preferred = language == Language.GERMAN ? german : english;
         EmailContent other = language == Language.GERMAN ? english : german;
         if (isComplete(preferred) || !isComplete(other)) {
             return new EmailContent(
                 StringUtils.isBlank(preferred.subject()) ? other.subject() : preferred.subject(),
-                isBlankHtml(preferred.bodyHtml()) ? other.bodyHtml() : preferred.bodyHtml()
+                isBlankHtml(preferred.bodyHtml()) ? other.bodyHtml() : preferred.bodyHtml(),
+                true
             );
         }
         return other;

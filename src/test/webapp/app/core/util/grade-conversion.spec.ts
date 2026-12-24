@@ -28,5 +28,14 @@ describe('grade-conversion', () => {
       expect(result.wasConverted).toBe(expectedConverted);
       expect(result.tooltipText).toBe(expectedTooltip);
     });
+
+    it('should escape the grade limits when the conversion tooltip is built', () => {
+      formatGradeWithTranslation('75', '100<i>x</i>', '50', translateService);
+
+      expect(translateService.instant).toHaveBeenCalledWith(
+        'evaluation.details.converterTooltip',
+        expect.objectContaining({ upperLimit: '100&lt;i&gt;x&lt;/i&gt;' }),
+      );
+    });
   });
 });

@@ -33,9 +33,9 @@ export function getComplianceSuggestionTextEdit(
 
 /** Applies an issue to stored editor HTML without switching language tabs. */
 export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceIssue): string | undefined {
-  const container = document.createElement('div');
-  container.innerHTML = html;
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  const container = parsed.body;
+  const walker = parsed.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   let current = walker.nextNode();
   while (current) {
@@ -68,12 +68,12 @@ export function applyComplianceSuggestionToHtml(html: string, issue: ComplianceI
     if (from.node === to.node) {
       from.node.replaceData(from.offset, to.offset - from.offset, edit.insert);
     } else {
-      const range = document.createRange();
+      const range = parsed.createRange();
       range.setStart(from.node, from.offset);
       range.setEnd(to.node, to.offset);
       range.deleteContents();
       if (edit.insert) {
-        range.insertNode(document.createTextNode(edit.insert));
+        range.insertNode(parsed.createTextNode(edit.insert));
       }
     }
   }

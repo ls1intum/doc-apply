@@ -61,6 +61,7 @@ class SiteSettingResourceTest extends AbstractResourceTest {
     static Stream<Arguments> invalidSiteNames() {
         return Stream.of(
             Arguments.of("a blank name", "   "),
+            Arguments.of("a name with markup", "<b>x</b>"),
             Arguments.of("a name over the length limit", "X".repeat(SiteNameDTO.MAX_SITE_NAME_LENGTH + 1))
         );
     }

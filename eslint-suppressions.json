@@ -807,14 +807,11 @@
     }
   },
   "src/main/webapp/app/shared/validators/custom-validators.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "localRules/comment-shape": {
       "count": 2
     },
     "no-restricted-syntax": {
-      "count": 5
+      "count": 3
     }
   },
   "src/main/webapp/app/shared/validators/date-order-validator.ts": {

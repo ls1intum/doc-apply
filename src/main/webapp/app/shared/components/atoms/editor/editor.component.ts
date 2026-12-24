@@ -506,8 +506,7 @@ export class EditorComponent extends BaseInputDirective<string> {
   private stripHighlightMarkup(html: string): string {
     const highlightClasses = HIGHLIGHT_BLOTS.map(blot => blot.className);
     if (!highlightClasses.some(className => html.includes(className))) return html;
-    const container = document.createElement('div');
-    container.innerHTML = html;
+    const container = new DOMParser().parseFromString(html, 'text/html').body;
     container.querySelectorAll(highlightClasses.map(className => `span.${className}`).join(', ')).forEach(span => {
       const parent = span.parentNode;
       if (!parent) return;

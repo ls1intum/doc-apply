@@ -1,4 +1,4 @@
-import { hasText } from 'app/shared/util/text.util';
+import { escapeHtml, hasText } from 'app/shared/util/text.util';
 import type { TranslateService } from '@ngx-translate/core';
 import { getGradeType, stripPercentage } from 'app/shared/util/grading-scale.utils';
 
@@ -270,9 +270,9 @@ export function formatGradeWithTranslation(
   }
 
   const tooltipText = translateService.instant('evaluation.details.converterTooltip', {
-    originalGrade,
-    upperLimit,
-    lowerLimit,
+    originalGrade: escapeHtml(originalGrade),
+    upperLimit: escapeHtml(upperLimit),
+    lowerLimit: escapeHtml(lowerLimit),
   });
 
   return {

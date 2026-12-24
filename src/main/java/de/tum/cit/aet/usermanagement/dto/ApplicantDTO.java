@@ -3,6 +3,7 @@ package de.tum.cit.aet.usermanagement.dto;
 import de.tum.cit.aet.application.domain.Application;
 import de.tum.cit.aet.usermanagement.domain.Applicant;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 /**
  * The applicant data shown and edited in the applicant profile and copied onto each application.
@@ -14,19 +15,22 @@ public record ApplicantDTO(
     String city,
     String country,
     String bachelorDegreeName,
-    String bachelorGradeUpperLimit,
-    String bachelorGradeLowerLimit,
-    String bachelorGrade,
+    @Pattern(regexp = ApplicantDTO.GRADE) String bachelorGradeUpperLimit,
+    @Pattern(regexp = ApplicantDTO.GRADE) String bachelorGradeLowerLimit,
+    @Pattern(regexp = ApplicantDTO.GRADE) String bachelorGrade,
     String bachelorUniversity,
     String masterDegreeName,
-    String masterGradeUpperLimit,
-    String masterGradeLowerLimit,
-    String masterGrade,
+    @Pattern(regexp = ApplicantDTO.GRADE) String masterGradeUpperLimit,
+    @Pattern(regexp = ApplicantDTO.GRADE) String masterGradeLowerLimit,
+    @Pattern(regexp = ApplicantDTO.GRADE) String masterGrade,
     String masterUniversity,
     boolean noBachelorDegree,
     boolean noMasterDegree,
     String degreeStatusExplanation
 ) {
+    /** At most ten letters, digits and signs of a grade, such as {@code 1.3}, {@code A+}, {@code 85%} or {@code 7/10}. */
+    private static final String GRADE = "[\\p{L}\\p{N} .,%+*/-]{0,10}";
+
     /** The longest explanation of the degree status an applicant can give, in characters. */
     public static final int MAX_DEGREE_STATUS_EXPLANATION_LENGTH = 1000;
 

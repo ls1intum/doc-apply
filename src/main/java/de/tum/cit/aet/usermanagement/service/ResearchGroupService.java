@@ -30,6 +30,7 @@ import de.tum.cit.aet.usermanagement.repository.DepartmentRepository;
 import de.tum.cit.aet.usermanagement.repository.ResearchGroupRepository;
 import de.tum.cit.aet.usermanagement.repository.UserRepository;
 import de.tum.cit.aet.usermanagement.repository.UserResearchGroupRoleRepository;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -44,6 +45,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * Service for managing research groups.
@@ -691,12 +693,12 @@ public class ResearchGroupService {
             </body>
             </html>
             """,
-            currentUser.getFirstName() != null ? currentUser.getFirstName() : "N/A",
-            currentUser.getLastName() != null ? currentUser.getLastName() : "N/A",
-            currentUser.getEmail(),
+            escapeOrDefault(currentUser.getFirstName(), "N/A"),
+            escapeOrDefault(currentUser.getLastName(), "N/A"),
+            escapeOrDefault(currentUser.getEmail(), "N/A"),
             currentUser.getUserId(),
-            currentUser.getUniversityId() != null ? currentUser.getUniversityId() : "Not provided",
-            request.professorName()
+            escapeOrDefault(currentUser.getUniversityId(), "Not provided"),
+            escapeOrDefault(request.professorName(), "N/A")
         );
 
         User support = new User();
@@ -924,6 +926,10 @@ public class ResearchGroupService {
      * @param prof          The professor who was approved.
      * @param researchGroup The research group that was approved.
      */
+    private static String escapeOrDefault(String value, String fallback) {
+        return value == null ? fallback : HtmlUtils.htmlEscape(value, StandardCharsets.UTF_8.name());
+    }
+
     private void sendApprovedResearchGroupEmail(User prof, ResearchGroup researchGroup) {
         Language language = prof.getSelectedLanguage() != null ? Language.fromCode(prof.getSelectedLanguage()) : Language.ENGLISH;
 

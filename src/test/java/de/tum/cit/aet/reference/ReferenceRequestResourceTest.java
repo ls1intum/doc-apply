@@ -138,6 +138,17 @@ class ReferenceRequestResourceTest extends AbstractResourceTest {
     class GetReferences {
 
         @Test
+        void shouldRejectRefereeWhenNameContainsMarkup() {
+            api
+                .with(JwtPostProcessors.jwtUser(applicant.getUserId(), "ROLE_APPLICANT"))
+                .postAndReturnBytes(
+                    String.format(REFERENCES_URL, savedApplication.getApplicationId()),
+                    new RefereeContactDTO("Prof.", "<b>Ada</b>", "Lovelace", "ada@example.com"),
+                    400
+                );
+        }
+
+        @Test
         void shouldReturnAllAttachedReferencesInInsertionOrder() {
             ReferenceRequestTestData.saved(referenceRequestRepository, savedApplication, "first@example.com");
             ReferenceRequestTestData.saved(referenceRequestRepository, savedApplication, "second@example.com");

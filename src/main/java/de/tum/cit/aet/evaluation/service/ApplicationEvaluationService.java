@@ -14,6 +14,7 @@ import de.tum.cit.aet.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.core.service.CurrentUserService;
 import de.tum.cit.aet.core.service.ZipExportService;
 import de.tum.cit.aet.core.util.FileUtil;
+import de.tum.cit.aet.core.util.HtmlSanitizer;
 import de.tum.cit.aet.core.util.OffsetPageRequest;
 import de.tum.cit.aet.evaluation.domain.ApplicationReview;
 import de.tum.cit.aet.evaluation.domain.Rating;
@@ -116,7 +117,7 @@ public class ApplicationEvaluationService {
         }
 
         application.setState(ApplicationState.ACCEPTED);
-        setApplicationReview(application, reviewingUser, acceptDTO.message());
+        setApplicationReview(application, reviewingUser, HtmlSanitizer.sanitize(acceptDTO.message()));
         applicationEvaluationRepository.save(application);
 
         Job job = application.getJob();
@@ -132,7 +133,7 @@ public class ApplicationEvaluationService {
             Email email = Email.builder()
                 .to(applicant.getUser())
                 .bcc(supervisingProfessor)
-                .customBody(acceptDTO.message())
+                .content(application)
                 .emailType(EmailType.APPLICATION_ACCEPTED)
                 .language(Language.fromCode(applicant.getUser().getSelectedLanguage()))
                 .customBody(acceptDTO.message())

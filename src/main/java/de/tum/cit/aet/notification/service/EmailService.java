@@ -75,7 +75,7 @@ public class EmailService {
         email.validate();
 
         EmailContent content = null;
-        if (StringUtils.isEmpty(email.getCustomSubject()) && StringUtils.isEmpty(email.getCustomBody())) {
+        if (StringUtils.isEmpty(email.getCustomSubject())) {
             content = resolveContent(email);
         }
         String subject = renderSubject(email, content);
@@ -102,7 +102,7 @@ public class EmailService {
 
     /**
      * Renders the email subject using the template processor.
-     * If a custom subject is set it will be rendered as-is
+     * If a custom subject is set it is used as plain text
      * Otherwise, the subject of the template will be used
      *
      * @param email   the email
@@ -111,7 +111,7 @@ public class EmailService {
      */
     private String renderSubject(Email email, EmailContent content) {
         if (StringUtils.isNotEmpty(email.getCustomSubject()) || content == null) {
-            return templateProcessingService.renderSubject(email.getCustomSubject(), email.getContent());
+            return templateProcessingService.prefixSubject(StringUtils.defaultString(email.getCustomSubject()));
         }
         return templateProcessingService.renderSubject(content.subject(), email.getContent());
     }
@@ -131,6 +131,15 @@ public class EmailService {
         boolean settingsLink = emailType != null && emailType.isUserConfigurable();
         if (StringUtils.isNotEmpty(email.getCustomBody()) || content == null) {
             return templateProcessingService.renderRawTemplate(email.getLanguage(), email.getCustomBody(), signoff, settingsLink);
+        }
+        if (content.custom()) {
+            return templateProcessingService.renderCustomTemplate(
+                email.getLanguage(),
+                content.bodyHtml(),
+                email.getContent(),
+                signoff,
+                settingsLink
+            );
         }
         return templateProcessingService.renderTemplate(email.getLanguage(), content.bodyHtml(), email.getContent(), signoff, settingsLink);
     }
