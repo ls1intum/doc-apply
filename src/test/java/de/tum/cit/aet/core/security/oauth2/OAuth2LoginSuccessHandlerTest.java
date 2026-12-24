@@ -2,7 +2,6 @@ package de.tum.cit.aet.core.security.oauth2;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,12 +11,15 @@ import de.tum.cit.aet.core.service.AppTokenService;
 import de.tum.cit.aet.usermanagement.domain.User;
 import de.tum.cit.aet.usermanagement.dto.auth.AuthResponseDTO;
 import de.tum.cit.aet.usermanagement.service.UserService;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -45,9 +47,9 @@ class OAuth2LoginSuccessHandlerTest {
         handler = new OAuth2LoginSuccessHandler(userService, appTokenService, CLIENT_URL + "/");
     }
 
-    private static OAuth2AuthenticationToken googleToken(Map<String, Object> attributes) {
+    private static OAuth2AuthenticationToken token(String registrationId, Map<String, Object> attributes) {
         OAuth2User principal = new DefaultOAuth2User(AuthorityUtils.createAuthorityList("ROLE_USER"), attributes, "sub");
-        return new OAuth2AuthenticationToken(principal, List.of(), "google");
+        return new OAuth2AuthenticationToken(principal, List.of(), registrationId);
     }
 
     @Test
@@ -71,7 +73,7 @@ class OAuth2LoginSuccessHandlerTest {
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        handler.onAuthenticationSuccess(request, response, googleToken(attributes));
+        handler.onAuthenticationSuccess(request, response, token("google", attributes));
 
         verify(userService).provisionExternalUser("applicant@gmail.com", "Ada", "Lovelace");
         verify(appTokenService).issueFor(user);
@@ -80,13 +82,15 @@ class OAuth2LoginSuccessHandlerTest {
         assertThat(response.getHeaders("Set-Cookie")).anyMatch(c -> c.startsWith("refresh_token="));
     }
 
-    @Test
-    void rejectsUnverifiedGoogleEmailWithoutProvisioning() throws Exception {
-        Map<String, Object> attributes = Map.of("sub", "google-123", "email", "applicant@gmail.com", "email_verified", false);
+    @ParameterizedTest
+    @CsvSource({ "google,false", "apple,false", "apple," })
+    void shouldRejectLoginWhenProviderDidNotVerifyEmail(String registrationId, String emailVerified) throws Exception {
+        Map<String, Object> attributes = new HashMap<>(Map.of("sub", "provider-123", "email", "applicant@example.com"));
+        attributes.put("email_verified", emailVerified);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        handler.onAuthenticationSuccess(request, response, googleToken(attributes));
+        handler.onAuthenticationSuccess(request, response, token(registrationId, attributes));
 
         assertThat(response.getRedirectedUrl()).isEqualTo(CLIENT_URL + "/?login_error=email");
         verify(userService, never()).provisionExternalUser(any(), any(), any());

@@ -45,7 +45,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         OAuth2User principal = token.getPrincipal();
 
         String email = principal.getAttribute("email");
-        if (email == null || email.isBlank() || !isEmailVerified(registrationId, principal)) {
+        if (email == null || email.isBlank() || !isTrue(principal.getAttribute("email_verified"))) {
             log.warn("Rejecting {} login: missing or unverified email", registrationId);
             response.sendRedirect(clientUrl + "/?login_error=email");
             return;
@@ -59,16 +59,6 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         AuthResponseDTO tokens = appTokenService.issueFor(user);
         CookieUtils.setAuthCookies(response, tokens);
         response.sendRedirect(clientUrl + "/");
-    }
-
-    /**
-     * Apple only returns verified emails. For Google we require the {@code email_verified} claim to be true.
-     */
-    private boolean isEmailVerified(String registrationId, OAuth2User principal) {
-        if (APPLE.equals(registrationId)) {
-            return true;
-        }
-        return isTrue(principal.getAttribute("email_verified"));
     }
 
     /**
